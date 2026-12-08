@@ -1,5 +1,6 @@
-import type { DayCost, EntryCost, Label, Meal, PlannedMeal, Repeat, Scope } from "../../api";
+import type { DayCost, EntryCost, Label, Meal, PlannedMeal, Scope } from "../../api";
 import { formatDate, formatDay, fromISODate, toISODate } from "../../dates";
+import type { MealChange } from "./mealEdits";
 import type { CellRef, Placing } from "./placing";
 
 export const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
@@ -124,64 +125,19 @@ export const dayName = (iso: string) => {
   return `${formatDay(d)}, ${formatDate(d)}`;
 };
 
-/** A meal planned once, which is always a row of its own. */
-export type OneOffMeal = PlannedMeal & { repeat: null; entry_id: number };
-/** A day of a repeat; a day changed on its own also has a row. */
-export type RepeatedMeal = PlannedMeal & { repeat: Repeat };
-
-/**
- * A meal as what it is, a one-off or a day of a repeat, for the code that
- * treats the two apart. A one-off without a row is a mistake, and throws.
- */
-export function classify(meal: PlannedMeal): OneOffMeal | RepeatedMeal {
-  if (meal.repeat !== null) return { ...meal, repeat: meal.repeat };
-  if (meal.entry_id === null) {
-    throw new Error(`A one-off meal is always a row (${meal.key}).`);
-  }
-  return { ...meal, repeat: null, entry_id: meal.entry_id };
-}
-
-/**
- * A meal, and which of its days a change to it covers. A one-off has only its
- * own day. A repeated meal's change always carries the owner's answer to Just
- * this day or From this day on, so no caller can apply either one for them by
- * leaving it out.
- */
-export type ChangeTarget = [meal: OneOffMeal] | [meal: RepeatedMeal, scope: Scope];
-
-/** The target of a change to `meal`; a repeated meal without a scope is a mistake, and throws. */
-export function changeTarget(meal: PlannedMeal, scope?: Scope): ChangeTarget {
-  const known = classify(meal);
-  if (known.repeat === null) return [known];
-  if (scope === undefined) {
-    throw new Error(`A change to a repeated meal needs a scope (${meal.key}).`);
-  }
-  return [known, scope];
-}
-
-/**
- * A change to a meal made in one write: its servings (null for the recipe's
- * own count) and its labels, whichever of the two is given.
- */
-export interface MealChange {
-  servings?: number | null;
-  labelIds?: number[];
-}
-
 /**
  * What either layout can do to an entry already in a cell, handed to every
  * cell as one object.
  *
- * A repeated meal is changed through its repeat, for its own day or from it
- * on, so the changes that can be either take a ChangeTarget.
+ * A repeated meal's changes and removal carry the owner's answer to Just this
+ * day or From this day on, which a one-off's leave out (see usePendingEdit).
  */
 export interface EntryActions {
-  onRemove: (target: ChangeTarget) => void;
-  onChangeServings: (meal: PlannedMeal, delta: number) => void;
-  /** The answer to a repeated meal's settled servings: its scope, or null to put them back. */
-  onAnswerServings: (meal: PlannedMeal, scope: Scope | null) => void;
-  /** Puts exactly these labels on a meal. */
-  onSetLabels: (target: ChangeTarget, labelIds: number[]) => void;
+  onRemove: (meal: PlannedMeal, scope?: Scope) => void;
+  /** Steps a one-off meal's servings, saved as they are tapped. */
+  onStepServings: (meal: PlannedMeal, delta: number) => void;
+  /** Saves a change to a meal's servings or labels; answers whether it went through. */
+  onChange: (meal: PlannedMeal, change: MealChange, scope?: Scope) => Promise<boolean>;
   /** Repeats a meal on these weekdays from its day on; null for its day alone. */
   onRepeat: (meal: PlannedMeal, weekdays: number[] | null) => void;
   /** Makes a label, answering it, or rejecting with the reason it was refused. */
@@ -213,8 +169,6 @@ export interface LayoutProps {
   costs: Costs;
   /** The keys of meals shown dimmed, which are otherwise as usable as any. */
   dimmed: Set<string>;
-  /** The keys of repeated meals whose new servings wait on Just this day or From this day on. */
-  asking: ReadonlySet<string>;
   /** Every label, for the meals' checklists. */
   labels: Label[];
   /** What can be done to the meals in the cells. */

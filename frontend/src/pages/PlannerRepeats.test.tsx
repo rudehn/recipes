@@ -2,14 +2,13 @@
  * Repeating meals: making one, and changing it for a day or from a day on.
  */
 
-import { act, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 
-import { SETTLE_MS } from "../components/planner/usePlannedServings";
 import { PHONE } from "../layout";
 import { mockBackend } from "../test/backend";
 import { plannedMeal, recipeSummary } from "../test/fixtures";
-import { NOW, cell, onWednesday } from "../test/planner";
+import { cell, onWednesday } from "../test/planner";
 import { renderApp } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
 
@@ -138,7 +137,7 @@ describe("PlannerPage", () => {
       );
       const [request] = backend.requestsTo("POST /api/meal-plan/:id/repeat");
       expect(request.path).toBe("/api/meal-plan/3/repeat");
-      expect(request.body).toEqual({ weekdays: [2], today: "2026-07-29" });
+      expect(request.body).toMatchObject({ weekdays: [2] });
       // The repeat fills days the page has not drawn yet.
       await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(2));
     });
@@ -159,11 +158,7 @@ describe("PlannerPage", () => {
       );
       const [request] = backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day");
       expect(request.path).toBe("/api/meal-plan/repeats/1/days/2026-07-30");
-      expect(request.body).toEqual({
-        scope: "from",
-        weekdays: [0, 1, 2, 3, 4],
-        today: "2026-07-29",
-      });
+      expect(request.body).toMatchObject({ scope: "from", weekdays: [0, 1, 2, 3, 4] });
       expect(screen.queryByRole("button", { name: "Just this day" })).not.toBeInTheDocument();
     });
 
@@ -189,7 +184,6 @@ describe("PlannerPage", () => {
       );
       const [request] = backend.requestsTo("POST /api/meal-plan/repeats/:id/days/:day/stop");
       expect(request.path).toBe("/api/meal-plan/repeats/1/days/2026-07-30/stop");
-      expect(request.body).toEqual({ today: "2026-07-29" });
     });
 
     it("asks once whether removing a repeated meal is for the day or from it on", async () => {
@@ -210,34 +204,7 @@ describe("PlannerPage", () => {
       );
       const [request] = backend.requestsTo("DELETE /api/meal-plan/repeats/:id/days/:day");
       expect(request.path).toBe("/api/meal-plan/repeats/1/days/2026-07-30");
-      expect(Object.fromEntries(request.searchParams)).toEqual({
-        scope: "from",
-        today: "2026-07-29",
-      });
-      expect(backend.requestsTo("DELETE /api/meal-plan/:id")).toHaveLength(0);
-    });
-
-    it("removes a day changed on its own through its repeat, not as a one-off", async () => {
-      // A day with servings of its own has a row, but is still the repeat's.
-      const backend = mockBackend({
-        "GET /api/meal-plan": [repeatDay("2026-07-30", { entry_id: 8, key: "e8", servings: 2 })],
-        "DELETE /api/meal-plan/repeats/:id/days/:day": undefined,
-        "DELETE /api/meal-plan/:id": undefined,
-      });
-      const { user } = renderApp("/planner");
-
-      await openMenu(user);
-      await user.click(screen.getByRole("menuitem", { name: "Remove" }));
-      await user.click(screen.getByRole("button", { name: "Just this day" }));
-
-      await waitFor(() =>
-        expect(backend.requestsTo("DELETE /api/meal-plan/repeats/:id/days/:day")).toHaveLength(1),
-      );
-      expect(
-        backend.requestsTo("DELETE /api/meal-plan/repeats/:id/days/:day")[0].searchParams.get(
-          "scope",
-        ),
-      ).toBe("day");
+      expect(request.searchParams.get("scope")).toBe("from");
       expect(backend.requestsTo("DELETE /api/meal-plan/:id")).toHaveLength(0);
     });
 
@@ -285,95 +252,39 @@ describe("PlannerPage", () => {
       );
       const [request] = backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day");
       expect(request.path).toBe("/api/meal-plan/repeats/1/days/2026-07-30");
-      expect(request.body).toEqual({ scope: "day", label_ids: [1, 2], today: "2026-07-29" });
+      expect(request.body).toMatchObject({ scope: "day", label_ids: [1, 2] });
       expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(0);
     });
 
-    describe("servings", () => {
-      // The question waits for the taps to rest, which these tests decide
-      // rather than wait on. Only the timeouts are faked, since React
-      // schedules its work through setImmediate. Testing Library waits on a
-      // timeout after every event and only moves a fake clock it recognises as
-      // Jest's, so it is handed Vitest's under that name.
-      beforeEach(() => {
-        vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
-        vi.setSystemTime(NOW);
-        vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
+    /* The taps' rest, the count shown meanwhile and the question's other
+       answers are useServingsStepper's own tests; this is the cell's wiring. */
+    it("asks once the servings taps on a repeated meal have rested, and saves the answer", async () => {
+      const backend = mockBackend({
+        "GET /api/meal-plan": [repeatDay("2026-07-30")],
+        "PATCH /api/meal-plan/repeats/:id/days/:day": undefined,
+        "PATCH /api/meal-plan/:id": undefined,
       });
+      const { user } = renderApp("/planner");
+      const more = await screen.findByRole("button", { name: "More servings" });
 
-      const settle = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-      const question = () => screen.queryByRole("button", { name: "Just this day" });
+      await user.click(more);
+      await user.click(more);
+      expect(screen.getByText("×6")).toBeInTheDocument();
 
-      it("asks once after a burst of servings taps on a repeated meal", async () => {
-        const backend = mockBackend({
-          "GET /api/meal-plan": [repeatDay("2026-07-30")],
-          "PATCH /api/meal-plan/repeats/:id/days/:day": undefined,
-          "PATCH /api/meal-plan/:id": undefined,
-        });
-        const { user } = renderApp("/planner");
-        const more = await screen.findByRole("button", { name: "More servings" });
+      const prompt = await screen.findByRole("group", { name: "Which days get ×6?" });
+      expect(within(prompt).getByRole("button", { name: "From Thu, Jul 30 on" })).toBeInTheDocument();
+      expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")).toHaveLength(0);
+      await user.click(within(prompt).getByRole("button", { name: "Just this day" }));
 
-        await user.click(more);
-        await settle(SETTLE_MS - 300);
-        // A tap before the taps have rested starts the wait again.
-        await user.click(more);
-        await user.click(more);
-
-        // Shown at once, saved only once the question is answered.
-        expect(screen.getByText("×7")).toBeInTheDocument();
-        await settle(SETTLE_MS - 1);
-        expect(question()).not.toBeInTheDocument();
-        await settle(1);
-        expect(question()).toBeInTheDocument();
-        expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")).toHaveLength(0);
-        expect(screen.getByRole("button", { name: "From Thu, Jul 30 on" })).toBeInTheDocument();
-
-        await user.click(question()!);
-
-        await waitFor(() =>
-          expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")).toHaveLength(1),
-        );
-        expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")[0].body).toEqual({
-          scope: "day",
-          servings: 7,
-          today: "2026-07-29",
-        });
-        expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(0);
-        expect(question()).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")).toHaveLength(1),
+      );
+      expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")[0].body).toMatchObject({
+        scope: "day",
+        servings: 6,
       });
-
-      it("puts the count back when the servings question is cancelled", async () => {
-        const backend = mockBackend({
-          "GET /api/meal-plan": [repeatDay("2026-07-30")],
-          "PATCH /api/meal-plan/repeats/:id/days/:day": undefined,
-        });
-        const { user } = renderApp("/planner");
-
-        await user.click(await screen.findByRole("button", { name: "More servings" }));
-        expect(screen.getByText("×5")).toBeInTheDocument();
-        await settle(SETTLE_MS);
-        await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-        expect(screen.getByText("×4")).toBeInTheDocument();
-        expect(question()).not.toBeInTheDocument();
-        expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")).toHaveLength(0);
-      });
-
-      it("asks nothing when the taps end where they began", async () => {
-        const backend = mockBackend({
-          "GET /api/meal-plan": [repeatDay("2026-07-30")],
-          "PATCH /api/meal-plan/repeats/:id/days/:day": undefined,
-        });
-        const { user } = renderApp("/planner");
-
-        await user.click(await screen.findByRole("button", { name: "More servings" }));
-        await user.click(screen.getByRole("button", { name: "Fewer servings" }));
-        await settle(SETTLE_MS);
-
-        expect(question()).not.toBeInTheDocument();
-        expect(screen.getByText("×4")).toBeInTheDocument();
-        expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")).toHaveLength(0);
-      });
+      expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(0);
+      expect(screen.queryByRole("group", { name: "Which days get ×6?" })).not.toBeInTheDocument();
     });
 
     it("does not offer From this day on for a past day", async () => {

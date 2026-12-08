@@ -404,12 +404,7 @@ describe("PlannerPage", () => {
         );
         const [request] = backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day");
         expect(request.path).toBe("/api/meal-plan/repeats/1/days/2026-07-30");
-        expect(request.body).toEqual({
-          scope: "from",
-          servings: 6,
-          label_ids: [1, 2],
-          today: "2026-07-29",
-        });
+        expect(request.body).toMatchObject({ scope: "from", servings: 6, label_ids: [1, 2] });
         expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(0);
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       });

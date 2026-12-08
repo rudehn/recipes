@@ -1,5 +1,5 @@
-import type { Scope } from "../../api";
-import { dayName, isPast } from "./plan";
+import { dayName } from "./plan";
+import type { ScopeQuestion } from "./usePendingEdit";
 
 /**
  * The one question a change to a repeated meal asks: is it for this day, or
@@ -8,31 +8,20 @@ import { dayName, isPast } from "./plan";
  * A day that has passed only offers itself, since a repeat never changes the
  * past; changing that one day still records what was really eaten.
  */
-export function ScopePrompt({
-  day,
-  question = "Which days?",
-  onChoose,
-  onCancel,
-}: {
-  /** The meal's day, ISO. */
-  day: string;
-  /** What is about to change, said as a question. */
-  question?: string;
-  onChoose: (scope: Scope) => void;
-  onCancel: () => void;
-}) {
+export function ScopePrompt({ question }: { question: ScopeQuestion }) {
+  const { text, day, allowFrom, choose, cancel } = question;
   return (
-    <div className="scope-prompt" role="group" aria-label={question}>
-      <p className="scope-question">{question}</p>
-      <button type="button" className="scope-choice" onClick={() => onChoose("day")}>
+    <div className="scope-prompt" role="group" aria-label={text}>
+      <p className="scope-question">{text}</p>
+      <button type="button" className="scope-choice" onClick={() => choose("day")}>
         Just this day
       </button>
-      {!isPast(day) && (
-        <button type="button" className="scope-choice" onClick={() => onChoose("from")}>
+      {allowFrom && (
+        <button type="button" className="scope-choice" onClick={() => choose("from")}>
           From {dayName(day)} on
         </button>
       )}
-      <button type="button" className="scope-cancel" onClick={onCancel}>
+      <button type="button" className="scope-cancel" onClick={cancel}>
         Cancel
       </button>
     </div>

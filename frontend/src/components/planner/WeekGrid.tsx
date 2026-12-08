@@ -17,7 +17,6 @@ export function WeekGrid({
   byCell,
   costs,
   dimmed,
-  asking,
   labels,
   actions,
   onAdd,
@@ -58,7 +57,6 @@ export function WeekGrid({
                 entries={byCell.get(cellKey(iso, meal)) ?? []}
                 costs={costs.entries}
                 dimmed={dimmed}
-                asking={asking}
                 labels={labels}
                 actions={actions}
                 onAdd={() => onAdd({ date: iso, meal })}

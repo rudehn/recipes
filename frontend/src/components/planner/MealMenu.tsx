@@ -9,17 +9,15 @@ import {
 
 import type { Label, PlannedMeal, Scope } from "../../api";
 import { LabelChecklist } from "./LabelChecklist";
-import { changeTarget, isPast, type ChangeTarget } from "./plan";
+import { allowsFrom, type MealChange } from "./mealEdits";
 import type { Placing } from "./placing";
 import { RepeatMenu } from "./RepeatMenu";
 import { ScopePrompt } from "./ScopePrompt";
+import { usePendingEdit } from "./usePendingEdit";
 
 const POPOVER_WIDTH = 240;
 const GAP = 4;
 const EDGE = 8;
-
-/** A change to a repeated meal that waits on Just this day or From this day on. */
-type Pending = { kind: "remove" } | { kind: "labels"; ids: number[] };
 
 /**
  * The "⋯" on a planned meal: the things to do to it that are not a tap on its
@@ -40,7 +38,7 @@ export function MealMenu({
   meal,
   labels,
   onCreateLabel,
-  onSetLabels,
+  onChange,
   onRemove,
   onRepeat,
   onPlacing,
@@ -48,12 +46,13 @@ export function MealMenu({
   meal: PlannedMeal;
   labels: Label[];
   onCreateLabel: (name: string) => Promise<Label>;
-  onSetLabels: (target: ChangeTarget, ids: number[]) => void;
-  onRemove: (target: ChangeTarget) => void;
+  onChange: (meal: PlannedMeal, change: MealChange, scope?: Scope) => void;
+  onRemove: (meal: PlannedMeal, scope?: Scope) => void;
   onRepeat: (meal: PlannedMeal, weekdays: number[] | null) => void;
   /** Starts moving the meal, or copying it, to a cell chosen next. */
   onPlacing: (placing: Placing) => void;
 }) {
+  const title = meal.recipe.title;
   const [view, setView] = useState<"menu" | "labels" | "repeat" | "scope" | null>(null);
   const [place, setPlace] = useState<CSSProperties>({});
   const root = useRef<HTMLSpanElement>(null);
@@ -62,18 +61,22 @@ export function MealMenu({
   // Whichever popover is showing, for measuring.
   const popover = useRef<HTMLDivElement | null>(null);
   // The change waiting on the scope question, while it is asked.
-  const [pending, setPending] = useState<Pending | null>(null);
+  const pending = usePendingEdit();
+  const { withdraw } = pending;
   // The checklist's new labels: its onDone runs just before its onClose.
   const ticked = useRef<number[] | null>(null);
-  const repeated = meal.repeat !== null;
-  const past = isPast(meal.plan_date);
+  // Every Repeat… choice applies from this day on.
+  const past = !allowsFrom(meal);
 
   /** Takes down whatever is open, and drops a change still waiting on its question. */
-  const close = useCallback((returnFocus: boolean) => {
-    setView(null);
-    setPending(null);
-    if (returnFocus) button.current?.focus();
-  }, []);
+  const close = useCallback(
+    (returnFocus: boolean) => {
+      setView(null);
+      withdraw();
+      if (returnFocus) button.current?.focus();
+    },
+    [withdraw],
+  );
 
   /**
    * Opens down when the space below fits the popover, up when the space above
@@ -137,22 +140,33 @@ export function MealMenu({
     };
   }, [view, close]);
 
-  /** Asks a repeated meal's question about `change`, or makes a one-off's at once. */
-  function change(next: Pending) {
-    if (repeated) {
-      setPending(next);
-      setView("scope");
-      return;
-    }
-    close(next.kind === "labels");
-    commit(next);
+  /**
+   * Asks a repeated meal's question in place of the menu, or makes a
+   * one-off's change at once, which takes the menu down. Focus goes back to
+   * the "⋯" unless a one-off was removed, taking it along.
+   */
+  function remove() {
+    setView("scope");
+    pending.propose({
+      meal,
+      ask: `Remove ${title} from which days?`,
+      commit: (scope) => {
+        close(scope !== undefined);
+        onRemove(meal, scope);
+      },
+    });
   }
 
-  /** Makes the change; a repeated meal's only ever with the owner's answer. */
-  function commit(next: Pending, scope?: Scope) {
-    const target = changeTarget(meal, scope);
-    if (next.kind === "remove") onRemove(target);
-    else onSetLabels(target, next.ids);
+  function setLabels(ids: number[]) {
+    setView("scope");
+    pending.propose({
+      meal,
+      ask: "Which days get these labels?",
+      commit: (scope) => {
+        close(true);
+        onChange(meal, { labelIds: ids }, scope);
+      },
+    });
   }
 
   function onMenuKeyDown(event: React.KeyboardEvent) {
@@ -174,8 +188,6 @@ export function MealMenu({
       setView(null);
     }
   }
-
-  const title = meal.recipe.title;
 
   return (
     <span className="meal-menu" ref={root}>
@@ -233,7 +245,7 @@ export function MealMenu({
             type="button"
             role="menuitem"
             className="danger"
-            onClick={() => change({ kind: "remove" })}
+            onClick={remove}
           >
             Remove
           </button>
@@ -251,7 +263,7 @@ export function MealMenu({
             onClose={() => {
               const ids = ticked.current;
               ticked.current = null;
-              if (ids) change({ kind: "labels", ids });
+              if (ids) setLabels(ids);
               else close(true);
             }}
           />
@@ -270,21 +282,9 @@ export function MealMenu({
           />
         </div>
       )}
-      {view === "scope" && pending && (
+      {view === "scope" && pending.question && (
         <div className="meal-popover" style={place} ref={popover}>
-          <ScopePrompt
-            day={meal.plan_date}
-            question={
-              pending.kind === "remove"
-                ? `Remove ${title} from which days?`
-                : "Which days get these labels?"
-            }
-            onChoose={(scope) => {
-              close(true);
-              commit(pending, scope);
-            }}
-            onCancel={() => close(true)}
-          />
+          <ScopePrompt question={{ ...pending.question, cancel: () => close(true) }} />
         </div>
       )}
     </span>

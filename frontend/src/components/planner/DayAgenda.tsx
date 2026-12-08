@@ -19,7 +19,6 @@ export function DayAgenda({
   byCell,
   costs,
   dimmed,
-  asking,
   labels,
   actions,
   onAdd,
@@ -95,7 +94,6 @@ export function DayAgenda({
                   entries={byCell.get(cellKey(iso, meal)) ?? []}
                   costs={costs.entries}
                   dimmed={dimmed}
-                  asking={asking}
                   labels={labels}
                   actions={actions}
                   onAdd={() => onAdd({ date: iso, meal })}

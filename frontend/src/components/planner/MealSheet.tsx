@@ -1,32 +1,30 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
-import type { EntryCost, Label, Meal, PlannedMeal } from "../../api";
+import type { EntryCost, Label, Meal, PlannedMeal, Scope } from "../../api";
 import { formatWeekday, fromISODate } from "../../dates";
 import { Button, Modal } from "../ui";
 import { CellChooser } from "./CellChooser";
 import { PlanFigure } from "./PlanFigure";
-import {
-  changeTarget,
-  isPast,
-  priced,
-  repeatName,
-  type ChangeTarget,
-  type MealChange,
-} from "./plan";
+import { allowsFrom, asksScope, type MealChange } from "./mealEdits";
+import { priced, repeatName } from "./plan";
 import type { CellRef } from "./placing";
 import { RepeatMenu } from "./RepeatMenu";
 import { ScopePrompt } from "./ScopePrompt";
 import { ServingsStepper } from "./ServingsStepper";
 import { useLabelChoice, type LabelChoice } from "./useLabelChoice";
+import { usePendingEdit } from "./usePendingEdit";
 import { asStored } from "./usePlannedServings";
 
 /**
- * What the sheet shows: the meal, the days it repeats on, where it is moved
- * or copied to, or one of the two questions a repeated meal asks - which days
- * lose it, and which days get what was changed here.
+ * What the sheet shows: the meal, the days it repeats on, or where it is
+ * moved or copied to. A repeated meal's question (which days lose it, or get
+ * what was changed here) shows over whichever it is, while it is asked.
  */
-type View = "meal" | "repeat" | "move" | "copy" | "remove" | "save";
+type View = "meal" | "repeat" | "move" | "copy";
+
+/** What the sheet shows, with the question that asked as what opened it. */
+type Screen = View | "remove" | "save";
 
 /**
  * A planned meal's own controls on a phone, in a sheet from the bottom of the
@@ -64,8 +62,8 @@ export function MealSheet({
   /** Steps a one-off meal's servings, saved as they are tapped. */
   onStepServings: (meal: PlannedMeal, delta: number) => void;
   /** Saves a change to the meal's servings or labels; answers whether it went through. */
-  onChange: (target: ChangeTarget, change: MealChange) => Promise<boolean>;
-  onRemove: (target: ChangeTarget) => void;
+  onChange: (meal: PlannedMeal, change: MealChange, scope?: Scope) => Promise<boolean>;
+  onRemove: (meal: PlannedMeal, scope?: Scope) => void;
   onRepeat: (meal: PlannedMeal, weekdays: number[] | null) => void;
   /** Moves the meal to a cell, or copies it there. */
   onPlace: (meal: PlannedMeal, cell: CellRef, copy: boolean) => void;
@@ -76,8 +74,9 @@ export function MealSheet({
   const forId = useId();
   const pastId = useId();
   const waitingId = useId();
-  const repeated = meal.repeat !== null;
-  const past = isPast(meal.plan_date);
+  const repeated = asksScope(meal);
+  // Its days change from this day on, which a passed day cannot take.
+  const past = !allowsFrom(meal);
   const weekday = formatWeekday(fromISODate(meal.plan_date));
   const title = meal.recipe.title;
 
@@ -99,19 +98,24 @@ export function MealSheet({
     ...(choice.changed && { labelIds: choice.ids }),
   };
 
+  // A repeated meal's question, while it is asked, and which one it is.
+  const pending = usePendingEdit();
+  const [asked, setAsked] = useState<"remove" | "save">("remove");
+  const screen: Screen = pending.question ? asked : view;
+
   // A question takes focus as it is asked, and the control that asked it
   // gets it back when the sheet returns to the meal.
-  const from = useRef<View>("meal");
+  const from = useRef<Screen>("meal");
   useEffect(() => {
-    if (view === "remove" || view === "save") {
+    if (screen === "remove" || screen === "save") {
       body.current?.querySelector<HTMLElement>(".scope-choice")?.focus();
-    } else if (view === "move" || view === "copy") {
+    } else if (screen === "move" || screen === "copy") {
       body.current?.querySelector<HTMLElement>(".place-chip[aria-pressed=true]")?.focus();
-    } else if (view === "meal" && from.current !== "meal") {
+    } else if (screen === "meal" && from.current !== "meal") {
       body.current?.querySelector<HTMLElement>(`[data-opens="${from.current}"]`)?.focus();
     }
-    from.current = view;
-  }, [view]);
+    from.current = screen;
+  }, [screen]);
 
   /**
    * However the sheet is closed. A repeated meal with changes asks which days
@@ -119,10 +123,17 @@ export function MealSheet({
    * them. A one-off's go at once.
    */
   function close() {
-    if (view === "save" || !changed) return onClose();
-    if (repeated) return setView("save");
-    onClose();
-    void onChange(changeTarget(meal), change);
+    if (screen === "save" || !changed) return onClose();
+    setAsked("save");
+    pending.propose({
+      meal,
+      ask: "Which days get these changes?",
+      commit: (scope) => {
+        onClose();
+        void onChange(meal, change, scope);
+      },
+      cancel: onClose,
+    });
   }
 
   function step(delta: number) {
@@ -130,10 +141,17 @@ export function MealSheet({
     if (servings != null) setCount(Math.max(1, servings + delta));
   }
 
+  /** Cancelling a repeated meal's question goes back to the meal. */
   function remove() {
-    if (repeated) return setView("remove");
-    onClose();
-    onRemove(changeTarget(meal));
+    setAsked("remove");
+    pending.propose({
+      meal,
+      ask: `Remove ${title} from which days?`,
+      commit: (scope) => {
+        onClose();
+        onRemove(meal, scope);
+      },
+    });
   }
 
   /**
@@ -143,7 +161,7 @@ export function MealSheet({
    */
   async function repeat(weekdays: number[] | null) {
     onClose();
-    if (changed && !repeated && !(await onChange(changeTarget(meal), change))) return;
+    if (changed && !repeated && !(await onChange(meal, change))) return;
     onRepeat(meal, weekdays);
   }
 
@@ -154,7 +172,7 @@ export function MealSheet({
    */
   async function place(cell: CellRef, copy: boolean) {
     onClose();
-    if (changed && !repeated && !(await onChange(changeTarget(meal), change))) return;
+    if (changed && !repeated && !(await onChange(meal, change))) return;
     const labelled = choice.all.filter((l) => choice.ticked.has(l.id));
     onPlace({ ...meal, servings: stored, labels: labelled }, cell, copy);
   }
@@ -169,7 +187,9 @@ export function MealSheet({
   return (
     <Modal title={`${weekday} ${meal.meal}`} onClose={close}>
       <div className="modal-body meal-sheet" ref={body}>
-        {view === "meal" && (
+        {pending.question && <ScopePrompt question={pending.question} />}
+
+        {screen === "meal" && (
           <>
             <Link className="meal-sheet-title" to={`/recipes/${meal.recipe.id}`}>
               {title}
@@ -259,7 +279,7 @@ export function MealSheet({
           </>
         )}
 
-        {view === "repeat" && (
+        {screen === "repeat" && (
           <>
             <RepeatMenu
               day={meal.plan_date}
@@ -275,37 +295,13 @@ export function MealSheet({
           </>
         )}
 
-        {(view === "move" || view === "copy") && (
+        {(screen === "move" || screen === "copy") && (
           <PlaceMeal
             meal={meal}
             days={days}
             copy={view === "copy"}
             onPlace={(cell) => void place(cell, view === "copy")}
             onBack={() => setView("meal")}
-          />
-        )}
-
-        {view === "remove" && (
-          <ScopePrompt
-            day={meal.plan_date}
-            question={`Remove ${title} from which days?`}
-            onChoose={(scope) => {
-              onClose();
-              onRemove(changeTarget(meal, scope));
-            }}
-            onCancel={() => setView("meal")}
-          />
-        )}
-
-        {view === "save" && (
-          <ScopePrompt
-            day={meal.plan_date}
-            question="Which days get these changes?"
-            onChoose={(scope) => {
-              onClose();
-              void onChange(changeTarget(meal, scope), change);
-            }}
-            onCancel={onClose}
           />
         )}
       </div>

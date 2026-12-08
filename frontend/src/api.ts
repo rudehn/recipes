@@ -1028,12 +1028,13 @@ export const api = {
     request<void>(`/api/meal-plan/${id}`, { method: "DELETE" }),
 
   // A repeat's days are judged against the owner's today, not the server's,
-  // so each write that can be refused for a passed day carries it.
+  // so each write that can be refused for a passed day carries it, as an ISO
+  // date from this device's clock.
   /** Makes a one-off meal repeat on these weekdays, from its own day on. */
-  startRepeat: (entryId: number, weekdays: number[]) =>
+  startRepeat: (entryId: number, weekdays: number[], today: string) =>
     request<Repeat>(`/api/meal-plan/${entryId}/repeat`, {
       method: "POST",
-      body: JSON.stringify({ weekdays, today: toISODate(new Date()) }),
+      body: JSON.stringify({ weekdays, today }),
     }),
   /**
    * Changes a repeated meal on its day, or from it on. Only what the change
@@ -1044,24 +1045,22 @@ export const api = {
     repeatId: number,
     day: string,
     change: { scope: Scope; servings?: number | null; label_ids?: number[]; weekdays?: number[] },
+    today: string,
   ) =>
     request<void>(`/api/meal-plan/repeats/${repeatId}/days/${day}`, {
       method: "PATCH",
-      body: JSON.stringify({ ...change, today: toISODate(new Date()) }),
+      body: JSON.stringify({ ...change, today }),
     }),
-  removeRepeatDay: (repeatId: number, day: string, scope: Scope) =>
+  removeRepeatDay: (repeatId: number, day: string, scope: Scope, today: string) =>
     request<void>(
-      `/api/meal-plan/repeats/${repeatId}/days/${day}${queryString({
-        scope,
-        today: toISODate(new Date()),
-      })}`,
+      `/api/meal-plan/repeats/${repeatId}/days/${day}${queryString({ scope, today })}`,
       { method: "DELETE" },
     ),
   /** Ends a repeat after this day, which keeps its meal as a one-off. */
-  stopRepeat: (repeatId: number, day: string) =>
+  stopRepeat: (repeatId: number, day: string, today: string) =>
     request<PlannedMeal>(`/api/meal-plan/repeats/${repeatId}/days/${day}/stop`, {
       method: "POST",
-      body: JSON.stringify({ today: toISODate(new Date()) }),
+      body: JSON.stringify({ today }),
     }),
   /** Moves one day of a repeat to another cell, where it is a one-off. */
   moveRepeatDay: (repeatId: number, day: string, plan_date: string, meal: Meal) =>

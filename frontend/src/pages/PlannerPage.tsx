@@ -100,7 +100,7 @@ export default function PlannerPage() {
 
   const action = useAction();
   const writes = usePlanWrites({ action, filter, setEntries, reload, reloadLabels });
-  const servings = usePlannedServings(entries, action.run, writes.putSaved, reload);
+  const servings = usePlannedServings(action.run, writes.settle, reload);
   const { shown } = servings;
 
   // The filter changes what the grid shows and nothing else: the costs and
@@ -154,11 +154,10 @@ export default function PlannerPage() {
   // What every cell can do to its meals. The writes report their own
   // failures, so a cell has nothing to wait for.
   const actions: EntryActions = {
-    onRemove: (target) => void writes.removeEntry(target),
-    onChangeServings: servings.step,
-    onAnswerServings: (meal, scope) => void servings.answer(meal, scope),
-    onSetLabels: writes.setLabels,
-    onRepeat: (meal, weekdays) => void writes.repeat(meal, weekdays),
+    onRemove: writes.remove,
+    onStepServings: servings.step,
+    onChange: writes.change,
+    onRepeat: writes.repeat,
     onCreateLabel: writes.createLabel,
     onPlacing: setPlacing,
     onDrag: drag,
@@ -360,7 +359,6 @@ export default function PlannerPage() {
               byCell={cells}
               costs={costs}
               dimmed={dimmed}
-              asking={servings.asking}
               labels={labels ?? []}
               actions={actions}
               placing={placing}
@@ -377,7 +375,6 @@ export default function PlannerPage() {
               byCell={cells}
               costs={costs}
               dimmed={dimmed}
-              asking={servings.asking}
               labels={labels ?? []}
               actions={actions}
               placing={placing}
@@ -410,8 +407,8 @@ export default function PlannerPage() {
           labels={labels ?? []}
           onCreateLabel={writes.createLabel}
           onStepServings={servings.step}
-          onChange={writes.changeMeal}
-          onRemove={writes.removeEntry}
+          onChange={writes.change}
+          onRemove={writes.remove}
           onRepeat={writes.repeat}
           onPlace={placeMeal}
           onClose={() => setSheetKey(null)}
