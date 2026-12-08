@@ -25,9 +25,9 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from ..schemas import MAX_CART_QUANTITY
-from .grocery import normalize_unit
+from . import amount
+from .amount import Measure
 from .identity import Identity
-from .kroger.units import Measure, measure
 from .list_marks import read_list_marks
 from .quantity import format_quantity
 from .recipe_import import parse_ingredient_line
@@ -40,14 +40,6 @@ MAX_LINES = 100
 # "eggs x2", "eggs ×2", "eggs (2)"; and in front, "2x eggs", "x2 eggs".
 _COUNT_AFTER = re.compile(r"(?:\s+[x×]\s*(\d+)|\s*\((\d+)\))$", re.I)
 _COUNT_BEFORE = re.compile(r"^(?:(\d+)\s*[x×]|[x×]\s*(\d+))\s+", re.I)
-
-# Measure words the recipe parser does not know, because recipes never use
-# them, and shopping lists do: "1 gal milk", "2 dozen eggs".
-_EXTRA_MEASURES = {"gal", "qt", "pt", "ct", "dozen"}
-
-# Written in full when there is more than one. Abbreviations stay as they are,
-# and a dozen is a dozen however many there are.
-_ABBREVIATED = {"g", "kg", "oz", "lb", "ml", "l", "tsp", "tbsp", "gal", "qt", "pt", "ct", "fl oz"}
 
 
 @dataclass(frozen=True)
@@ -84,14 +76,9 @@ class _Line:
 
 
 def _measure_unit(unit: str) -> str | None:
-    """The unit as `units.measure` knows it, singular, or None if it is not a
-    measure at all - a can, a bag, a bunch is a container, not an amount."""
-    candidates = [unit.casefold().rstrip("."), normalize_unit(unit) or ""]
-    candidates += [c[:-1] for c in candidates if c.endswith("s")]
-    for candidate in candidates:
-        if candidate and measure(1, candidate) is not None:
-            return candidate
-    return None
+    """The unit's canonical spelling, or None if it is not a measure at all -
+    a can, a bag, a bunch is a container, not an amount."""
+    return amount.unit(unit) if amount.amount(1, unit) is not None else None
 
 
 def _read_line(text: str) -> _Line:
@@ -104,10 +91,6 @@ def _read_line(text: str) -> _Line:
 
     parsed = parse_ingredient_line(text)
     name, quantity, unit = parsed.name, parsed.quantity, parsed.unit
-    if quantity is not None and unit is None:
-        first, _, rest = name.partition(" ")
-        if rest and first.casefold() in _EXTRA_MEASURES:
-            name, unit = rest, first.casefold()
     if quantity is None:
         return _Line(name=name, packages=1)
     measured = _measure_unit(unit) if unit else None
@@ -119,8 +102,7 @@ def _read_line(text: str) -> _Line:
 def _format_amount(per_unit: dict[str, float]) -> str:
     parts = []
     for unit, total in per_unit.items():
-        plural = total > 1 and unit not in _ABBREVIATED and unit != "dozen"
-        parts.append(f"{format_quantity(total)} {unit}{'s' if plural else ''}")
+        parts.append(f"{format_quantity(total)} {amount.display(unit, total)}")
     return " + ".join(parts)
 
 
@@ -180,7 +162,7 @@ def read_shopping_text(text: str, identity: Identity) -> ShoppingText:
         need: Measure | None = None
         per_unit = amounts.get(key, {})
         if per_unit and not packages.get(key):
-            found = [measure(q, u) for u, q in per_unit.items()]
+            found = [amount.amount(q, u) for u, q in per_unit.items()]
             dimensions = {m.dimension for m in found if m is not None}
             if len(dimensions) == 1:
                 need = Measure(dimensions.pop(), sum(m.base for m in found if m is not None))

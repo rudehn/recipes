@@ -56,3 +56,9 @@ The cheap fold, with its median cost per serving, and the suggestions endpoint b
 What remains of ranking the box is the sale ribbon: a recipe is on sale when the offers take at least 15 percent off its regular cost, and only when at least 80 percent of its ingredient lines are priced.
 It still uses only remembered picks, so listing the recipes searches for nothing.
 Its prices are waited on for at most a second and a half, and past that the list is answered without sale data, so a slow Kroger never holds up finding a recipe.
+
+## Note, December 2026
+
+The share, the grocery list's cost, the cart's count and the ranking now all read one `units.Fit`, built once from a product and an amount, in place of the separate `share_of_package`, `cost_to_cover`, `packages_to_cover` and `comparable` functions.
+The decision stands; the three answers still cannot disagree, and now cannot be called with different arguments either.
+Every unit spelling is read by `services.amount`, so "2 quarts" is a share of a carton here exactly as "2 quart" was.

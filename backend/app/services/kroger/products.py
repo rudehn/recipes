@@ -24,8 +24,9 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from ..amount import COUNT
 from . import client
-from .units import COUNT, parse_size
+from .units import parse_size
 
 log = logging.getLogger(__name__)
 
@@ -79,7 +80,7 @@ class Product:
         same object without a list saying so - three avocados are three of
         the "1 each", or one of the "4 ct" bag - where "1 ct" on a jar of
         garlic powder is not. It vouches for the product only; whether the
-        recipe counts the same piece is `units.comparable`'s question.
+        recipe counts the same piece is `units.fit`'s question.
         """
         size = parse_size(self.size)
         return (

@@ -25,44 +25,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import GroceryCheck, PantryItem, Recipe
 from ..schemas import GroceryItem, GroceryList, GroceryRecipeUse, GroceryStatus, LineIssue
+from . import amount
 from .canonical import best_display
 from .identity import Identity
 from .plan import planned_meals
 from .quantity import format_quantity
 
-UNIT_ALIASES = {
-    "strips": "strip",
-    "tablespoon": "tbsp", "tablespoons": "tbsp", "tbsps": "tbsp", "tbs": "tbsp",
-    "teaspoon": "tsp", "teaspoons": "tsp", "tsps": "tsp",
-    "cups": "cup", "c": "cup",
-    "gram": "g", "grams": "g", "gr": "g",
-    "kilogram": "kg", "kilograms": "kg",
-    "milliliter": "ml", "milliliters": "ml",
-    "liter": "l", "liters": "l", "litre": "l", "litres": "l",
-    "ounce": "oz", "ounces": "oz",
-    "pound": "lb", "pounds": "lb", "lbs": "lb",
-    "cloves": "clove",
-    "cans": "can",
-    "packages": "package", "pkg": "package",
-    "packets": "packet",
-    "bunches": "bunch",
-    "pieces": "piece", "pcs": "piece",
-    "slices": "slice",
-    "pinches": "pinch",
-}
-
 
 def normalize_name(name: str) -> str:
     return re.sub(r"\s+", " ", name.strip()).casefold()
-
-
-def normalize_unit(unit: str | None) -> str | None:
-    if unit is None:
-        return None
-    u = re.sub(r"\s+", " ", unit.strip()).casefold().rstrip(".")
-    if not u:
-        return None
-    return UNIT_ALIASES.get(u, u)
 
 
 class Scaled(Protocol):
@@ -80,13 +51,6 @@ def scale_factor(meal: Scaled) -> float:
     return 1.0
 
 
-# Units whose display form pluralizes with a plain "s" ("2 cans", "3 cups").
-# Abbreviations (tbsp, g, lb, oz) stay as-is.
-PLURALIZABLE_UNITS = {
-    "cup", "can", "clove", "package", "packet", "bunch", "piece", "slice", "pinch", "strip",
-}
-
-
 def _format_amounts(per_unit: dict[str | None, float], unitless_uses: int) -> list[str]:
     amounts = []
     for unit, total in per_unit.items():
@@ -95,9 +59,7 @@ def _format_amounts(per_unit: dict[str | None, float], unitless_uses: int) -> li
         else:
             # Amounts of one or less stay singular the way recipes write them:
             # "¼ cup", "1 cup", but "3 cups".
-            plural = unit in PLURALIZABLE_UNITS and total > 1
-            display_unit = f"{unit}s" if plural else unit
-            amounts.append(f"{format_quantity(total)} {display_unit}")
+            amounts.append(f"{format_quantity(total)} {amount.display(unit, total)}")
     if not amounts and unitless_uses:
         amounts.append("as needed")
     return amounts
@@ -147,7 +109,7 @@ async def build_grocery_list(
             name_variants[key].append(ing.name.strip())
             if key not in issues and (issue := ing.issue) is not None:
                 issues[key] = issue
-            unit = normalize_unit(ing.unit)
+            unit = amount.unit(ing.unit)
             scaled = ing.quantity * factor if ing.quantity is not None else None
             if scaled is not None:
                 quantities[key][unit] += scaled

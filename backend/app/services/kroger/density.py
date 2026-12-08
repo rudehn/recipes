@@ -5,7 +5,7 @@ rule between them: a cup of flour is about 125 g, a cup of sugar 200 g, a cup
 of honey 340 g. Only a table gets you across, and this is that table.
 
 It is deliberately hand-curated rather than derived, in the same spirit as
-`UNIT_ALIASES` and `PREP_WORDS`. Every figure here is a rounded standard
+the unit vocabulary in `services.amount` and `PREP_WORDS`. Every figure here is a rounded standard
 kitchen conversion, and being a few grams out costs nothing: this decides
 which package to buy and roughly what a recipe costs, so the difference
 between 120 g and 125 g of flour never changes an answer.

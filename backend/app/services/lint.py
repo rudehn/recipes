@@ -14,9 +14,8 @@ see `kroger.pricing.attach_prices`. The two halves share one vocabulary,
 import re
 from typing import Literal
 
-from .canonical import PREP_WORDS, _drop_parentheticals, _singularize, canonical_key
-from .grocery import normalize_unit
-from .kroger.units import COUNT, measure
+from .amount import COUNT, amount
+from .canonical import PREP_WORDS, _drop_parentheticals, canonical_key
 
 LineIssue = Literal[
     "amount_in_name", "no_amount", "check_line", "no_match", "unsized", "out_of_stock"
@@ -57,11 +56,10 @@ def _key_tokens(name: str) -> list[str]:
 def _measured(unit: str | None) -> bool:
     """Whether a row's unit is a weight or a volume, rather than a count or a
     container whose size the row does not say."""
-    unit = normalize_unit(unit)
-    if unit is None:
+    if unit is None or not unit.strip():
         return False
-    amount = measure(1, unit) or measure(1, _singularize(unit))
-    return amount is not None and amount.dimension != COUNT
+    found = amount(1, unit)
+    return found is not None and found.dimension != COUNT
 
 
 def ingredient_issue(name: str, quantity: float | None, unit: str | None) -> LineIssue | None:

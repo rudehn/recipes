@@ -12,14 +12,14 @@ it against is not assumed to be a medium one of something; it is reported,
 and the recipe's nutrition is withheld until it is fixed.
 """
 
+from .. import amount as amounts
+from ..amount import VOLUME, WEIGHT, amount
 from ..canonical import _singularize
-from ..grocery import normalize_unit
 from ..kroger.density import grams_per_cup
-from ..kroger.units import VOLUME, WEIGHT, measure
 from .defaults import Default
 from .foods import Food, Portion, words
 
-_ML_PER_CUP = measure(1, "cup").base
+_ML_PER_CUP = amount(1, "cup").base
 
 # Sizes a recipe gives a counted ingredient. `canonical_key` drops them, since
 # they do not change what is bought, so they are read off the name instead.
@@ -29,15 +29,6 @@ _SIZES = ("extra-large", "jumbo", "large", "medium", "small")
 # own name says, in order. "medium" first because it is what USDA and cooks
 # both mean by an unqualified onion or potato.
 _GENERIC_PIECES = ("medium", "fruit", "unit", "piece", "each", "large", "small")
-
-# Containers, whose size the recipe's line no longer says. The importer reads
-# "1 (15 oz) can" as one can, and USDA's single weight for a can of a food is
-# one particular can, so a count of these is not weighed at all: the recipe is
-# asked for the weight instead.
-_CONTAINERS = frozenset({
-    "can", "jar", "bottle", "package", "packet", "envelope", "bag", "box",
-    "carton", "container", "pouch", "tub",
-})
 
 # Measures that are someone else's idea of a helping, never a cook's amount.
 _NOT_MEASURES = frozenset({"serving", "nlea", "portion", "recipe", "individual"})
@@ -76,7 +67,7 @@ def _prefer(portions: list[Portion], name: str) -> Portion:
 
 
 def _portion(food: Food, unit: str, name: str) -> Portion | None:
-    matching = [p for p in food.portions if p.unit == unit]
+    matching = [p for p in food.portions if amounts.unit(p.unit) == unit]
     return _prefer(matching, name) if matching else None
 
 
@@ -92,12 +83,14 @@ def usda_grams_per_cup(food: Food, unit: str | None = None, name: str = "") -> f
     volumes = [
         (p, size.base)
         for p in food.portions
-        if (size := measure(1, p.unit)) is not None and size.dimension == VOLUME
+        if (size := amount(1, p.unit)) is not None and size.dimension == VOLUME
     ]
     if not volumes:
         return None
     for wanted in (unit, "cup"):
-        candidates = [p for p, _ in volumes if wanted is not None and p.unit == wanted]
+        candidates = [
+            p for p, _ in volumes if wanted is not None and amounts.unit(p.unit) == wanted
+        ]
         if candidates:
             chosen = _prefer(candidates, name)
             return chosen.grams / next(ml for p, ml in volumes if p is chosen) * _ML_PER_CUP
@@ -172,8 +165,12 @@ def grams(
     """
     if quantity is None or quantity <= 0:
         return None
-    unit = normalize_unit(unit)
-    if unit is not None and _singularize(unit) in _CONTAINERS | _NOT_MEASURES:
+    unit = amounts.unit(unit)
+    # A container's size is what the line no longer says. The importer reads
+    # "1 (15 oz) can" as one can, and USDA's single weight for a can of a food
+    # is one particular can, so a count of these is not weighed at all: the
+    # recipe is asked for the weight instead.
+    if amounts.is_container(unit) or (unit is not None and _singularize(unit) in _NOT_MEASURES):
         return None
 
     if unit in _TSP_PER:
@@ -182,18 +179,16 @@ def grams(
             return quantity * own.grams
         quantity, unit = quantity * _TSP_PER[unit], "tsp"
 
-    amount = measure(quantity, unit)
-    if amount is None and unit is not None:
-        amount = measure(quantity, _singularize(unit))
-    if amount is None:
+    found = amount(quantity, unit)
+    if found is None:
         # A unit only the food can answer: a clove, a slice, a stick, a sprig.
         own = _portion(food, _singularize(unit or ""), name)
         return quantity * own.grams if own is not None else None
 
-    if amount.dimension == WEIGHT:
-        return amount.base
-    if amount.dimension == VOLUME:
+    if found.dimension == WEIGHT:
+        return found.base
+    if found.dimension == VOLUME:
         per_ml = _grams_per_ml(food, unit, name, key, default)
-        return amount.base * per_ml if per_ml is not None else None
+        return found.base * per_ml if per_ml is not None else None
     per_piece = _grams_per_piece(food, name, key, default)
-    return amount.base * per_piece if per_piece is not None else None
+    return found.base * per_piece if per_piece is not None else None

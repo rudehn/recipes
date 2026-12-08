@@ -2,8 +2,8 @@
 
 The grocery list prices whole packages, because that is what gets bought. A
 recipe uses two cups of the five pound bag, so this prices the share - the
-other half of the arithmetic in `units`, with the same `comparable` bridge
-underneath so the two cannot disagree about what a cup of flour weighs.
+other half of the arithmetic in `units`, reading the same `Fit` so the two
+cannot disagree about what a cup of flour weighs.
 
 Two rules from the grocery list carry over unchanged. Coverage travels with
 every figure, because a total that quietly omits the ingredients it could not
@@ -37,13 +37,14 @@ from ...schemas import (
     StoreOut,
 )
 from .. import settings as settings_service
-from ..grocery import build_grocery_list, normalize_unit, scale_factor
+from ..amount import amount
+from ..grocery import build_grocery_list, scale_factor
 from ..identity import Identity
 from ..plan import planned_meals
 from . import matching, pricing, products
 from .client import KrogerError, enabled
 from .products import Product
-from .units import measure, parse_size, share_of_package, to_cents
+from .units import fit, to_cents
 
 log = logging.getLogger(__name__)
 
@@ -80,16 +81,8 @@ def _line_cost(
         return None, False
     # An amount in a unit nothing can read - "1 bunch", "2 sprigs" - is still
     # an amount, and is costed whole for want of anything better.
-    need = measure(quantity, unit)
-    share = share_of_package(
-        price,
-        parse_size(product.size),
-        product.sold_by,
-        need,
-        ingredient_key,
-        None,
-        product.sold_by_piece,
-    )
+    need = amount(quantity, unit)
+    share = fit(product, need, ingredient_key).share(price)
     if share is not None:
         return share, False
     return price, True
@@ -147,8 +140,7 @@ def _cost_recipe(
         if product is not None:
             line.product = pricing.as_item_price(product)
             quantity = ing.quantity * factor if ing.quantity is not None else None
-            unit = normalize_unit(ing.unit)
-            cost, whole = _line_cost(key, quantity, unit, product, product.price)
+            cost, whole = _line_cost(key, quantity, ing.unit, product, product.price)
             if cost is not None:
                 line.cost = to_cents(cost)
                 line.whole_package = whole
@@ -294,9 +286,8 @@ async def sale_percentages(session: AsyncSession) -> dict[int, int] | None:
             product = found.get(key)
             if product is None:
                 continue
-            unit = normalize_unit(ing.unit)
-            regular, _ = _line_cost(key, ing.quantity, unit, product, product.regular)
-            today, _ = _line_cost(key, ing.quantity, unit, product, product.price)
+            regular, _ = _line_cost(key, ing.quantity, ing.unit, product, product.regular)
+            today, _ = _line_cost(key, ing.quantity, ing.unit, product, product.price)
             if regular is None or today is None:
                 continue
             regular_total += regular

@@ -9,8 +9,8 @@ again.
 
 import pytest
 
+from app.services.amount import COUNT, VOLUME, WEIGHT, Measure
 from app.services.identity import Identity
-from app.services.kroger.units import COUNT, VOLUME, WEIGHT, Measure
 from app.services.shopping_text import MAX_LINES, read_shopping_text
 
 

@@ -13,7 +13,7 @@ cups of that bag cost is a different question, and needs a density.
 
 The amount the meals call for is still worked out, but only to choose
 *which* package to buy and how many of it - never to take a share of one.
-See `matching._fit` and `units.comparable`.
+See `matching._fit` and `units.fit`.
 
 Coverage travels with the total for the same reason amounts travel with
 in-pantry items in `services.grocery`: a number that quietly omits what it
@@ -33,10 +33,11 @@ from ...schemas import (
     ItemPrice,
 )
 from .. import settings as settings_service
+from ..amount import Measure, amount
 from . import matching, products
 from .client import KrogerError, enabled
 from .products import Product
-from .units import Measure, comparable, cost_to_cover, measure, parse_size, to_cents
+from .units import fit, to_cents
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ def needed(line: GroceryItem) -> Measure | None:
     """
     totals: dict[str, float] = {}
     for use in line.uses:
-        found = measure(use.quantity, use.unit)
+        found = amount(use.quantity, use.unit)
         if found is not None:
             totals[found.dimension] = totals.get(found.dimension, 0.0) + found.base
     if len(totals) != 1:
@@ -77,21 +78,16 @@ def needed(line: GroceryItem) -> Measure | None:
     return Measure(dimension, base)
 
 
-def sized(line: GroceryItem, product: Product) -> bool:
-    """Whether the line's amount can be related to the product's package.
+def measured(line: GroceryItem) -> bool:
+    """Whether the week's meals ask for an amount of the line at all.
 
-    False is the case worth naming: the count sent to the cart is then one
-    by default rather than worked out, and the shopper should know before
-    trusting it. A line with no amount at all is not this problem - it is
-    the recipe's, and is named there.
+    A line asked for by amount whose amount cannot be related to the package
+    is "unsized": the count sent to the cart is then one by default rather
+    than worked out, and the shopper should know before trusting it. A line
+    with no amount at all is not this problem - it is the recipe's, and is
+    named there.
     """
-    if not any(use.quantity for use in line.uses):
-        return True
-    need = needed(line)
-    if need is None:
-        return False
-    size = parse_size(product.size)
-    return comparable(size, need, line.key, None, product.sold_by_piece) is not None
+    return any(use.quantity for use in line.uses)
 
 
 def to_buy(grocery_list: GroceryList) -> list[GroceryItem]:
@@ -216,21 +212,16 @@ async def attach_prices(session: AsyncSession, grocery_list: GroceryList) -> Gro
             if not choice.hand_picked and line.issue is None:
                 line.issue = "no_match"
             continue
-        need = needed(line)
-        size = parse_size(product.size)
-        each = product.sold_by_piece
+        fitted = fit(product, needed(line), line.key)
         if line.issue is None:
             # The product side of the arithmetic, most serious first.
-            if not sized(line, product):
+            if measured(line) and not fitted.sized:
                 line.issue = "unsized"
             elif not product.in_stock:
                 line.issue = "out_of_stock"
         if product.price is None:
             continue
-        loose = product.sold_loose
-        cost = cost_to_cover(
-            product.price, size, product.sold_by, need, line.key, None, each, loose=loose
-        )
+        cost = fitted.cost(product.price)
         line.price = as_item_price(product)
         line.price.estimated = to_cents(cost)
         if line.status == "have":
@@ -241,9 +232,7 @@ async def attach_prices(session: AsyncSession, grocery_list: GroceryList) -> Gro
             # What the same trip would have cost at the regular price, scaled
             # the same way, so a saving on a weight-sold item is not quoted
             # per pound while its cost is quoted for three of them.
-            was = cost_to_cover(
-                product.regular, size, product.sold_by, need, line.key, None, each, loose=loose
-            )
+            was = fitted.cost(product.regular)
             saved += was - cost
 
     if not priced:

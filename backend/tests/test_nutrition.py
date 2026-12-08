@@ -14,8 +14,10 @@ from sqlalchemy import select
 
 from app.db import session_factory
 from app.models import IngredientFoodMatch, IngredientMerge
+from app.services.amount import amount
 from app.services.kroger.density import grams_per_cup
-from app.services.kroger.units import measure, parse_size, share_of_package
+from app.services.kroger.products import Product
+from app.services.kroger.units import fit
 from app.services.nutrition import foods
 from app.services.nutrition.defaults import DEFAULTS, default_for, nutrition_key
 from app.services.nutrition.weights import grams
@@ -186,12 +188,19 @@ def test_every_default_is_a_food_the_tables_hold(key, default):
 # --------------------------------------------- pricing borrows the weights ---
 
 
+def jar(size: str) -> Product:
+    return Product(
+        product_id="p", upc="u", description="", brand="", size=size, sold_by="UNIT",
+        regular=None, promo=None, aisle="",
+    )
+
+
 def test_pricing_borrows_usda_weights_for_what_its_table_does_not_list():
     """A tablespoon of paprika against a 2.4 oz jar. The density table lists
     no spices, so the recipe was costed the whole jar; USDA weighed a
     tablespoon of paprika at 6.8 g, which is a tenth of it."""
     assert grams_per_cup("paprika") == pytest.approx(108.8, abs=0.1)
-    share = share_of_package(2.49, parse_size("2.4 oz"), "UNIT", measure(1, "tbsp"), "paprika")
+    share = fit(jar("2.4 oz"), amount(1, "tbsp"), "paprika").share(2.49)
     assert share == pytest.approx(0.25, abs=0.005)
 
 
@@ -199,7 +208,7 @@ def test_a_spice_called_a_powder_is_priced_as_its_share_of_the_jar():
     """"2 tsp cumin powder" against a 1.5 oz jar of ground cumin. Only
     "ground cumin" had a default, so the powder had no weight and was costed
     the whole jar."""
-    share = share_of_package(2.99, parse_size("1.5 oz"), "UNIT", measure(2, "tsp"), "cumin-powder")
+    share = fit(jar("1.5 oz"), amount(2, "tsp"), "cumin-powder").share(2.99)
     assert share == pytest.approx(0.28, abs=0.005)
 
 

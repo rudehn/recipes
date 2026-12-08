@@ -12,7 +12,7 @@ from collections.abc import Collection, Iterable
 from bs4 import BeautifulSoup
 
 from ..schemas import MAX_TAG_LENGTH, IngredientIn, RecipeDraft
-from .grocery import UNIT_ALIASES
+from .amount import is_container, is_unit
 
 UNICODE_FRACTIONS = {
     "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75,
@@ -20,15 +20,8 @@ UNICODE_FRACTIONS = {
     "⅙": 1 / 6, "⅚": 5 / 6, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875,
 }
 
-# Canonical units plus their aliases, all recognized in ingredient lines.
-KNOWN_UNITS = (
-    set(UNIT_ALIASES) | set(UNIT_ALIASES.values())
-    | {"pinch", "dash", "stick", "sticks", "head", "heads", "sprig", "sprigs",
-       "stalk", "stalks", "jar", "jars", "bottle", "bottles", "quart", "quarts",
-       "pint", "pints", "gallon", "gallons", "packet", "packets", "bag", "bags",
-       "box", "boxes", "container", "containers", "carton", "cartons", "tub", "tubs",
-       "strip", "strips", "tin", "tins"}
-)
+# The first word of a unit written in two: "8 fl oz", "16 fluid ounces".
+_FLUID = {"fl", "fluid"}
 
 # A package size written straight after the amount without brackets, as in
 # "1 22-ounce bag frozen waffle fries" or "2 15 oz cans black beans". Noise
@@ -53,15 +46,6 @@ _SIZE = re.compile(
     r"(?:\s+each)?\s*\)?$",
     re.IGNORECASE,
 )
-
-# What a package size comes in. A weight right before one of these is the
-# amount wanted - "1 (15 oz) can" is 15 oz - and the container word is then
-# noise in the name.
-CONTAINERS = {
-    "can", "cans", "jar", "jars", "bag", "bags", "box", "boxes", "packet", "packets",
-    "package", "packages", "pkg", "container", "containers", "carton", "cartons",
-    "tub", "tubs", "tin", "tins", "bottle", "bottles",
-}
 
 # Words a bracket may hold and still be only a measure: "(42 g)", "(about 1.5
 # cup/200 g)", "(or 3 tablespoons)". It must hold a weight or volume unit, so
@@ -325,7 +309,7 @@ def _package_size(tokens: list[str], index: int) -> tuple[int, tuple[float, str]
         and re.fullmatch(r"\d+(?:\.\d+)?", tokens[index])
         and _SIZE_UNIT.match(tokens[index + 1])
         and index + 2 < len(tokens)
-        and tokens[index + 2].lower().rstrip(".,") in KNOWN_UNITS
+        and is_unit(tokens[index + 2].rstrip(","))
     ):
         return index + 2, _read_size(f"{tokens[index]} {tokens[index + 1]}")
     return index, None
@@ -475,14 +459,22 @@ def parse_ingredient_line(line: str) -> IngredientIn:
             after_modifiers += 1
         if after_modifiers < len(tokens):
             candidate = tokens[after_modifiers].lower().rstrip(".,")
-            if candidate in KNOWN_UNITS:
+            following = after_modifiers + 1
+            if (
+                candidate in _FLUID
+                and following < len(tokens)
+                and is_unit(f"fl {tokens[following].rstrip(',')}")
+            ):
+                unit = f"{candidate} {tokens[following].lower().rstrip('.,')}"
+                index = following + 1
+            elif is_unit(candidate):
                 unit = candidate
-                index = after_modifiers + 1
+                index = following
         # The same size in brackets after its container: "1 can (15 ounces)".
         # One that is not a weight, "(8 inch)", stays in the name as before.
         if (
             size is None
-            and unit in CONTAINERS
+            and is_container(unit)
             and index < len(tokens)
             and tokens[index].startswith("(")
         ):
@@ -492,14 +484,16 @@ def parse_ingredient_line(line: str) -> IngredientIn:
         # A package size before its container is the amount wanted: "2 (15 oz)
         # cans" is 30 oz, which a package can be matched against and nutrition
         # can weigh, where "2 cans" can be neither.
-        if size is not None and unit in CONTAINERS:
+        # A weight right before a container is the amount wanted - "1 (15 oz)
+        # can" is 15 oz - and the container word is then noise in the name.
+        if size is not None and is_container(unit):
             container = unit
             quantity, unit = quantity * size[0], size[1]
         # "15 oz can black beans": a container after a weight is noise.
         elif (
             unit in _SIZE_UNITS
             and index < len(tokens)
-            and tokens[index].lower().rstrip(".,") in CONTAINERS
+            and is_container(tokens[index].rstrip(","))
         ):
             container = tokens[index].lower().rstrip(".,")
             index += 1

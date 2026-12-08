@@ -21,13 +21,12 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import IngredientProductMatch
+from ..amount import UNIT_WORDS, Measure
 from ..canonical import _fold_accents, _singularize
-from ..grocery import UNIT_ALIASES
 from . import products
 from .client import KrogerError
-from .density import grams_per_cup
 from .products import Product
-from .units import Measure, comparable, cost_to_cover, parse_size
+from .units import fit
 
 log = logging.getLogger(__name__)
 
@@ -53,21 +52,20 @@ MIN_COVERAGE = 1.0
 SEARCH_LIMIT = 25
 
 
-# Measure words that end up inside an ingredient name rather than beside it,
-# as "garlic cloves, minced" does. Kroger sells garlic, not garlic cloves, so
-# these are dropped on a second pass - but only on the second, because they
-# are part of the name often enough ("clove" the spice) to be worth trying
-# with first.
-_UNIT_WORDS = set(UNIT_ALIASES) | set(UNIT_ALIASES.values())
-
-
 def _tokens(canonical_key: str) -> list[str]:
     return [t for t in canonical_key.split("-") if t]
 
 
 def _without_unit_words(tokens: list[str]) -> list[str] | None:
-    """The name with measure words removed, or None if that changes nothing."""
-    kept = [t for t in tokens if t not in _UNIT_WORDS]
+    """The name with measure words removed, or None if that changes nothing.
+
+    Measure words end up inside an ingredient name rather than beside it, as
+    "garlic cloves, minced" does. Kroger sells garlic, not garlic cloves, so
+    these are dropped on a second pass - but only on the second, because they
+    are part of the name often enough ("clove" the spice) to be worth trying
+    with first.
+    """
+    kept = [t for t in tokens if t not in UNIT_WORDS]
     return kept if kept and len(kept) < len(tokens) else None
 
 
@@ -191,7 +189,7 @@ def _slack(words: list[str], tokens: list[str]) -> int:
         # exactly the products that state a fat ratio or a pack size - "75/25
         # Ground Beef Tray" against "73/27 Ground Beef Roll 1 LB" - and that
         # put the ground beef bug straight back.
-        if not w.isdigit() and w not in _UNIT_WORDS and not any(t in w for t in tokens)
+        if not w.isdigit() and w not in UNIT_WORDS and not any(t in w for t in tokens)
     )
     return extra // _SLACK
 
@@ -226,30 +224,17 @@ def _fit(
     if need is None:
         return unknown
 
-    # Both sides are brought to one dimension by `comparable`, which is also
-    # what the cart's quantity goes through, so the package chosen here is
-    # the one whose count is worked out there. Where the two cannot be
-    # related - no density for this ingredient, a size that cannot be read,
-    # a count of cloves against a count of bulbs - the older ranking stands
-    # rather than a guess being made.
-    grams = grams_per_cup(canonical_key)
-    each = product.sold_by_piece
-    related = comparable(parse_size(product.size), need, canonical_key, grams, each)
-    if related is None:
+    # Both sides are brought to one dimension by `fit`, which is also what
+    # the cart's quantity goes through, so the package chosen here is the one
+    # whose count is worked out there. Where the two cannot be related - no
+    # density for this ingredient, a size that cannot be read, a count of
+    # cloves against a count of bulbs - the older ranking stands rather than
+    # a guess being made.
+    fitted = fit(product, need, canonical_key)
+    if fitted.size is None or fitted.need is None:
         return unknown
-    size, wanted = related
-
-    price = product.regular or 0.0
-    cost = cost_to_cover(
-        price,
-        parse_size(product.size),
-        product.sold_by,
-        need,
-        canonical_key,
-        grams,
-        each,
-        loose=product.sold_loose,
-    )
+    size, wanted = fitted.size, fitted.need
+    cost = fitted.cost(product.regular or 0.0)
 
     # Sold by weight, the price is a rate and any amount can be bought, so it
     # fits the requirement exactly rather than over- or under-shooting it.

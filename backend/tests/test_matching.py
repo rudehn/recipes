@@ -14,10 +14,11 @@ from sqlalchemy import select
 from app import config
 from app.db import session_factory
 from app.models import IngredientProductMatch
+from app.services.amount import amount
 from app.services.kroger import client as kroger
 from app.services.kroger import matching
 from app.services.kroger.products import _product as _product_from
-from app.services.kroger.units import measure, packages_to_cover, parse_size
+from app.services.kroger.units import fit
 
 LOCATION = "01400765"
 
@@ -193,7 +194,7 @@ def test_the_smallest_package_that_covers_the_need_wins():
         _product_from(beef("0003", "Private Selection® Angus Ground Beef", "1 lb", 8.49)),
     ]
 
-    need = measure(1, "lb")
+    need = amount(1, "lb")
     assert matching.choose(candidates, "ground-beef", need).product_id == "0002"
     # Without the amount it falls back to the old answer, which is the bug.
     assert matching.choose(candidates, "ground-beef").product_id == "0001"
@@ -205,7 +206,7 @@ def test_a_package_too_small_loses_to_one_that_covers():
         _product_from(beef("0002", "Ground Beef Large", "2 lb", 11.00)),
     ]
 
-    assert matching.choose(candidates, "ground-beef", measure(1, "lb")).product_id == "0002"
+    assert matching.choose(candidates, "ground-beef", amount(1, "lb")).product_id == "0002"
 
 
 def test_the_cheapest_way_to_cover_it_wins_even_when_nothing_does_alone():
@@ -217,7 +218,7 @@ def test_the_cheapest_way_to_cover_it_wins_even_when_nothing_does_alone():
         _product_from(beef("0002", "Ground Beef Small", "12 oz", 5.00)),
     ]
 
-    assert matching.choose(candidates, "ground-beef", measure(1, "lb")).product_id == "0001"
+    assert matching.choose(candidates, "ground-beef", amount(1, "lb")).product_id == "0001"
 
 
 def test_a_tiny_requirement_does_not_buy_the_tiniest_packet():
@@ -229,7 +230,7 @@ def test_a_tiny_requirement_does_not_buy_the_tiniest_packet():
         _product_from(beef("0002", "Kroger® Salt", "26 oz", 0.99)),
     ]
 
-    chosen = matching.choose(candidates, "salt", measure(0.5, "tsp"))
+    chosen = matching.choose(candidates, "salt", amount(0.5, "tsp"))
     assert chosen.product_id == "0002"
 
 
@@ -244,7 +245,7 @@ def test_a_weight_sold_item_is_costed_at_its_rate_not_its_label():
         _product_from(beef("0002", "Ground Beef Tray Packed", "3 lb", 14.00)),
     ]
 
-    assert matching.choose(candidates, "ground-beef", measure(3, "lb")).product_id == "0002"
+    assert matching.choose(candidates, "ground-beef", amount(3, "lb")).product_id == "0002"
 
 
 def test_a_weight_sold_item_is_not_rejected_for_being_too_small():
@@ -257,7 +258,7 @@ def test_a_weight_sold_item_is_not_rejected_for_being_too_small():
         _product_from(beef("0002", "Ground Beef Tray Packed", "3 lb", 14.00)),
     ]
 
-    assert matching.choose(candidates, "ground-beef", measure(3, "lb")).product_id == "0001"
+    assert matching.choose(candidates, "ground-beef", amount(3, "lb")).product_id == "0001"
 
 
 def test_an_unreadable_size_keeps_the_older_ranking():
@@ -268,7 +269,7 @@ def test_an_unreadable_size_keeps_the_older_ranking():
         _product_from(beef("0002", "Kroger® Ground Beef Roll 1 LB", "1 lb", 6.49)),
     ]
 
-    assert matching.choose(candidates, "ground-beef", measure(1, "lb")).product_id == "0002"
+    assert matching.choose(candidates, "ground-beef", amount(1, "lb")).product_id == "0002"
 
 
 async def test_nothing_confident_is_recorded_rather_than_searched_repeatedly(catalog):
@@ -346,7 +347,7 @@ def test_a_cheaper_product_that_merely_mentions_the_name_does_not_win():
         sugar("0002", "Kroger® Dark Brown Sugar", "32 oz", 2.29),
     ]
 
-    chosen = matching.choose(candidates, "brown-sugar", measure(1, "tsp"))
+    chosen = matching.choose(candidates, "brown-sugar", amount(1, "tsp"))
     assert chosen.description == "Kroger® Dark Brown Sugar"
 
 
@@ -359,7 +360,7 @@ def test_numbers_and_measures_are_not_counted_against_a_description():
         _product_from(beef("0002", "Kroger® 73/27 Ground Beef Roll 1 LB", "1 lb", 6.49)),
     ]
 
-    assert matching.choose(candidates, "ground-beef", measure(1, "lb")).product_id == "0002"
+    assert matching.choose(candidates, "ground-beef", amount(1, "lb")).product_id == "0002"
 
 
 def test_a_volume_of_a_solid_is_weighed_before_it_is_compared():
@@ -370,7 +371,7 @@ def test_a_volume_of_a_solid_is_weighed_before_it_is_compared():
         sugar("0002", "Kroger® All Purpose Flour Bag", "5 lb", 2.59),
     ]
 
-    chosen = matching.choose(candidates, "all-purpose-flour", measure(2, "cup"))
+    chosen = matching.choose(candidates, "all-purpose-flour", amount(2, "cup"))
     assert chosen.product_id == "0002"
 
 
@@ -466,7 +467,7 @@ def test_eggs_are_counted_in_cartons():
         _product_from(beef("0002", "Kroger® Grade A Large Eggs", "18 ct", 3.99)),
     ]
 
-    assert matching.choose(candidates, "egg", measure(30, None)).product_id == "0002"
+    assert matching.choose(candidates, "egg", amount(30, None)).product_id == "0002"
     assert matching.choose(candidates, "egg").product_id == "0001"
 
 
@@ -565,7 +566,7 @@ def test_a_single_piece_of_produce_counts_as_the_recipes_piece():
     })
     assert single.sold_by_piece is True
     assert bag.sold_by_piece is True
-    assert matching.choose([single, bag], "avocado", measure(3, None)).product_id == "0002"
+    assert matching.choose([single, bag], "avocado", amount(3, None)).product_id == "0002"
     # Six cloves against a bulb: produce, counted by the piece, and still
     # not the same piece.
     bulb = _product_from({
@@ -573,7 +574,7 @@ def test_a_single_piece_of_produce_counts_as_the_recipes_piece():
         "items": [{"size": "1 ct", "soldBy": "UNIT", "price": {"regular": 0.79}}],
     })
     assert bulb.sold_by_piece is True
-    assert packages_to_cover(parse_size("1 ct"), measure(6, None), "garlic-clove", None, True) == 1
+    assert fit(bulb, amount(6, None), "garlic-clove").packages == 1
 
 
 # ------------------------------------------------ a pasted shopping list ---

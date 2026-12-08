@@ -14,17 +14,19 @@ three one-pound packs, and "8 ct / 30.4 ounce" means eight patties weighing
 in the string says which. Both are refused.
 
 Volume and weight are separate dimensions here, and crossing between them
-needs a per-ingredient density. `comparable` is the one place that crossing
+needs a per-ingredient density. `fit` is the one place that crossing
 happens, and everything that relates a requirement to a package - which one
-to buy, what it costs, how many to order - goes through it, so those three
-answers cannot disagree.
+to buy, what it costs, how many to order, what share a recipe uses - reads
+the same `Fit`, so those answers cannot disagree.
 """
 
 import math
 import re
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
+from typing import TYPE_CHECKING
 
+from ..amount import COUNT, VOLUME, WEIGHT, Measure, amount
 from .density import (
     counts_parts_of_a_piece,
     grams_per_cup,
@@ -32,76 +34,12 @@ from .density import (
     sold_by_the_piece,
 )
 
-WEIGHT = "weight"
-VOLUME = "volume"
-COUNT = "count"
-
-# To grams, millilitres, and items respectively.
-_UNITS: dict[str, tuple[str, float]] = {
-    "g": (WEIGHT, 1.0),
-    "gram": (WEIGHT, 1.0),
-    "grams": (WEIGHT, 1.0),
-    "kg": (WEIGHT, 1000.0),
-    "kilogram": (WEIGHT, 1000.0),
-    "oz": (WEIGHT, 28.3495),
-    "ounce": (WEIGHT, 28.3495),
-    "ounces": (WEIGHT, 28.3495),
-    "lb": (WEIGHT, 453.592),
-    "lbs": (WEIGHT, 453.592),
-    "pound": (WEIGHT, 453.592),
-    "pounds": (WEIGHT, 453.592),
-    "ml": (VOLUME, 1.0),
-    "milliliter": (VOLUME, 1.0),
-    "l": (VOLUME, 1000.0),
-    "liter": (VOLUME, 1000.0),
-    "litre": (VOLUME, 1000.0),
-    "fl oz": (VOLUME, 29.5735),
-    "fluid ounce": (VOLUME, 29.5735),
-    "tsp": (VOLUME, 4.92892),
-    "tbsp": (VOLUME, 14.7868),
-    "cup": (VOLUME, 236.588),
-    "pt": (VOLUME, 473.176),
-    "pint": (VOLUME, 473.176),
-    "qt": (VOLUME, 946.353),
-    "quart": (VOLUME, 946.353),
-    "gal": (VOLUME, 3785.41),
-    "gallon": (VOLUME, 3785.41),
-    "ct": (COUNT, 1.0),
-    "count": (COUNT, 1.0),
-    "each": (COUNT, 1.0),
-    "ea": (COUNT, 1.0),
-    "dozen": (COUNT, 12.0),
-}
+if TYPE_CHECKING:
+    from .products import Product
 
 _SIZE_RE = re.compile(r"^\s*([\d]+(?:\.[\d]+)?)\s*(.+?)\s*$")
 
-
-@dataclass(frozen=True)
-class Measure:
-    """An amount reduced to its dimension's base unit."""
-
-    dimension: str
-    base: float
-
-
-def measure(quantity: float | None, unit: str | None) -> Measure | None:
-    """An amount as a comparable measure, or None if it is not one.
-
-    A bare count - "2 eggs", with no unit at all - is a count of items, which
-    is exactly how Kroger writes a dozen eggs.
-    """
-    if quantity is None or quantity <= 0:
-        return None
-    if unit is None or not unit.strip():
-        return Measure(COUNT, quantity)
-    known = _UNITS.get(unit.strip().casefold().rstrip("."))
-    if known is None:
-        return None
-    dimension, factor = known
-    return Measure(dimension, quantity * factor)
-
-
-_ML_PER_CUP = _UNITS["cup"][1]
+_ML_PER_CUP = amount(1, "cup").base
 
 
 def as_weight(amount: Measure | None, grams_per_cup: float | None) -> Measure | None:
@@ -125,35 +63,31 @@ def as_weight(amount: Measure | None, grams_per_cup: float | None) -> Measure | 
     return None
 
 
-def comparable(
+def _relate(
     size: Measure | None,
     need: Measure | None,
-    canonical_key: str = "",
-    grams: float | None = None,
-    by_the_piece: bool = False,
+    canonical_key: str,
+    by_the_piece: bool,
 ) -> tuple[Measure, Measure] | None:
     """A package and a requirement in one dimension, or None if there is none.
 
     The bridge between what a recipe asks for and what a shelf offers. Weight
     against weight and volume against volume need nothing; a volume against a
-    weight needs the ingredient's density, which is looked up unless given.
-    Counts are the exception: a recipe's six cloves of garlic and Kroger's
-    "1 ct" bulb are both counts, of different things, and relating them
-    bought six bulbs. So a count compares only where the recipe's piece is
-    the shop's piece: for the ingredients on the curated list - eggs,
-    tortillas, buns - and where the caller vouches for the product, which
-    `Product.sold_by_piece` does for produce sold by count. Even then a
-    recipe that counts parts of the piece - cloves, stalks, sprigs - is
-    refused, because garlic is produce and a bulb is not a clove.
+    weight needs the ingredient's density. Counts are the exception: a
+    recipe's six cloves of garlic and Kroger's "1 ct" bulb are both counts,
+    of different things, and relating them bought six bulbs. So a count
+    compares only where the recipe's piece is the shop's piece: for the
+    ingredients on the curated list - eggs, tortillas, buns - and where the
+    product vouches for itself, which `Product.sold_by_piece` does for produce
+    sold by count. Even then a recipe that counts parts of the piece -
+    cloves, stalks, sprigs - is refused, because garlic is produce and a bulb
+    is not a clove.
 
     A recipe's count against a shelf priced by weight is weighed: "1 jalapeno"
     against loose peppers at so much a pound is what one pepper weighs, not
     the pound. Only that way round. A product's count is the shop's piece,
     and weighing a "1 ct" bulb of garlic as a clove would be the same mistake
     as counting cloves as bulbs.
-
-    None is a real answer. It means the two cannot be related, and every
-    caller falls back to one package rather than to a guess.
     """
     if size is None or need is None or size.base <= 0:
         return None
@@ -170,8 +104,7 @@ def comparable(
         return size, Measure(WEIGHT, need.base * per_piece)
     if {size.dimension, need.dimension} != {WEIGHT, VOLUME}:
         return None
-    if grams is None:
-        grams = grams_per_cup(canonical_key)
+    grams = grams_per_cup(canonical_key)
     weighed_size = as_weight(size, grams)
     weighed_need = as_weight(need, grams)
     if weighed_size is None or weighed_need is None:
@@ -179,72 +112,104 @@ def comparable(
     return weighed_size, weighed_need
 
 
-def cost_to_cover(
-    price: float,
-    size: Measure | None,
-    sold_by: str,
-    need: Measure | None,
-    canonical_key: str = "",
-    grams: float | None = None,
-    by_the_piece: bool = False,
-    loose: bool = False,
-) -> float:
-    """What covering `need` actually costs, as against one package's price.
+@dataclass(frozen=True)
+class Fit:
+    """A product's package set against an amount of one ingredient.
 
-    Two cases the shelf price alone gets wrong. A `WEIGHT` item's price is a
-    rate - Kroger's "1 lb" on fresh chicken thighs is $4.49 *per pound*, not a
-    pack - so three pounds is three times it, and counting the rate as the
-    price understated that line by two thirds. A package smaller than the
-    requirement has to be bought more than once.
-
-    Whether the two can be related at all is `comparable`'s decision. Where
-    they cannot, this is the price of one package.
+    `size` and `need` are the package and the amount in one dimension when
+    the two can be related, and both None when they cannot: no density for
+    the ingredient, a size that cannot be read, a count of cloves against a
+    count of bulbs. Unrelated is a real answer, not an error. Every reading
+    of it falls back to one whole package rather than to a guess.
     """
-    related = comparable(size, need, canonical_key, grams, by_the_piece)
-    if related is None:
-        return price
-    size, need = related
-    if sold_by == "WEIGHT":
-        if loose:
-            # Loose produce is the exception to the floor below: one pepper
-            # off the pile is a thing a shop sells, and it costs what it
-            # weighs. `Product.sold_loose` says which products those are.
-            return price * need.base / size.base
-        # Never less than one of whatever unit the rate is quoted in. The
-        # arithmetic alone says a teaspoon of a $10.99/lb item costs eleven
-        # cents, which is true and useless: you cannot buy five grams of
-        # bacon. Unfloored, that made brown-sugar-cured bacon the cheapest
-        # way to buy a teaspoon of brown sugar.
-        return price * max(1.0, need.base / size.base)
-    return price * math.ceil(need.base / size.base)
+
+    size: Measure | None
+    need: Measure | None
+    # Priced per the size unit rather than per package: Kroger's "1 lb" on
+    # chicken thighs is $4.49 *per pound*.
+    by_weight: bool
+    # Sold by weight off a pile, so any amount can be bought.
+    loose: bool
+
+    @property
+    def sized(self) -> bool:
+        """Whether the amount could be related to the package at all."""
+        return self.size is not None
+
+    def cost(self, price: float) -> float:
+        """What covering the amount actually costs, as against one package at
+        `price`.
+
+        Two cases the shelf price alone gets wrong. A weight-sold price is a
+        rate, so three pounds is three times it, and counting the rate as the
+        price understated that line by two thirds. A package smaller than the
+        requirement has to be bought more than once. Unrelated, this is one
+        package.
+        """
+        if self.size is None or self.need is None:
+            return price
+        ratio = self.need.base / self.size.base
+        if self.by_weight:
+            if self.loose:
+                # Loose produce is the exception to the floor below: one
+                # pepper off the pile is a thing a shop sells, and it costs
+                # what it weighs.
+                return price * ratio
+            # Never less than one of whatever unit the rate is quoted in. The
+            # arithmetic alone says a teaspoon of a $10.99/lb item costs
+            # eleven cents, which is true and useless: you cannot buy five
+            # grams of bacon. Unfloored, that made brown-sugar-cured bacon the
+            # cheapest way to buy a teaspoon of brown sugar.
+            return price * max(1.0, ratio)
+        return price * math.ceil(ratio)
+
+    @property
+    def packages(self) -> int:
+        """How many of the product to order to cover the amount.
+
+        The counting half of `cost`, on the same relation: the quantity that
+        reaches the cart has to be the quantity that was priced, or the
+        estimate on screen describes a different trolley than the one being
+        filled.
+
+        Always rounded up, where `cost` leaves a weight-sold item unrounded. A
+        rate can honestly be charged in fractions and an order cannot: there
+        is no way to ask this API for 1.4 lb of loose chicken, and rounding
+        the other way means arriving home short of the ingredient the meal is
+        named after. The two therefore disagree by up to one unit on
+        weight-sold lines, which is why the quantity is shown before anything
+        is sent.
+        """
+        if self.size is None or self.need is None:
+            return 1
+        return max(1, math.ceil(self.need.base / self.size.base))
+
+    def share(self, price: float) -> float | None:
+        """What the part of a package a recipe uses costs at `price`, or None
+        if it cannot be known.
+
+        The other half of `cost`. The grocery list buys whole packages, so
+        that rounds up; a recipe consumes two cups of a five pound bag, so
+        this takes the fraction. A weight-sold rate is charged at the rate
+        with no floor: the floor in `cost` exists because a shop will not sell
+        five grams of bacon, and a recipe costing is not a purchase.
+
+        None where the two cannot be related. A recipe cost that silently
+        priced "a bunch of parsley" as a whole bunch would be right, and one
+        that priced "2 sprigs" that way would be wrong by a factor of ten,
+        and nothing here can tell them apart - so the caller decides what an
+        unrelatable line counts as, and says so.
+        """
+        if self.size is None or self.need is None:
+            return None
+        return price * self.need.base / self.size.base
 
 
-def packages_to_cover(
-    size: Measure | None,
-    need: Measure | None,
-    canonical_key: str = "",
-    grams: float | None = None,
-    by_the_piece: bool = False,
-) -> int:
-    """How many of a product to order to cover `need`.
-
-    The counting half of `cost_to_cover`, and deliberately the same arithmetic
-    on the same conditions: the quantity that reaches the cart has to be the
-    quantity that was priced, or the estimate on screen describes a different
-    trolley than the one being filled.
-
-    Always rounded up, where `cost_to_cover` leaves a weight-sold item
-    unrounded. A rate can honestly be charged in fractions and an order cannot:
-    there is no way to ask this API for 1.4 lb of loose chicken, and rounding
-    the other way means arriving home short of the ingredient the meal is
-    named after. The two therefore disagree by up to one unit on weight-sold
-    lines, which is why the quantity is shown before anything is sent.
-    """
-    related = comparable(size, need, canonical_key, grams, by_the_piece)
-    if related is None:
-        return 1
-    size, need = related
-    return max(1, math.ceil(need.base / size.base))
+def fit(product: "Product", need: Measure | None, canonical_key: str) -> Fit:
+    """`need` of the ingredient `canonical_key` set against `product`'s package."""
+    related = _relate(parse_size(product.size), need, canonical_key, product.sold_by_piece)
+    size, wanted = related if related is not None else (None, None)
+    return Fit(size, wanted, product.sold_by == "WEIGHT", product.sold_loose)
 
 
 def parse_size(size: str) -> Measure | None:
@@ -261,7 +226,7 @@ def parse_size(size: str) -> Measure | None:
         quantity = float(match.group(1))
     except ValueError:
         return None
-    return measure(quantity, match.group(2))
+    return amount(quantity, match.group(2))
 
 
 def to_cents(amount: float) -> float:
@@ -279,33 +244,3 @@ def to_cents(amount: float) -> float:
     """
     settled = Decimal(str(round(amount, 6)))
     return float(settled.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
-
-
-def share_of_package(
-    price: float,
-    size: Measure | None,
-    sold_by: str,
-    need: Measure | None,
-    canonical_key: str = "",
-    grams: float | None = None,
-    by_the_piece: bool = False,
-) -> float | None:
-    """What the part of a package a recipe uses costs, or None if unknowable.
-
-    The other half of `cost_to_cover`. The grocery list buys whole packages,
-    so that rounds up; a recipe consumes two cups of a five pound bag, so
-    this takes the fraction. A weight-sold rate is charged at the rate with
-    no floor: the floor in `cost_to_cover` exists because a shop will not
-    sell five grams of bacon, and a recipe costing is not a purchase.
-
-    None where the two cannot be related. A recipe cost that silently priced
-    "a bunch of parsley" as a whole bunch would be right, and one that priced
-    "2 sprigs" that way would be wrong by a factor of ten, and nothing here
-    can tell them apart - so the caller decides what an unrelatable line
-    counts as, and says so.
-    """
-    related = comparable(size, need, canonical_key, grams, by_the_piece)
-    if related is None:
-        return None
-    size, need = related
-    return price * need.base / size.base

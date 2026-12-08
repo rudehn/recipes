@@ -59,6 +59,7 @@ from ...schemas import (
     SentLine,
 )
 from .. import settings as settings_service
+from ..amount import Measure
 from ..shopping_text import ShoppingText
 from . import pricing
 from .client import (
@@ -71,7 +72,7 @@ from .client import (
     put,
     refresh_user_token,
 )
-from .units import Measure, comparable, packages_to_cover, parse_size
+from .units import fit
 
 log = logging.getLogger(__name__)
 
@@ -418,18 +419,11 @@ async def _order(
         if not product.in_stock:
             ordered.append(Ordered(item, choice, None, "out_of_stock"))
             continue
-        size = parse_size(product.size)
-        by_piece = product.sold_by_piece
-        if item.packages is not None:
-            worked_out = item.packages
-        else:
-            worked_out = packages_to_cover(size, item.need, item.key, None, by_piece)
+        fitted = fit(product, item.need, item.key)
+        worked_out = item.packages if item.packages is not None else fitted.packages
         # A count that could not be worked out is one by default, and says so:
         # the stepper is the shopper's to use, knowingly.
-        unsized = item.measured and (
-            item.need is None
-            or comparable(size, item.need, item.key, None, by_piece) is None
-        )
+        unsized = item.measured and not fitted.sized
         line = CartLine(
             key=item.key,
             name=item.name,
