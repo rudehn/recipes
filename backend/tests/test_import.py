@@ -485,6 +485,15 @@ async def test_import_sends_browser_navigation_headers(client, monkeypatch):
         ("1 lb ground beef (85/15)", "ground beef (85/15)", 1, "lb"),
         ("2 lb chicken (4 pieces)", "chicken (4 pieces)", 2, "lb"),
         ("2 (400 g) tins tomatoes", "tomatoes", 800, "g"),
+        # A note the page wrapped twice reads as one bracket (The Woks of Life).
+        ("3 shallots ((thinly sliced))", "shallots (thinly sliced)", 3, None),
+        ("2 teaspoons sugar ((or honey))", "sugar (or honey)", 2, "teaspoons"),
+        (
+            "3 Thai bird chilies ((de-seeded if desired and thinly sliced))",
+            "Thai bird chilies (de-seeded if desired and thinly sliced)",
+            3,
+            None,
+        ),
     ],
 )
 def test_the_broken_lines_from_a_real_box_read_right(line, name, quantity, unit):

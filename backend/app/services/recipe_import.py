@@ -398,6 +398,8 @@ def _clean_name(name: str, measured: bool) -> str:
     """
     # Footnote marks point at a note the line lost: "ancho chili powder**".
     name = name.replace("*", "")
+    # A note the page wrapped twice is one note: "shallots ((thinly sliced))".
+    name = re.sub(r"\(\s*\(([^()]*)\)\s*\)", r"(\1)", name)
     if measured:
         name = _drop_repeated_measures(name)
     # How it is measured, not what it is: "firmly packed brown sugar".
