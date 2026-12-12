@@ -4,6 +4,9 @@ import { Link } from "react-router-dom";
 /** The least gap kept between an open note and the side of the screen, in px. */
 const EDGE = 12;
 
+/** Between the mark and the note under it, in px. */
+const GAP = 6;
+
 /**
  * The yellow (!) beside a line whose ingredient has a note, and the note on a tap.
  *
@@ -31,20 +34,33 @@ export function NoteMark({
   const wrapper = useRef<HTMLSpanElement>(null);
   const mark = useRef<HTMLButtonElement>(null);
   const popover = useRef<HTMLSpanElement>(null);
-  const [shift, setShift] = useState(0);
+  const [place, setPlace] = useState<{ top: number; left: number } | null>(null);
   const id = useId();
 
-  // Hung from the mark's left edge, which near the right of a phone screen
-  // would run the note off it: pulled back in by however much it overflows.
+  // Fixed to the window rather than hung from the mark, so a panel that clips
+  // its overflow (the cook checklist's) cannot cut it off. Under the mark,
+  // starting at its left edge, and pulled back in from the right of the
+  // screen by however much it would run off. Placed again on a scroll or a
+  // resize, since a fixed box does not move with the page.
   useLayoutEffect(() => {
     if (!open) {
-      setShift(0);
+      setPlace(null);
       return;
     }
-    const box = popover.current?.getBoundingClientRect();
-    if (!box) return;
-    const room = document.documentElement.clientWidth - EDGE;
-    if (box.right > room) setShift(Math.max(EDGE - box.left, room - box.right));
+    function measure() {
+      const at = mark.current?.getBoundingClientRect();
+      const width = popover.current?.offsetWidth ?? 0;
+      if (!at) return;
+      const room = document.documentElement.clientWidth - EDGE - width;
+      setPlace({ top: at.bottom + GAP, left: Math.max(EDGE, Math.min(at.left, room)) });
+    }
+    measure();
+    window.addEventListener("scroll", measure, true);
+    window.addEventListener("resize", measure);
+    return () => {
+      window.removeEventListener("scroll", measure, true);
+      window.removeEventListener("resize", measure);
+    };
   }, [open]);
 
   useEffect(() => {
@@ -91,7 +107,8 @@ export function NoteMark({
           id={id}
           role="note"
           ref={popover}
-          style={shift ? { left: shift } : undefined}
+          // Hidden for the one frame before it is measured, not drawn in the wrong place.
+          style={place ?? { visibility: "hidden" }}
         >
           <span className="note-text">{note}</span>
           {ingredientKey && (

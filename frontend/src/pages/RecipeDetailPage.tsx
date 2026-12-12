@@ -314,10 +314,18 @@ export default function RecipeDetailPage() {
                       so every name starts where the widest amount ends. */}
                   <span className="ingredient">
                     <span className="name">
-                      {ing.name}
-                      {ing.note && (
-                        <NoteMark note={ing.note} name={ing.name} ingredientKey={ing.key} />
-                      )}
+                      {/* One flex item, so the mark flows with the words: a
+                          word joiner keeps it on the line of the last one,
+                          never on a line of its own. */}
+                      <span>
+                        {ing.name}
+                        {ing.note && (
+                          <>
+                            {"\u2060"}
+                            <NoteMark note={ing.note} name={ing.name} ingredientKey={ing.key} />
+                          </>
+                        )}
+                      </span>
                       {ing.issue && (
                         // The reason this row will shop wrongly, where the fix
                         // is: the Edit button is at the top of the page.

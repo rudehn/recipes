@@ -1690,6 +1690,7 @@ button.cook-duration:hover {
 }
 
 .note-input {
+  width: 100%;
   max-height: calc(10lh + 2 * var(--space-10) + 2px);
   resize: none;
 }
@@ -5951,6 +5952,7 @@ body.has-install-hint .page {
 .note-mark-wrap {
   position: relative;
   display: inline-flex;
+  white-space: normal;
   vertical-align: text-bottom;
   margin-inline-start: var(--space-6);
 }
@@ -5991,9 +5993,7 @@ button.note-mark:focus-visible {
 }
 
 .note-popover {
-  position: absolute;
-  top: calc(100% + var(--space-6));
-  left: 0;
+  position: fixed;
   z-index: var(--z-overlay);
   display: grid;
   gap: var(--space-8);
