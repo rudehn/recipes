@@ -117,6 +117,28 @@ def _index() -> tuple[tuple[Food, frozenset[str], frozenset[str]], ...]:
     )
 
 
+@cache
+def food_words() -> frozenset[str]:
+    """Words that are a food in their own right: "garlic", "butter", "wasabi".
+
+    USDA names a food general-first, and where that first phrase is a single
+    word, the word is a food - "Wasabi, root, raw", "Cream, fluid, heavy".
+    Brands file their products the same way ("Pillsbury, Cinnamon Rolls")
+    and are told apart by what follows: a brand names its product in capitals,
+    while USDA's own detail is in lower case. Product matching reads a name's
+    modifiers against this, to tell "Wasabi Horseradish" from "Creamy
+    Horseradish".
+    """
+    found = set()
+    for candidate in _foods().values():
+        first, _, rest = candidate.description.partition(",")
+        named = words(first)
+        branded = first[1:] != first[1:].lower() or rest.strip()[:1].isupper()
+        if len(named) == 1 and not branded:
+            found.add(named[0])
+    return frozenset(found)
+
+
 # Recipe words USDA spells differently. A recipe buys "1 can tomatoes"; USDA
 # lists "Tomatoes, red, ripe, canned".
 _SEARCH_SPELLINGS = {"can": "canned", "tinned": "canned"}

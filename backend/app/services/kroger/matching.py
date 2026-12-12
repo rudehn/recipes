@@ -14,7 +14,6 @@ deliberately high, and no confident answer is stored as no answer.
 
 import asyncio
 import logging
-import re
 from dataclasses import dataclass
 
 from sqlalchemy import delete, select
@@ -22,9 +21,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import IngredientProductMatch
 from ..amount import UNIT_WORDS, Measure
-from ..canonical import _fold_accents, _singularize
 from . import products
 from .client import KrogerError
+from .naming import Wanted, name_of
 from .products import Product
 from .units import fit
 
@@ -40,14 +39,10 @@ log = logging.getLogger(__name__)
 # 1: substring coverage, no vetoes.
 # 2: whole-word coverage, derivative and non-food vetoes, out-of-stock
 #    products passed over.
-# 3: irregular plurals read as the key reads them, so "Bay Leaves" is the
-#    words "bay leaf" and "Dried Chilies" says "chili".
+# 3: irregular plurals read as the key reads them ("Bay Leaves" is the
+#    words "bay leaf"), the product's name has to end in the ingredient
+#    (see `naming`), and joined and split words agree.
 MATCHER_VERSION = 3
-
-# How much of the ingredient name a product description has to account for.
-# Every token, in practice: "chicken thigh" matching a product that mentions
-# only chicken is how a recipe ends up priced as a whole bird.
-MIN_COVERAGE = 1.0
 
 # Enough to rank within, without paying for the API's full ceiling on a term
 # that is usually answered well by its first few hits.
@@ -69,65 +64,6 @@ def _without_unit_words(tokens: list[str]) -> list[str] | None:
     """
     kept = [t for t in tokens if t not in UNIT_WORDS]
     return kept if kept and len(kept) < len(tokens) else None
-
-
-_WORD_RE = re.compile(r"[a-z0-9]+")
-
-
-def _words(description: str) -> list[str]:
-    """A description as the words `canonical_key` would have made of it.
-
-    Accents are folded and plurals singularized the same way the key was, so
-    "Jalapeño Peppers" and the key "jalapeno-pepper" meet on equal terms.
-    """
-    return [_singularize(w) for w in _WORD_RE.findall(_fold_accents(description).casefold())]
-
-
-def _coverage(tokens: list[str], words: list[str]) -> float:
-    """How much of the ingredient the description accounts for.
-
-    Whole words, compared after the same singularizing the key went through.
-    This used to be a substring test, chosen so that the key's "thigh" would
-    find Kroger's "Thighs" - and it did, but it also let "pea" find peanuts
-    and "pepper" find peppercorns, which are wrong in the invisible way. A
-    word either is the ingredient or it is not.
-    """
-    if not tokens:
-        return 0.0
-    present = set(words)
-    return sum(1 for t in tokens if t in present) / len(tokens)
-
-
-# Words that make a product a different thing from the ingredient whose name
-# it carries. "Avocado Oil" accounts for every letter of "avocado" and is not
-# one; the same goes for garlic powder, coconut milk, apple juice, and a bag
-# of dog food with chicken in its name. A candidate carrying one of these that
-# the ingredient itself does not is refused - only for the automatic pick,
-# since the alternatives exist for exactly the case where the rule is wrong.
-#
-# Hand-curated in the same spirit as PREP_WORDS. Words that name a form the
-# ingredient is honestly sold in are left out on purpose: "sesame" is bought
-# as sesame seeds and "maple" as maple syrup.
-DERIVATIVE_WORDS = frozenset({
-    # Extracted from the ingredient
-    "oil", "juice", "extract", "powder", "concentrate", "vinegar", "wine",
-    # Made from it
-    "milk", "cream", "butter", "cheese", "yogurt", "flour", "bread", "chip",
-    "flake", "sauce", "paste", "broth", "stock", "soup", "salsa", "jam",
-    "jelly", "spread", "dip", "dressing", "seasoning", "chocolate", "candy",
-    "cookie", "cake", "pie", "bar", "cereal", "smoothie", "drink", "soda",
-    # Merely tastes or smells of it
-    "flavored", "flavor", "scented",
-    # Not food at all
-    "food", "treat", "candle", "soap", "lotion", "shampoo", "supplement",
-    "vitamin", "capsule", "spray", "cleaner", "wash",
-})
-
-
-def _is_derivative(words: list[str], tokens: list[str]) -> bool:
-    """Whether the description names the ingredient as something else."""
-    own = set(tokens)
-    return any(w in DERIVATIVE_WORDS and w not in own for w in words)
 
 
 # Kroger department names that no recipe ingredient is bought from. Kroger's
@@ -175,7 +111,7 @@ def _non_food(product: Product) -> bool:
 _SLACK = 3
 
 
-def _slack(words: list[str], tokens: list[str]) -> int:
+def _slack(words: tuple[str, ...], tokens: list[str]) -> int:
     """How much of the description the ingredient does *not* account for.
 
     Coverage asks whether the name appears; this asks how much else is there.
@@ -251,23 +187,25 @@ def _fit(
 
 def _rank(
     product: Product,
-    tokens: list[str],
+    wanted: Wanted,
     need: Measure | None = None,
     canonical_key: str = "",
 ) -> tuple:
     """Sort key, best first, and total so the order cannot wobble.
 
-    Coverage of the ingredient's name first, then how much else the
-    description carries, then how well the package fits the amount needed,
-    and only then the shorter description - which remains
-    the tiebreak when nothing else separates two candidates, because a short
-    description is usually the plain version of the thing. The id breaks any
-    remaining tie so two equally good candidates cannot swap between calls.
+    Coverage of the ingredient's name first, then whether the name also
+    names some other food, then how much else the description carries, then
+    how well the package fits the amount needed, and only then the shorter
+    description - which remains the tiebreak when nothing else separates two
+    candidates, because a short description is usually the plain version of
+    the thing. The id breaks any remaining tie so two equally good
+    candidates cannot swap between calls.
     """
-    words = _words(product.description)
+    name = name_of(product.description, product.brand)
     return (
-        -_coverage(tokens, words),
-        _slack(words, tokens),
+        not wanted.covered(name),
+        wanted.mentions_another_food(name),
+        _slack(name.full, list(wanted.tokens)),
         _fit(product, need, canonical_key),
         len(product.description),
         product.product_id,
@@ -286,35 +224,36 @@ def ranked(
     tokens = _tokens(canonical_key)
     if not tokens:
         return list(candidates)
-    return sorted(candidates, key=lambda p: _rank(p, tokens, need, canonical_key))
+    wanted = Wanted.of(tokens, canonical_key)
+    return sorted(candidates, key=lambda p: _rank(p, wanted, need, canonical_key))
+
+
+def _is(product: Product, wanted: Wanted) -> bool:
+    """Whether a product is the ingredient, by its description alone.
+
+    It has to account for every word of the ingredient's name - "chicken"
+    for "chicken thigh" is how a recipe ends up priced as a whole bird - and
+    then be the thing those words name rather than something carrying them:
+    see `naming`. Whole words, compared after the same singularizing the key
+    went through. This used to be a substring test, chosen so that the key's
+    "thigh" would find Kroger's "Thighs" - and it did, but it also let "pea"
+    find peanuts and "pepper" find peppercorns, which are wrong in the
+    invisible way.
+    """
+    name = name_of(product.description, product.brand)
+    return wanted.covered(name) and wanted.is_named_by(name)
 
 
 def _best(
     candidates: list[Product],
-    tokens: list[str],
+    wanted: Wanted,
     need: Measure | None,
     canonical_key: str,
-    food_only: bool = True,
 ) -> Product | None:
-    # A product with no price is no use even when it is the right thing, and
-    # one that does not account for the whole ingredient name is a guess. One
-    # that accounts for it and then some - the oil, the powder, the juice -
-    # is a different thing, and so is anything from a department that sells
-    # no food. One the shelf is out of is passed over too: pinning it would
-    # price the list against something that cannot be bought, and the row
-    # would outlast the gap on the shelf.
-    usable = [
-        p
-        for p in candidates
-        if p.regular is not None
-        and p.in_stock
-        and _coverage(tokens, words := _words(p.description)) >= MIN_COVERAGE
-        and not _is_derivative(words, tokens)
-        and not (food_only and _non_food(p))
-    ]
+    usable = [p for p in candidates if p.regular is not None and _is(p, wanted)]
     if not usable:
         return None
-    return min(usable, key=lambda p: _rank(p, tokens, need, canonical_key))
+    return min(usable, key=lambda p: _rank(p, wanted, need, canonical_key))
 
 
 def choose(
@@ -325,25 +264,36 @@ def choose(
 ) -> Product | None:
     """The best product for an ingredient, or None if none is good enough.
 
-    Two passes over the same results, never a second search. The first asks
-    for the whole name; the second drops measure words, which is what lets
-    "garlic clove" find garlic without loosening the bar for everything else.
+    A product with no price is no use even when it is the right thing, and
+    one that is not the ingredient is a guess (see `_is`). Among the rest,
+    several preferences are tried in turn over the same results, never a
+    second search:
 
-    `any_department` is for a pasted shopping list, which has paper towels
-    and dish soap on it as well as food. Food is still asked for first, so
-    "salt" is the salt in the baking aisle and not the Epsom salt in the
-    pharmacy; the other departments are tried only when no food answers.
+    - Food first. `any_department` is for a pasted shopping list, which has
+      paper towels and dish soap on it as well as food, but "salt" is still
+      the salt in the baking aisle and not the Epsom salt in the pharmacy:
+      the other departments are tried only when no food answers.
+    - Nothing the shelf is out of. Pinning it would price the list against
+      something that cannot be bought, and the row would outlast the gap on
+      the shelf.
+    - The whole name first. The second try drops measure words, which is
+      what lets "garlic clove" find garlic without loosening the bar for
+      everything else.
     """
     tokens = _tokens(canonical_key)
     if not tokens:
         return None
-    reduced = _without_unit_words(tokens)
+    attempts = [Wanted.of(tokens, canonical_key)]
+    if reduced := _without_unit_words(tokens):
+        attempts.append(Wanted.of(reduced, canonical_key))
+    priced = [p for p in candidates if p.regular is not None]
     for food_only in (True, False) if any_department else (True,):
-        chosen = _best(candidates, tokens, need, canonical_key, food_only)
-        if chosen is None and reduced:
-            chosen = _best(candidates, reduced, need, canonical_key, food_only)
-        if chosen is not None:
-            return chosen
+        aisle = [p for p in priced if not (food_only and _non_food(p))]
+        shelf = [p for p in aisle if p.in_stock]
+        for wanted in attempts:
+            chosen = _best(shelf, wanted, need, canonical_key)
+            if chosen is not None:
+                return chosen
     return None
 
 

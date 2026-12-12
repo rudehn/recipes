@@ -40,17 +40,31 @@ def product(product_id: str, description: str, regular: float | None = 2.59) -> 
 
 
 class FakeCatalog:
+    """Kroger's product search, and its lookup by id, over one shelf.
+
+    `results` is what a search answers; `shelf` holds products only a lookup
+    by id still finds - one that has dropped out of search, say.
+    """
+
     def __init__(self) -> None:
         self.results: list[dict] = []
+        self.shelf: list[dict] = []
         self.searched: list[str] = []
+        self.looked_up: list[str] = []
         self.error = False
 
     def respond(self, params: dict | None) -> httpx.Response:
         if self.error:
             raise httpx.ConnectError("no route to host")
-        term = (params or {}).get("filter.term", "")
-        self.searched.append(term)
+        params = params or {}
         request = httpx.Request("GET", kroger.API_BASE + "/v1/products")
+        if "filter.productId" in params:
+            ids = params["filter.productId"].split(",")
+            self.looked_up.extend(ids)
+            known = {p["productId"]: p for p in [*self.shelf, *self.results]}
+            found = [known[i] for i in ids if i in known]
+            return httpx.Response(200, json={"data": found}, request=request)
+        self.searched.append(params.get("filter.term", ""))
         return httpx.Response(200, json={"data": self.results}, request=request)
 
 
@@ -214,8 +228,8 @@ def test_the_cheapest_way_to_cover_it_wins_even_when_nothing_does_alone():
     Four small packs at $2.00 beat two middling ones at $5.00, and the count
     is already in the cost."""
     candidates = [
-        _product_from(beef("0001", "Ground Beef Tiny", "4 oz", 2.00)),
-        _product_from(beef("0002", "Ground Beef Small", "12 oz", 5.00)),
+        _product_from(beef("0001", "Tiny Ground Beef Pack", "4 oz", 2.00)),
+        _product_from(beef("0002", "Small Ground Beef Pack", "12 oz", 5.00)),
     ]
 
     assert matching.choose(candidates, "ground-beef", amount(1, "lb")).product_id == "0001"
@@ -597,3 +611,128 @@ def test_a_shopping_list_still_asks_the_food_aisles_first():
     table = _product_from(produce("0002", "Kroger® Iodized Salt", ["Baking Goods"]))
     chosen = matching.choose([epsom, table], "salt", any_department=True)
     assert chosen is table
+
+
+# ------------------------------------------------- what the product is ---
+#
+# Descriptions here are Kroger's own, from the Beavercreek store, and each
+# group was a real automatic pick: a product carrying every word of the
+# ingredient that was something else, or the right product refused.
+
+
+def shelf(*descriptions: str, brand: str = "") -> list:
+    return [
+        _product_from({**product(f"{n:04}", d), "brand": brand})
+        for n, d in enumerate(descriptions, start=1)
+    ]
+
+
+def picked(candidates: list, key: str) -> str | None:
+    chosen = matching.choose(candidates, key)
+    return chosen.description if chosen else None
+
+
+def test_a_sauce_named_for_what_it_is_is_that_sauce():
+    """"Sauce" is what Worcestershire is, so it is not a derivative of it.
+    The nutrition table files the ingredient under sauces, and a name ending
+    in "Sauce" is then the ingredient. Avocados it files under avocados, so
+    avocado oil is still not an avocado."""
+    candidates = shelf("Kroger® Worcestershire Sauce", "Lea & Perrins Worcestershire Sauce")
+    assert picked(candidates, "worcestershire") == "Kroger® Worcestershire Sauce"
+    assert picked(candidates, "worcestershire-sauce") == "Kroger® Worcestershire Sauce"
+
+    sriracha = shelf(
+        "Cedar's Sriracha Flavored Dolmas",
+        "Kroger® Sriracha Sauce",
+        "Huy Fong Sriracha Hot Chili Sauce",
+    )
+    assert picked(sriracha, "sriracha") == "Kroger® Sriracha Sauce"
+
+
+def test_a_flavour_that_is_the_ingredients_own_is_no_veto():
+    """Oyster sauce is labelled "Oyster Flavored Sauce". A flavour that is
+    not the ingredient's own still makes another product."""
+    assert (
+        picked(shelf("Lee Kum Kee Panda Brand Oyster Flavored Sauce"), "oyster-sauce")
+        == "Lee Kum Kee Panda Brand Oyster Flavored Sauce"
+    )
+    oils = shelf("Garlic Flavored Olive Oil", "Kroger® Pure Olive Oil Bottle")
+    assert picked(oils, "olive-oil") == "Kroger® Pure Olive Oil Bottle"
+
+
+def test_a_word_written_whole_or_in_two_is_the_same_word():
+    """Kroger sells "Corn Starch" and recipes ask for "cornstarch", and the
+    other way about."""
+    assert picked(shelf("Kroger® Pure Corn Starch"), "cornstarch") == "Kroger® Pure Corn Starch"
+    assert picked(shelf("Argo® Cornstarch"), "corn-starch") == "Argo® Cornstarch"
+
+
+def test_a_product_named_for_something_else_is_not_the_ingredient():
+    """Every one of these carries the whole ingredient name and ends in
+    another thing, which is what it is."""
+    assert picked(shelf("Eggo® Buttermilk Waffles"), "buttermilk") is None
+    assert picked(shelf("Egglife Egg White Wraps Original"), "egg-white") is None
+    assert picked(shelf("Sahale Snacks® Gochujang Almonds"), "gochujang") is None
+    assert picked(
+        shelf("Simple Truth® Tangerine Lemongrass Sparkling Seltzer Water Cans"), "lemongrass"
+    ) is None
+    assert picked(
+        shelf("Oscar Mayer Deli Fresh Cracked Black Pepper Turkey Breast Thin Sliced Lunchmeat"),
+        "fresh-cracked-black-pepper",
+    ) is None
+    assert picked(shelf("Mila™ Caramelized Scallion Noodles"), "scallion") is None
+    # The real thing is there to be found once the others are not in the way.
+    milk = shelf("Eggo® Buttermilk Waffles", "Kroger® Cultured 1% Lowfat Buttermilk Pint")
+    assert picked(milk, "buttermilk") == "Kroger® Cultured 1% Lowfat Buttermilk Pint"
+
+
+def test_a_word_that_makes_the_ingredient_another_food_is_refused():
+    """Green onions are not onions and brown sugar is not sugar, and the
+    nutrition table knows both as foods of their own. It also knows yellow
+    onions as onions, so a colour alone is no reason to refuse one."""
+    onions = shelf("Green Onions", "Jumbo Yellow Onions")
+    assert picked(onions, "onion") == "Jumbo Yellow Onions"
+    sugars = shelf("Kroger® Dark Brown Sugar", "Smart Way™ Granulated Sugar")
+    assert picked(sugars, "sugar") == "Smart Way™ Granulated Sugar"
+    potatoes = shelf("Sweet Potato", "Russet Potato")
+    assert picked(potatoes, "potato") == "Russet Potato"
+    # The other way round, each is exactly what was asked for.
+    assert picked(onions, "green-onion") == "Green Onions"
+    assert picked(sugars, "brown-sugar") == "Kroger® Dark Brown Sugar"
+
+
+def test_a_mix_with_another_food_is_not_the_ingredient():
+    """Red pepper flakes in a shaker with parmesan are a topping, not red
+    pepper flakes. "Boneless & Skinless" joins two words about one thing."""
+    assert picked(
+        shelf("Kroger® Grated Parmesan Cheese and Red Pepper Flakes Shaker"), "red-pepper-flake"
+    ) is None
+    chicken = shelf("Simple Truth Organic® Boneless & Skinless Fresh Organic Chicken Breasts")
+    assert picked(chicken, "chicken-breast") is not None
+
+
+def test_a_name_that_also_names_another_food_comes_last():
+    """"Wasabi Horseradish" is horseradish of a sort, and so is not refused -
+    the same reading would refuse "Tomato Ketchup" - but plain horseradish is
+    bought when the shelf has it."""
+    candidates = shelf("Inglehoffer Wasabi Horseradish", "St. Elmo Creamy Horseradish Jar")
+    assert picked(candidates, "horseradish") == "St. Elmo Creamy Horseradish Jar"
+    assert picked(shelf("Heinz Tomato Ketchup"), "ketchup") == "Heinz Tomato Ketchup"
+
+
+def test_the_brand_is_not_part_of_what_the_product_is():
+    """Kroger gives the brand apart from the description. "Simply Potatoes"
+    is who makes the hash browns, not a second food in them."""
+    candidates = shelf("Simply Potatoes Shredded Hash Browns", brand="Simply Potatoes")
+    assert picked(candidates, "hash-brown") == "Simply Potatoes Shredded Hash Browns"
+
+
+def test_the_package_after_the_name_does_not_change_it():
+    candidates = shelf(
+        "Kroger® 80/20 Ground Beef Packs 3 LB BIG DEAL! (Limit 2 at sale price)",
+        "Kroger® 80/20 Ground Beef Patties",
+    )
+    assert picked(candidates, "ground-beef") == candidates[0].description
+    assert picked(shelf("Aqua Star Wild Pacific Salmon Fillet"), "salmon") is not None
+    assert picked(shelf("Kroger® Half & Half Quart"), "half-and-half") is not None
+
