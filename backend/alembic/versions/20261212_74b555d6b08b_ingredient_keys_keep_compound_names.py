@@ -128,13 +128,19 @@ class _Keyer:
 
     singularize: Callable[[str], str]
     name_words: Callable[[list[str]], list[str]]
+    # The old keys kept a dash at a word's edge ("oil- to taste" was
+    # "hot-chili-oil-"); the new ones drop it.
+    trims_dashes: bool
 
     def key(self, name: str) -> str:
         s = _fold_accents(_clean_display(name)).casefold()
         for phrase in _TRAILING_PHRASES:
             if s.endswith(phrase):
                 s = s[: -len(phrase)].rstrip(" ,")
-        tokens = [t for t in re.split(r"[^a-z0-9-]+", s) if t]
+        tokens = re.split(r"[^a-z0-9-]+", s)
+        if self.trims_dashes:
+            tokens = [t.strip("-") for t in tokens]
+        tokens = [t for t in tokens if t]
         kept = self.name_words(tokens)
         if kept:
             tokens = kept
@@ -171,7 +177,7 @@ def _old_name_words(words: list[str]) -> list[str]:
     return [w for w in words if w not in _PREP_WORDS]
 
 
-OLD = _Keyer(_old_singularize, _old_name_words)
+OLD = _Keyer(_old_singularize, _old_name_words, trims_dashes=False)
 
 
 # --- From this revision ---------------------------------------------------
@@ -225,7 +231,7 @@ def _new_name_words(words: list[str]) -> list[str]:
     return [w for w, keep in zip(words, kept, strict=True) if keep]
 
 
-NEW = _Keyer(_new_singularize, _new_name_words)
+NEW = _Keyer(_new_singularize, _new_name_words, trims_dashes=True)
 
 # A misread plural's last word, as it was keyed and as it is: "leave" to "leaf".
 # Only these can be moved without a name to say where.

@@ -209,3 +209,20 @@ def test_singular_and_plural_of_an_irregular_word_merge():
     assert canonical_key("bay leaf") == canonical_key("bay leaves")
     assert canonical_key("chili") == canonical_key("chilies")
     assert canonical_key("cookie") == canonical_key("cookies")
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("hot chili oil- to taste (or sriracha)", "hot-chili-oil"),
+        ("salt - to taste", "salt"),
+        ("chicken thighs -", "chicken-thigh"),
+        ("-onion", "onion"),
+        ("half-and-half", "half-and-half"),
+    ],
+)
+def test_a_dash_against_a_word_is_not_part_of_it(name, key):
+    """"hot chili oil- to taste" keyed as "hot-chili-oil-": a dash is kept
+    inside a word ("half-and-half"), so one left at a word's end was kept
+    too, and the key matched nothing and could not be opened."""
+    assert canonical_key(name) == key

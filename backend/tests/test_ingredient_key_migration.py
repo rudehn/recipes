@@ -47,6 +47,7 @@ NAMES = [
     "chicken breasts, cooked and shredded", "cooked medium grain white rice",
     "onion (small dice, (265 g, 2 cups) $0.72)", "jalapeño", "boneless, skinless chicken breasts",
     "firmly packed brown sugar", "kosher salt (or to taste)", "***", "pecan halves",
+    "hot chili oil- to taste (or sriracha)", "salt - to taste", "half-and-half",
 ]
 
 
@@ -71,6 +72,7 @@ def test_the_frozen_new_keys_are_the_apps_keys():
         ("cookies", "cooky"),
         ("chilis", "chilis"),
         ("large eggs", "egg"),
+        ("hot chili oil- to taste (or sriracha)", "chili-oil-"),
     ],
 )
 def test_the_frozen_old_keys_are_the_keys_stored(name, old):

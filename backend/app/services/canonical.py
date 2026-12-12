@@ -165,6 +165,12 @@ def clean_display(name: str) -> str:
     return s or name.strip()
 
 
+def _words(s: str) -> list[str]:
+    """The words of a cleaned name. A dash inside a word stays
+    ("half-and-half"); one against its edge does not ("oil- to taste")."""
+    return [w for t in re.split(r"[^a-z0-9-]+", s) if (w := t.strip("-"))]
+
+
 def canonical_key(name: str) -> str:
     """Stable merge key: cleaned, lowercased, prep words dropped, last word
     singularized. "Large eggs, at room temperature" -> "egg"."""
@@ -172,7 +178,7 @@ def canonical_key(name: str) -> str:
     for phrase in _TRAILING_PHRASES:
         if s.endswith(phrase):
             s = s[: -len(phrase)].rstrip(" ,")
-    tokens = [t for t in re.split(r"[^a-z0-9-]+", s) if t]
+    tokens = _words(s)
     kept = _name_words(tokens)
     if kept:
         tokens = kept
