@@ -325,6 +325,11 @@ export default function RecipeDetailPage() {
                         // is: the Edit button is at the top of the page.
                         <span className="issue-tag">{ISSUE_LABELS[ing.issue]}</span>
                       )}
+                      {!ing.issue && costLine?.product && !costLine.product.in_stock && (
+                        // Only a hand pick stays on an empty shelf: an automatic
+                        // one is searched for again. Either way the row says so.
+                        <span className="issue-tag">{ISSUE_LABELS.out_of_stock}</span>
+                      )}
                     </span>
                     {costLine && costLine.cost !== null && (
                       <button

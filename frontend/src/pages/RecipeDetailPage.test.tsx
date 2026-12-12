@@ -506,6 +506,37 @@ describe("RecipeDetailPage", () => {
       expect(shared).toHaveAttribute("title", expect.stringMatching(/chicken thighs/));
     });
 
+    it("says when the product a line is priced against is out of stock", async () => {
+      // A hand pick is never swapped for another product, so the row is
+      // where the shopper learns the shelf is empty.
+      const empty = {
+        product_id: "0001",
+        description: "Shirakiku Pure Sesame Oil",
+        size: "5.5 fl oz",
+        regular: 3.29,
+        promo: null,
+        aisle: "",
+        in_stock: false,
+        estimated: null,
+      };
+      withCost({
+        store: STORE,
+        total: 0.6,
+        per_serving: 0.15,
+        priced: 1,
+        total_lines: 1,
+        lines: [
+          { ingredient_id: chicken.id, name: chicken.name, cost: 0.6, whole_package: false, in_package_of: null, product: empty, hand_picked: true },
+        ],
+      });
+      renderApp("/recipes/1");
+      await screen.findByText("est. $0.60");
+
+      expect(rowFor("chicken thighs").querySelector(".issue-tag")!.textContent).toBe(
+        "out of stock today",
+      );
+    });
+
     it("prices an unpriced ingredient from the recipe, searching in words of your own", async () => {
       // A name the shop would never use matches nothing under that name, so
       // the row has to say so and offer a search for the right words.

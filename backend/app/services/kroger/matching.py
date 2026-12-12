@@ -15,11 +15,12 @@ deliberately high, and no confident answer is stored as no answer.
 import asyncio
 import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...models import IngredientProductMatch
+from ...models import IngredientProductMatch, utcnow
 from ..amount import UNIT_WORDS, Measure
 from . import products
 from .client import KrogerError
@@ -41,7 +42,8 @@ log = logging.getLogger(__name__)
 #    products passed over.
 # 3: irregular plurals read as the key reads them ("Bay Leaves" is the
 #    words "bay leaf"), the product's name has to end in the ingredient
-#    (see `naming`), and joined and split words agree.
+#    (see `naming`), joined and split words agree, and out of stock is a
+#    last resort rather than a veto.
 MATCHER_VERSION = 3
 
 # Enough to rank within, without paying for the API's full ceiling on a term
@@ -273,9 +275,12 @@ def choose(
       paper towels and dish soap on it as well as food, but "salt" is still
       the salt in the baking aisle and not the Epsom salt in the pharmacy:
       the other departments are tried only when no food answers.
-    - Nothing the shelf is out of. Pinning it would price the list against
-      something that cannot be bought, and the row would outlast the gap on
-      the shelf.
+    - On the shelf first. One the store is out of would price the list
+      against something that cannot be bought today, so it is chosen only
+      when nothing in stock is the ingredient - and is then searched for
+      again once the shelf has had time to change (see `picks`). Out of
+      stock is a fact about today; leaving the line unmatched would have
+      made it a permanent one.
     - The whole name first. The second try drops measure words, which is
       what lets "garlic clove" find garlic without loosening the bar for
       everything else.
@@ -289,11 +294,12 @@ def choose(
     priced = [p for p in candidates if p.regular is not None]
     for food_only in (True, False) if any_department else (True,):
         aisle = [p for p in priced if not (food_only and _non_food(p))]
-        shelf = [p for p in aisle if p.in_stock]
-        for wanted in attempts:
-            chosen = _best(shelf, wanted, need, canonical_key)
-            if chosen is not None:
-                return chosen
+        for stocked in (True, False):
+            shelf = [p for p in aisle if p.in_stock or not stocked]
+            for wanted in attempts:
+                chosen = _best(shelf, wanted, need, canonical_key)
+                if chosen is not None:
+                    return chosen
     return None
 
 
@@ -355,13 +361,16 @@ async def _resolve_all(
     keys: list[str],
     location_id: str,
     needs: dict[str, Measure],
-    any_department: bool = False,
+    any_department: bool,
+    stored: dict[str, IngredientProductMatch],
 ) -> dict[str, str | None]:
     """Search for several ingredients together and record every answer.
 
     The searches run concurrently; the rows are written afterwards, in one
-    place, because the session is not something to share between tasks.
-    Keys whose search failed are absent, and so unrecorded.
+    place, because the session is not something to share between tasks. A
+    key already recorded has its row rewritten. A key whose search failed
+    is absent from the answer and its row, if it has one, is left as it was:
+    the old answer is better than none, and is asked about again next time.
     """
     gate = asyncio.Semaphore(SEARCH_CONCURRENCY)
     answers = await asyncio.gather(
@@ -371,18 +380,67 @@ async def _resolve_all(
     for key, answer in zip(keys, answers, strict=True):
         if answer is _FAILED:
             continue
-        product_id = answer.product_id if isinstance(answer, Product) else None
-        session.add(
-            IngredientProductMatch(
-                canonical_key=key,
-                location_id=location_id,
-                product_id=product_id,
-                user_confirmed=False,
-                matcher_version=MATCHER_VERSION,
-            )
-        )
-        resolved[key] = product_id
+        row = stored.get(key)
+        if row is None:
+            row = IngredientProductMatch(canonical_key=key, location_id=location_id)
+            session.add(row)
+        row.product_id = answer.product_id if isinstance(answer, Product) else None
+        row.user_confirmed = False
+        row.matcher_version = MATCHER_VERSION
+        # Set rather than left to `onupdate`, which only fires when something
+        # else changed: the same out-of-stock answer found again still has
+        # to count as asked.
+        row.resolved_at = utcnow()
+        resolved[key] = row.product_id
     return resolved
+
+
+# How long an automatic pick found out of stock waits before it is searched
+# for again. Stock is read through the same remembered prices as everything
+# else, so it cannot be seen to change any sooner than this; and an empty
+# shelf with nothing to replace it would otherwise be searched for on every
+# page load.
+RESTOCK_WAIT = timedelta(seconds=products.PRICE_TTL_SECONDS)
+
+
+def _aware(moment: datetime) -> datetime:
+    """A stored time as UTC. SQLite hands back naive datetimes."""
+    return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
+
+
+async def _off_the_shelf(
+    rows: list[IngredientProductMatch], location_id: str
+) -> list[IngredientProductMatch]:
+    """The automatic picks among `rows` that cannot be bought today.
+
+    Out of stock, or no longer carried at all. A row is pinned so its price
+    holds still between page loads, not so it outlasts the product: the
+    Shirakiku sesame oil stayed the pick for weeks after the shelf emptied,
+    pricing every list against a bottle nobody could buy. Hand picks are not
+    asked about - a person chose that product, and the list shows it as out
+    of stock beside their choice rather than overruling it.
+
+    Answered from the prices the caller is about to fetch anyway, so it costs
+    no request of its own; if Kroger cannot be reached, nothing is redone.
+    """
+    due = utcnow() - RESTOCK_WAIT
+    candidates = [
+        row
+        for row in rows
+        if not row.user_confirmed and row.product_id and _aware(row.resolved_at) <= due
+    ]
+    if not candidates:
+        return []
+    try:
+        found = await products.by_ids(sorted({r.product_id for r in candidates}), location_id)
+    except KrogerError as exc:
+        log.warning("Could not check the shelf for pinned products: %s", exc)
+        return []
+    return [
+        row
+        for row in candidates
+        if (product := found.get(row.product_id)) is None or not product.in_stock
+    ]
 
 
 @dataclass(frozen=True)
@@ -410,40 +468,45 @@ async def picks(
     """What each ingredient given means here, resolving any not seen before.
 
     Only the keys asked for are touched. Keys already recorded are returned
-    from the row, never re-searched, which is what keeps a price stable
-    between page loads. Every key asked for is answered, including those that
-    resolved to nothing: the caller shows those as unpriced, and needs to
-    know whether that was a person's decision.
+    from the row rather than searched again, which is what keeps a price
+    stable between page loads - except an automatic pick made under older
+    rules, or one the shelf has run out of, which is searched for again.
+    Every key asked for is answered, including those that resolved to
+    nothing: the caller shows those as unpriced, and needs to know whether
+    that was a person's decision.
 
     `any_department` lets a key seen for the first time match outside the
-    food aisles; see `choose`. A key already recorded keeps its answer.
+    food aisles; see `choose`.
     """
     stored = await _stored(session, canonical_keys, location_id)
 
-    # An automatic answer from older rules is dropped and asked again, so an
-    # improvement to the ranking reaches the lists already priced under the
-    # old one. Hand picks are kept whatever version they carry.
-    stale = [
-        row
+    # An automatic answer from older rules is asked again, so an improvement
+    # to the ranking reaches the lists already priced under the old one, and
+    # so is one the shelf has run out of. Hand picks are kept whatever
+    # version they carry and whatever the shelf says.
+    redo = {
+        row.canonical_key
         for row in stored.values()
         if not row.user_confirmed and row.matcher_version < MATCHER_VERSION
-    ]
-    for row in stale:
-        await session.delete(row)
-        del stored[row.canonical_key]
-    if stale:
-        await session.flush()
+    }
+    current = [row for row in stored.values() if row.canonical_key not in redo]
+    redo |= {row.canonical_key for row in await _off_the_shelf(current, location_id)}
 
+    unseen = {key for key in canonical_keys if key and key not in stored}
+    searched = sorted(unseen | redo)
+    answers = (
+        await _resolve_all(
+            session, searched, location_id, needs or {}, any_department, stored
+        )
+        if searched
+        else {}
+    )
     resolved: dict[str, Pick] = {
         key: Pick(row.product_id, row.user_confirmed) for key, row in stored.items()
     }
-    unseen = sorted({key for key in canonical_keys if key and key not in stored})
-    if unseen:
-        for key, product_id in (
-            await _resolve_all(session, unseen, location_id, needs or {}, any_department)
-        ).items():
-            resolved[key] = Pick(product_id, False)
-    if unseen or stale:
+    for key, product_id in answers.items():
+        resolved[key] = Pick(product_id, False)
+    if searched:
         await session.commit()
     return resolved
 
@@ -497,11 +560,11 @@ async def confirm(
 async def forget(session: AsyncSession, canonical_key: str, location_id: str) -> None:
     """Drop whatever was decided, so the next look decides afresh.
 
-    The way back from a hand pick to the automatic one, and also the only way
-    an automatic pick made under older rules gets remade under newer ones:
-    rows are pinned, hand-picked or not, and nothing re-derives them by
-    itself. Deleting rather than resetting means the next page load searches
-    again, which is the point.
+    The way back from a hand pick to the automatic one, and the way to have
+    an automatic pick remade when nothing else would: `picks` remakes one
+    only when MATCHER_VERSION moves on or its product leaves the shelf.
+    Deleting rather than resetting means the next page load searches again,
+    which is the point.
     """
     await session.execute(
         delete(IngredientProductMatch).where(

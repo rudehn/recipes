@@ -7,6 +7,8 @@ restraint: a wrong match is invisible in a way a missing one is not, so
 "nothing confident" has to be an answer the code is willing to give.
 """
 
+from datetime import UTC, datetime, timedelta
+
 import httpx
 import pytest
 from sqlalchemy import select
@@ -16,7 +18,7 @@ from app.db import session_factory
 from app.models import IngredientProductMatch
 from app.services.amount import amount
 from app.services.kroger import client as kroger
-from app.services.kroger import matching
+from app.services.kroger import matching, products
 from app.services.kroger.products import _product as _product_from
 from app.services.kroger.units import fit
 
@@ -736,3 +738,97 @@ def test_the_package_after_the_name_does_not_change_it():
     assert picked(shelf("Aqua Star Wild Pacific Salmon Fillet"), "salmon") is not None
     assert picked(shelf("Kroger® Half & Half Quart"), "half-and-half") is not None
 
+
+# ------------------------------------------------------- an empty shelf ---
+
+
+def out_of_stock(raw: dict) -> dict:
+    item = {**raw["items"][0], "inventory": {"stockLevel": "TEMPORARILY_OUT_OF_STOCK"}}
+    return {**raw, "items": [item]}
+
+
+SESAME = [
+    produce("0001", "Shirakiku Pure Sesame Oil", ["Baking Goods"]),
+    produce("0002", "Kroger® Pure Sesame Oil Bottle", ["Baking Goods"]),
+]
+
+
+async def pin(key: str, product_id: str, hand_picked: bool = False) -> None:
+    async with session_factory() as session:
+        session.add(
+            IngredientProductMatch(
+                canonical_key=key, location_id=LOCATION, product_id=product_id,
+                user_confirmed=hand_picked, matcher_version=matching.MATCHER_VERSION,
+                resolved_at=datetime.now(UTC) - timedelta(days=1),
+            )
+        )
+        await session.commit()
+
+
+async def test_an_automatic_pick_the_shelf_has_run_out_of_is_made_again(catalog):
+    """The Shirakiku sesame oil stayed pinned weeks after the store stopped
+    having it, so every list priced a bottle nobody could buy, beside one on
+    the shelf next to it."""
+    await pin("sesame-oil", "0001")
+    catalog.results = [out_of_stock(SESAME[0]), SESAME[1]]
+
+    assert (await resolve(["sesame-oil"]))["sesame-oil"] == "0002"
+    assert catalog.searched == ["sesame oil"]
+    rows = await stored_rows()
+    assert (rows[0].product_id, rows[0].user_confirmed) == ("0002", False)
+
+
+async def test_a_product_the_store_no_longer_carries_is_made_again(catalog):
+    await pin("sesame-oil", "0009")
+    catalog.results = SESAME
+
+    assert (await resolve(["sesame-oil"]))["sesame-oil"] == "0001"
+
+
+async def test_a_hand_pick_the_shelf_has_run_out_of_is_left_alone(catalog):
+    """It was a person's choice, so it stays; the list says it is out of
+    stock beside it."""
+    await pin("sesame-oil", "0001", hand_picked=True)
+    catalog.results = [out_of_stock(SESAME[0]), SESAME[1]]
+
+    assert (await resolve(["sesame-oil"]))["sesame-oil"] == "0001"
+    assert catalog.searched == []
+
+
+async def test_a_pick_on_the_shelf_is_not_searched_for_again(catalog):
+    await pin("sesame-oil", "0001")
+    catalog.results = SESAME
+
+    assert (await resolve(["sesame-oil"]))["sesame-oil"] == "0001"
+    assert catalog.searched == []
+
+
+async def test_out_of_stock_is_better_than_no_match_when_nothing_else_is_it(catalog):
+    """A row saying "no match" would outlast the gap on the shelf, as the
+    out-of-stock pick used to. The product is right; today it is not there,
+    and the list says so."""
+    catalog.results = [out_of_stock(SESAME[0])]
+
+    assert (await resolve(["sesame-oil"]))["sesame-oil"] == "0001"
+
+
+async def test_an_empty_shelf_is_not_searched_on_every_page_load(catalog):
+    """Out of stock with nothing to replace it, the same answer comes back,
+    so it is asked again only once the shelf has had time to change."""
+    catalog.results = [out_of_stock(SESAME[0])]
+    await resolve(["sesame-oil"])
+    products.forget_prices()
+
+    await resolve(["sesame-oil"])
+
+    assert catalog.searched == ["sesame oil"]
+
+
+async def test_a_failed_search_keeps_the_pick_it_was_to_replace(catalog):
+    await pin("sesame-oil", "0001")
+    catalog.results = [out_of_stock(SESAME[0]), SESAME[1]]
+    await products.by_ids(["0001"], LOCATION)  # The shelf, as last read.
+    catalog.error = True
+
+    assert (await resolve(["sesame-oil"]))["sesame-oil"] == "0001"
+    assert len(await stored_rows()) == 1

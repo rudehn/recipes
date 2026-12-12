@@ -40,6 +40,11 @@ A name joining another food with "and" is a mix ("Parmesan Cheese and Red Pepper
 **A word written whole or in two is one word.**
 Adjacent words are joined where the other side has them as one, so "Corn Starch" is "cornstarch" both ways.
 
+**Out of stock is a preference, not a veto, and not permanent.**
+An in-stock product is always chosen over one the store is out of, but when only an out-of-stock product is the ingredient, it is pinned and shown as out of stock, rather than recorded as "no match" for good.
+An automatic pick whose product is out of stock, or no longer carried, is searched for again once the remembered price has expired (ten minutes), so it does not outlast the gap on the shelf.
+Hand picks are never searched for again; the grocery list and the recipe page say "out of stock today" beside them.
+
 `MATCHER_VERSION` is 3, so every automatic pick made under the old rules is searched again on its next use.
 
 ## Why
