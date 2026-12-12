@@ -20,6 +20,29 @@ const cumin = ingredientDetail({
 });
 
 describe("IngredientPage", () => {
+  it("saves the ingredient's note, and only once it has changed", async () => {
+    const backend = mockBackend({
+      "GET /api/ingredients/:key": { ...cumin, note: "Toast it first." },
+      "PUT /api/ingredients/:key/note": undefined,
+    });
+    const { user } = renderApp("/ingredients/cumin");
+
+    const box = await screen.findByRole("textbox", { name: "Note" });
+    expect(box).toHaveValue("Toast it first.");
+    const save = screen.getByRole("button", { name: "Save note" });
+    expect(save).toBeDisabled();
+
+    await user.clear(box);
+    await user.type(box, "Whole seeds keep longer.");
+    await user.click(save);
+
+    await waitFor(() => expect(backend.requestsTo("PUT /api/ingredients/:key/note")).toHaveLength(1));
+    const sent = backend.requestsTo("PUT /api/ingredients/:key/note")[0];
+    expect(sent.path).toBe("/api/ingredients/cumin/note");
+    expect(sent.body).toEqual({ text: "Whole seeds keep longer." });
+    await waitFor(() => expect(backend.requestsTo("GET /api/ingredients/:key")).toHaveLength(2));
+  });
+
   it("shows the ingredient whole: names, staple, product, food and lines", async () => {
     mockBackend({ "GET /api/ingredients/:key": cumin });
     renderApp("/ingredients/cumin");

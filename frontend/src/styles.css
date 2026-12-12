@@ -1684,10 +1684,16 @@ button.cook-duration:hover {
    that, so a long one cannot push the rest of the form off the screen. Its
    height is the hook's to set, so it is not dragged by hand. The 2px is its
    border, top and bottom. */
-.description-input {
+.description-input,
+.note-input {
   max-height: calc(10lh + 2 * var(--space-10) + 2px);
   resize: none;
 }
+
+/* The note box fills its panel; the facts grid around it sizes to content. */
+.ingredient-note { justify-items: stretch; }
+
+.ingredient-note .fact-actions { justify-content: flex-start; }
 
 .field-row .field { flex: 1; min-width: 130px; }
 
