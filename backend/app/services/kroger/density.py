@@ -1,26 +1,23 @@
-"""How much a cup of an ingredient weighs.
+"""Kitchen figures for ingredients: what a cup weighs, and how they are counted.
+
+Data only. The lookups that read these live elsewhere: `services.weights`
+answers what an amount weighs, for costing and nutrition alike, and
+`kroger.units` decides when a recipe's count and a shop's count are the same
+thing.
 
 Recipes measure by volume and shops sell by weight, and there is no general
 rule between them: a cup of flour is about 125 g, a cup of sugar 200 g, a cup
-of honey 340 g. Only a table gets you across, and this is that table.
+of honey 340 g. USDA weighed kitchen portions for most foods, and those come
+first, because they belong to the food the ingredient is counted as. This
+table answers for a volume USDA did not weigh, and for an ingredient with no
+food at all.
 
 It is deliberately hand-curated rather than derived, in the same spirit as
-the unit vocabulary in `services.amount` and `PREP_WORDS`. Every figure here is a rounded standard
-kitchen conversion, and being a few grams out costs nothing: this decides
-which package to buy and roughly what a recipe costs, so the difference
-between 120 g and 125 g of flour never changes an answer.
-
-Lookup walks from the most specific name to the least, so "all-purpose-flour"
-finds its own entry, "unbleached-bread-flour" falls back to "bread-flour" and
-then to "flour". An ingredient the table does not list borrows USDA's kitchen
-weights instead, through the food nutrition counts it as, so a tablespoon of
-paprika is 6.8 g without a spice section here. An ingredient neither knows
-returns None rather than a guess. Returning None is a real answer: without a
-density the amount simply is not comparable to a package, and the caller falls
-back to ranking that does not need one.
+the unit vocabulary in `services.amount` and `PREP_WORDS`. Every figure here
+is a rounded standard kitchen conversion, and being a few grams out costs
+nothing: this decides which package to buy and roughly what a recipe costs,
+so the difference between 120 g and 125 g of flour never changes an answer.
 """
-
-from functools import cache
 
 # Grams per US cup.
 GRAMS_PER_CUP: dict[str, float] = {
@@ -206,87 +203,3 @@ SUB_PIECE_KEYS: frozenset[str] = frozenset({
     "asparagus-spear",
     "radish",
 })
-
-
-def counts_parts_of_a_piece(canonical_key: str) -> bool:
-    """Whether the recipe's count is of parts, not of what the shop packs."""
-    if any(name in SUB_PIECE_KEYS for name in _walk(canonical_key)):
-        return True
-    return any(t in SUB_PIECE_WORDS for t in canonical_key.split("-"))
-
-
-def _walk(canonical_key: str) -> list[str]:
-    """The name, then each shorter tail of it: most specific first."""
-    tokens = [t for t in canonical_key.split("-") if t]
-    return ["-".join(tokens[start:]) for start in range(len(tokens))]
-
-
-def grams_per_cup(canonical_key: str) -> float | None:
-    """What a cup of this ingredient weighs, or None if it is not known.
-
-    Walks from the whole name down to its last word, so a specific entry wins
-    over a general one and an unlisted variety still finds its family:
-    "unbleached-bread-flour" tries itself, then "bread-flour", then "flour".
-    The table comes first; USDA's portions answer only what it does not list.
-    """
-    for name in _walk(canonical_key):
-        found = GRAMS_PER_CUP.get(name)
-        if found is not None:
-            return found
-    return _usda_grams_per_cup(canonical_key)
-
-
-@cache
-def _usda_grams_per_cup(canonical_key: str) -> float | None:
-    """A cup's weight from USDA, for the food nutrition would count this as.
-
-    Only through a hand-curated default, never a hand pick: this is asked
-    without a database, and a default is the same answer for every caller.
-    So a name with no default - a misspelling, say - borrows nothing.
-
-    Imported here rather than at the top of the module, because nutrition's
-    own weighing falls back to this table and the imports would go round.
-    """
-    from ..nutrition import foods
-    from ..nutrition.defaults import default_for
-    from ..nutrition.weights import usda_grams_per_cup
-
-    default = default_for(canonical_key)
-    if default is None:
-        return None
-    if default.grams_per_cup is not None:
-        return default.grams_per_cup
-    food = foods.food(default.fdc_id)
-    return usda_grams_per_cup(food) if food is not None else None
-
-
-@cache
-def grams_per_piece(canonical_key: str) -> float | None:
-    """What one of this ingredient weighs, as a recipe counts it, or None.
-
-    For a recipe's count against a shelf that sells by weight: "1 jalapeno"
-    against loose peppers at $1.99 a pound is 14 g of that pound, not the
-    pound. There is no table of these here. The figure is USDA's, through the
-    food nutrition counts the ingredient as, so a name with no default has
-    none. It is the recipe's piece that is weighed, so "3 garlic cloves" is
-    9 g of garlic - never a count of what the shop packs.
-
-    Imported inside, for the same reason as `_usda_grams_per_cup`.
-    """
-    from ..nutrition import foods
-    from ..nutrition.defaults import default_for
-    from ..nutrition.weights import usda_grams_per_piece
-
-    default = default_for(canonical_key)
-    if default is None:
-        return None
-    food = foods.food(default.fdc_id)
-    return usda_grams_per_piece(food, canonical_key, default) if food is not None else None
-
-
-def sold_by_the_piece(canonical_key: str) -> bool:
-    """Whether a recipe's count of this is a count of what Kroger packs.
-
-    The same walk as the density: "large-brown-egg" finds "egg".
-    """
-    return any(name in SOLD_BY_THE_PIECE for name in _walk(canonical_key))

@@ -148,6 +148,12 @@ def is_unit(word: str) -> bool:
     return canonical is not None and canonical in _CANONICAL
 
 
+def is_piece(word: str | None) -> bool:
+    """Whether a unit is a piece of something whose weight the food decides,
+    in any spelling: "sticks", "slice", "Cloves"."""
+    return unit(word) in _OTHER_UNITS
+
+
 def is_container(word: str | None) -> bool:
     """Whether a unit is a container, in any spelling: "cans", "Jar"."""
     return unit(word) in CONTAINERS

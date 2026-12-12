@@ -61,6 +61,7 @@ from ...schemas import (
 from .. import settings as settings_service
 from ..amount import Measure
 from ..shopping_text import ShoppingText
+from ..weights import Weights
 from . import pricing
 from .client import (
     EXPIRY_MARGIN,
@@ -323,8 +324,12 @@ async def plan(
     held_back = {line.key for line in sent}
     lines = [line for line in lines if line.key not in held_back]
 
+    ingredients = await pricing.ingredients_of(session, {line.key for line in lines})
     ordered = await _order(
-        session, [_wanted(line) for line in lines], store.location_id, quantities or {}
+        session,
+        [_wanted(line, ingredients[line.key]) for line in lines],
+        store.location_id,
+        quantities or {},
     )
     sending = [o.line for o in ordered if o.line is not None]
     return CartPlan(lines=sending, left_out=left_out(ordered), sent=sent)
@@ -349,6 +354,9 @@ class Wanted:
     packages: int | None = None
     amounts: tuple[str, ...] = ()
     issue: LineIssue | None = None
+    # What amounts of it weigh, as the food the owner chose; None weighs it
+    # as its default food.
+    ingredient: Weights | None = None
 
 
 @dataclass(frozen=True)
@@ -375,11 +383,12 @@ def left_out(ordered: list[Ordered]) -> list[LeftOut]:
     ]
 
 
-def _wanted(line: GroceryItem) -> Wanted:
+def _wanted(line: GroceryItem, ingredient: Weights) -> Wanted:
     return Wanted(
         key=line.key,
         name=line.name,
-        need=pricing.needed(line),
+        need=pricing.needed(line, ingredient),
+        ingredient=ingredient,
         measured=any(use.quantity for use in line.uses),
         amounts=tuple(line.amounts),
         issue=line.issue,
@@ -419,7 +428,7 @@ async def _order(
         if not product.in_stock:
             ordered.append(Ordered(item, choice, None, "out_of_stock"))
             continue
-        fitted = fit(product, item.need, item.key)
+        fitted = fit(product, item.need, item.key, item.ingredient)
         worked_out = item.packages if item.packages is not None else fitted.packages
         # A count that could not be worked out is one by default, and says so:
         # the stepper is the shopper's to use, knowingly.

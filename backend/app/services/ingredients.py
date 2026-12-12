@@ -14,7 +14,7 @@ product match, food match), so there is no second way to change one thing.
 """
 
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -60,9 +60,10 @@ class _Seen:
     raw_names: dict[str, list[str]] = field(default_factory=lambda: defaultdict(list))
     staples: dict[str, PantryItem] = field(default_factory=dict)
     no_food: set[str] = field(default_factory=set)
-    # The nutrition keys each ingredient's lines are counted under: its own,
-    # and "cooked-rice" beside "rice" for a line that says it is cooked.
-    food_keys: dict[str, set[str]] = field(default_factory=lambda: defaultdict(set))
+    # The nutrition keys each ingredient's lines are counted under, with how
+    # many lines each: its own, and "cooked-rice" beside "rice" for a line
+    # that says it is cooked.
+    food_keys: dict[str, Counter[str]] = field(default_factory=lambda: defaultdict(Counter))
     # The foods people chose, by nutrition key; None is "does not count".
     picked: dict[str, int | None] = field(default_factory=dict)
 
@@ -113,7 +114,7 @@ async def _see(session: AsyncSession) -> _Seen:
             )
             seen.variants[key].append(ing.name.strip())
             seen.raw_names[_RAW.key(ing.name)].append(ing.name.strip())
-            seen.food_keys[key].add(counted.key)
+            seen.food_keys[key][counted.key] += 1
             if counted.issue == "no_food":
                 seen.no_food.add(key)
     for staple in staples:
@@ -170,22 +171,47 @@ def _food(key: str, picked: dict[str, int | None]) -> IngredientFood:
 
 
 def _foods(key: str, seen: _Seen) -> list[IngredientFoodEntry]:
-    """The ingredient's own food, then each state-word variant its lines use.
+    """The foods the ingredient's lines are counted as, its own first.
 
-    A variant such as `cooked-rice` has no default, so a line under it says
-    "no food" whatever rice counts as; listing it is what lets the page clear
-    that, rather than offering only rice's food, which would never reach it.
+    A line saying "cooked" is counted under `cooked-<key>`, a food of its own
+    with no default of the plain key's (ADR 8), so the page offers the key
+    each line is actually counted under and nothing else: a row for the
+    plain key when every line is cooked would read "your choice" over a
+    food that reaches no line. The plain key is still listed when nothing
+    counts under any key (a staple no recipe uses), where a choice holds
+    for the recipes that come later, and when it carries a choice of the
+    owner's, so that choice can be seen and undone.
     """
-    variants = sorted(seen.food_keys.get(key, set()) - {key})
+    used = seen.food_keys.get(key, Counter())
+    shown = sorted(used, key=lambda food_key: (food_key != key, food_key))
+    if key not in used and (not used or key in seen.picked):
+        shown.append(key)
     return [
         IngredientFoodEntry(
             **_food(food_key, seen.picked).model_dump(),
             key=food_key,
             # `Identity.nutrition_key` puts the state words in front of the key.
             state=food_key.removesuffix(f"-{key}").replace("-", " ") if food_key != key else None,
+            line_count=used[food_key],
         )
-        for food_key in [key, *variants]
+        for food_key in shown
     ]
+
+
+def _standing_food(foods_of: list[IngredientFoodEntry]) -> IngredientFood:
+    """The ingredient's food as the list says it, from what its lines use.
+
+    "No food" if any key a line is counted under has none, "doesn't count"
+    only if none of them counts, and otherwise the first that has a food. A
+    key no line uses says nothing about the ingredient's recipes, so it
+    never makes the row read as counted.
+    """
+    used = [entry for entry in foods_of if entry.line_count] or foods_of
+    missing = next((entry for entry in used if entry.status == "none"), None)
+    if missing is not None:
+        return IngredientFood(status="none")
+    counted = next((entry for entry in used if entry.status != "skipped"), used[0])
+    return IngredientFood(status=counted.status, food=counted.food)
 
 
 def _name(key: str, seen: _Seen) -> str:
@@ -237,7 +263,7 @@ def _summary(
             else None
         ),
         product=product,
-        food=_food(key, seen.picked),
+        food=_standing_food(_foods(key, seen)),
         problems=problems,
     )
 

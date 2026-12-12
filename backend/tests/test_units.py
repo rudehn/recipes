@@ -9,9 +9,9 @@ to the older ranking.
 import pytest
 
 from app.services.amount import COUNT, VOLUME, WEIGHT, amount
-from app.services.kroger.density import grams_per_cup, grams_per_piece
 from app.services.kroger.products import Product
-from app.services.kroger.units import as_weight, fit, parse_size, to_cents
+from app.services.kroger.units import as_weight, fit, measure_of, parse_size, to_cents
+from app.services.weights import by_default, table_grams_per_cup
 
 
 def shelf(size: str, sold_by: str = "UNIT", produce: bool = False) -> Product:
@@ -44,22 +44,22 @@ def shelf(size: str, sold_by: str = "UNIT", produce: bool = False) -> Product:
 def test_sizes_are_read_into_a_comparable_base(size, dimension, base):
     found = parse_size(size)
     assert found is not None
-    assert found.dimension == dimension
-    assert found.base == pytest.approx(base, rel=1e-3)
+    assert [p.dimension for p in found.parts] == [dimension]
+    assert found.part(dimension).base == pytest.approx(base, rel=1e-3)
 
 
 @pytest.mark.parametrize(
     "size",
     [
-        # Compound sizes mean opposite things in the same shape: "3 ct / 1 lb"
-        # is three one-pound packs, "8 ct / 30.4 ounce" is eight patties
-        # weighing 30.4 ounces between them. Nothing in the string says which.
-        "3 ct / 1 lb",
-        "8 ct / 30.4 ounce",
         "",
-        "1 bunch",
         "assorted",
         "lb",
+        # A container says what it comes in, not how much.
+        "2 cans",
+        # Two parts that disagree about one package.
+        "1 lb / 20 oz",
+        # Two counts of different pieces.
+        "8 ct / 4 sticks",
     ],
 )
 def test_a_size_that_cannot_be_read_is_refused_rather_than_guessed(size):
@@ -69,18 +69,18 @@ def test_a_size_that_cannot_be_read_is_refused_rather_than_guessed(size):
 def test_a_weight_and_a_volume_are_not_comparable():
     """A pound of flour and two cups of it need a density to relate, which is
     not this module's business."""
-    assert parse_size("1 lb").dimension != parse_size("1 qt").dimension
+    assert parse_size("1 lb").parts[0].dimension != parse_size("1 qt").parts[0].dimension
 
 
 def test_a_volume_becomes_a_weight_when_the_density_is_known():
     """The bridge recipes need and shops do not have: two cups of flour is
     250 g, which a five pound bag can be compared with."""
     two_cups = amount(2, "cup")
-    flour = as_weight(two_cups, grams_per_cup("all-purpose-flour"))
+    flour = as_weight(two_cups, by_default("all-purpose-flour").per_cup())
     assert flour.base == pytest.approx(250, rel=1e-3)
     # Sugar is heavier than flour by half again, which is the whole reason a
     # single conversion factor cannot work.
-    sugar = as_weight(two_cups, grams_per_cup("granulated-sugar"))
+    sugar = as_weight(two_cups, by_default("granulated-sugar").per_cup())
     assert sugar.base == pytest.approx(400, rel=1e-3)
 
 
@@ -99,20 +99,20 @@ def test_a_count_never_becomes_a_weight():
     assert as_weight(amount(12, None), 125.0) is None
 
 
-def test_a_density_is_found_by_walking_the_name_down():
-    assert grams_per_cup("all-purpose-flour") == 125.0
+def test_the_kitchen_table_is_read_by_walking_the_name_down():
+    assert table_grams_per_cup("all-purpose-flour") == 125.0
     # Falls back through its family rather than failing.
-    assert grams_per_cup("unbleached-bread-flour") == 127.0
-    assert grams_per_cup("organic-whole-wheat-flour") == 120.0
+    assert table_grams_per_cup("unbleached-bread-flour") == 127.0
+    assert table_grams_per_cup("organic-whole-wheat-flour") == 120.0
     # The specific entry beats the general one it would otherwise fall back to.
-    assert grams_per_cup("brown-sugar") != grams_per_cup("sugar")
+    assert table_grams_per_cup("brown-sugar") != table_grams_per_cup("sugar")
 
 
 def test_an_unlisted_ingredient_has_no_density():
     """Better no answer than a made-up one: without it the caller falls back
     to ranking that does not need a density."""
-    assert grams_per_cup("saffron") is None
-    assert grams_per_cup("") is None
+    assert by_default("saffron").per_cup() is None
+    assert by_default("").per_cup() is None
 
 
 def test_a_rate_is_never_charged_below_one_of_its_own_unit():
@@ -221,8 +221,8 @@ def test_a_recipe_uses_a_share_of_a_package_not_the_whole():
 
 def test_vegetables_have_a_density_too():
     """Nine cups of corn against a 10 oz can was one can for want of a
-    number: 165 g a cup makes it five."""
-    assert fit(shelf("10 oz"), amount(9, "cup"), "corn-kernel").packages == 6
+    number: USDA's 145 g a cup makes it five."""
+    assert fit(shelf("10 oz"), amount(9, "cup"), "corn-kernel").packages == 5
     assert fit(shelf("10 oz"), amount(3, "cup"), "raw-corn-kernel").packages == 2
 
 
@@ -231,7 +231,7 @@ def test_a_counted_ingredient_is_weighed_against_a_shelf_priced_by_weight():
     whole pound, because a count and a weight could not be related. USDA
     weighs a jalapeno at 14 g, so the recipe uses 3% of that pound."""
     pound = shelf("1 lb", "WEIGHT")
-    assert grams_per_piece("jalapeno") == pytest.approx(14.0)
+    assert by_default("jalapeno").per_piece() == pytest.approx(14.0)
     assert fit(pound, amount(1, None), "jalapeno").share(1.99) == (
         pytest.approx(0.0614, abs=0.0005)
     )
@@ -283,3 +283,102 @@ def test_a_bunch_of_produce_is_not_one_of_what_the_recipe_counts():
     assert fit(bunch, four, "scallion").packages == 1
     # An avocado is still one avocado.
     assert fit(bunch, four, "avocado").packages == 4
+
+
+# --------------------------------------------------- compound package sizes ---
+
+
+def test_a_compound_size_is_read_part_by_part():
+    """"4 sticks / 16 oz" is four sticks and a pound, and a trailing "2 pk"
+    doubles both."""
+    butter = parse_size("4 sticks / 16 oz")
+    assert butter.part("stick").base == 4
+    assert butter.part(WEIGHT).base == pytest.approx(453.592, rel=1e-3)
+    big_deal = parse_size("4 sticks / 16 oz / 2 pk")
+    assert big_deal.part("stick").base == 8
+    assert big_deal.part(WEIGHT).base == pytest.approx(907.18, rel=1e-3)
+    tortillas = parse_size("8 ct / 20 oz")
+    assert tortillas.part(COUNT).base == 8
+    assert parse_size("6 pc / 12 oz").part(COUNT).base == 6
+    assert parse_size("1 lb / 4 ct").part(COUNT).base == 4
+
+
+def test_a_recipe_uses_a_share_of_a_package_of_sticks():
+    """A stick of butter against "4 sticks / 16 oz" is a quarter of it, and
+    two tablespoons are an eighth of a stick. Both were the whole $3.29 box,
+    because a compound size could not be read."""
+    butter = shelf("4 sticks / 16 oz")
+    assert fit(butter, measure_of(1, "stick"), "butter").share(3.29) == pytest.approx(0.8225)
+    two_tbsp = fit(butter, measure_of(2, "tbsp"), "butter").share(3.29)
+    assert two_tbsp == pytest.approx(3.29 * 28.375 / 453.592, rel=0.01)
+    # Twice the box, half the share of each.
+    big_deal = shelf("4 sticks / 16 oz / 2 pk")
+    assert fit(big_deal, measure_of(1, "stick"), "butter").share(6.29) == pytest.approx(6.29 / 8)
+    assert fit(butter, measure_of(10, "sticks"), "butter").packages == 3
+
+
+def test_a_count_and_a_weight_fit_whichever_the_recipe_asks_in():
+    """Four tortillas are half of eight; buns count the same way; slices of
+    cheese are slices of the pack."""
+    assert fit(shelf("8 ct / 20 oz"), amount(4, None), "flour-tortilla").share(2.39) == (
+        pytest.approx(1.195)
+    )
+    assert fit(shelf("8 ct / 12 oz"), amount(2, None), "hamburger-bun").share(1.99) == (
+        pytest.approx(0.4975)
+    )
+    cheese = shelf("8 slices / 6 oz")
+    assert fit(cheese, measure_of(2, "slices"), "cheddar-cheese").share(2.0) == pytest.approx(0.5)
+    # Four ounces of it is two thirds of the pack.
+    assert fit(cheese, amount(4, "oz"), "cheddar-cheese").share(2.0) == pytest.approx(4 / 3)
+
+
+def test_the_ingredients_own_piece_says_whose_weight_a_compound_size_gives():
+    """"8 ct / 4 oz" of burger patties is eight four-ounce patties, and "4
+    sticks / 16 oz" is a pound of butter shared four ways: the same shape,
+    opposite arithmetic. What one piece weighs decides."""
+    butter = parse_size("4 sticks / 16 oz").settled(by_default("butter"))
+    assert butter.part(WEIGHT).base == pytest.approx(453.592, rel=1e-3)
+    # A flour tortilla is some 30-120 g, so eight of them weigh 20 oz in all.
+    tortillas = parse_size("8 ct / 20 oz").settled(by_default("flour-tortilla"))
+    assert tortillas.part(WEIGHT).base == pytest.approx(567, rel=1e-2)
+
+
+def test_a_compound_weight_nothing_can_settle_is_not_used():
+    """"3 ct / 1 lb" is three one-pound packs, and nothing about ground beef
+    says what one piece of it weighs. So the pound is not read at all, and
+    twelve pounds of it is one package for want of an answer, not twelve."""
+    packs = parse_size("3 ct / 1 lb").settled(by_default("ground-beef"))
+    assert packs.part(WEIGHT) is None
+    assert not fit(shelf("3 ct / 1 lb"), amount(1, "lb"), "ground-beef").sized
+
+
+def test_a_produce_piece_is_weighed_when_it_is_the_recipes_whole_piece():
+    """A cup of diced mango against mangoes sold one at a time: USDA weighs
+    a mango at 336 g and a cup of it at 165 g, so the cup is half a mango.
+    A garlic bulb is still never weighed as a clove."""
+    mango = shelf("1 ct", produce=True)
+    assert fit(mango, amount(1, "cup"), "mango").share(1.69) == pytest.approx(1.69 * 165 / 336)
+    bulb = shelf("1 ct", produce=True)
+    assert not fit(bulb, amount(1, "tbsp"), "garlic").sized
+
+
+@pytest.mark.parametrize(
+    ("quantity", "unit", "dimension", "base"),
+    [
+        (1, "stick", "stick", 1),
+        (2, "Slices", "slice", 2),
+        (6, "ears", "ear", 6),
+        (3, "pieces", COUNT, 3),
+        # A pinch is a sixteenth of a teaspoon, as a kitchen means it.
+        (1, "pinch", VOLUME, amount(1, "tsp").base / 16),
+    ],
+)
+def test_a_recipe_piece_is_read_as_a_dimension_of_its_own(quantity, unit, dimension, base):
+    found = measure_of(quantity, unit)
+    assert found.dimension == dimension
+    assert found.base == pytest.approx(base)
+
+
+def test_a_container_is_still_not_an_amount():
+    assert measure_of(2, "cans") is None
+    assert measure_of(None, "stick") is None

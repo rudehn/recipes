@@ -46,7 +46,7 @@ HARMLESS_WORDS = frozenset({
     "all", "purpose", "extra", "virgin", "pure", "unbleached", "bleached",
     "yellow", "red", "green", "sharp", "mild", "plain", "firm",
     "boneless", "skinless", "organic", "uncured",
-    "jasmine", "basmati", "long", "grain",
+    "jasmine", "basmati", "long", "medium", "short", "grain",
     "russet", "yukon", "gold", "idaho", "roma", "plum", "vine", "vidalia",
     "spanish", "hass", "english", "persian", "seedless", "cremini", "button",
     "flat", "leaf", "curly", "cracked", "rolled", "old", "fashioned", "quick",
@@ -178,6 +178,7 @@ DEFAULTS: dict[str, Default] = {
     "cumin-powder": Default(170923),
     "chili-powder": Default(171319),
     "paprika": Default(171329),
+    "hot-paprika": Default(171329),
     "smoked-paprika": Default(171329),
     "oregano": Default(171328),
     "dried-oregano": Default(171328),
@@ -193,7 +194,12 @@ DEFAULTS: dict[str, Default] = {
     "dried-rosemary": Default(171333),
     "cayenne": Default(170932),
     "cayenne-pepper": Default(170932),
+    "ground-cayenne": Default(170932),
+    "ground-cayenne-pepper": Default(170932),
+    "ground-red-pepper": Default(170932),
     "red-pepper-flake": Default(170932),
+    "crushed-red-pepper": Default(170932),
+    "crushed-red-pepper-flake": Default(170932),
     "ground-ginger": Default(170926),
     "ginger-powder": Default(170926),
     "nutmeg": Default(171326),
@@ -231,9 +237,12 @@ DEFAULTS: dict[str, Default] = {
     "fresh-mint": Default(173475),
     "fresh-thyme": Default(173470),
     "fresh-rosemary": Default(173473),
-    "ginger": Default(169231),
-    "fresh-ginger": Default(169231),
-    "ginger-root": Default(169231),
+    # Recipes measure the root by the inch, which the importer reads as inch
+    # pieces ("1 inch fresh ginger" is 1 of "fresh ginger (inch piece)").
+    # USDA weighs only slices of it: an inch of a root an inch thick is 13 g.
+    "ginger": Default(169231, piece_grams=13),
+    "fresh-ginger": Default(169231, piece_grams=13),
+    "ginger-root": Default(169231, piece_grams=13),
     # Vegetables
     "onion": Default(170000),
     "white-onion": Default(170000),
@@ -249,6 +258,7 @@ DEFAULTS: dict[str, Default] = {
     "tomato-sauce": Default(170054),
     "tomato-puree": Default(170460),
     "canned-tomato": Default(170051),
+    "crushed-tomato": Default(170501),
     "bell-pepper": Default(170108),
     "red-bell-pepper": Default(170108),
     "green-bell-pepper": Default(170427),
@@ -310,6 +320,8 @@ DEFAULTS: dict[str, Default] = {
     "blueberry": Default(171711),
     "raspberry": Default(167755),
     "raisin": Default(168165),
+    "mango": Default(169910, piece="fruit"),
+    "frozen-mango": Default(169910),
     "dried-cranberry": Default(171723),
     # Meat and fish
     "chicken-breast": Default(171077, piece="piece"),
@@ -363,7 +375,8 @@ DEFAULTS: dict[str, Default] = {
     "lasagna-noodle": Default(169736),
     "egg-noodle": Default(169731),
     "rice-noodle": Default(169742),
-    "oat": Default(169705),
+    # USDA weighs a cup of its oats at 156 g, which is no cup of rolled oats.
+    "oat": Default(169705, grams_per_cup=90.0),
     "quinoa": Default(168874),
     "couscous": Default(169699),
     "bulgur": Default(170688),
@@ -397,6 +410,7 @@ DEFAULTS: dict[str, Default] = {
     # USDA weighs its cup whole; ground is 7 g a tablespoon.
     "ground-flaxseed": Default(169414, grams_per_cup=112.0),
     "coconut": Default(168586),
+    "shredded-coconut": Default(168586),
     "peanut-butter": Default(174266),
     # Liquids, sauces and condiments
     "water": Default(173647),

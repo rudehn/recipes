@@ -18,10 +18,23 @@ the sprigs, and nothing here can tell them apart, so the figure is shown with
 its reason rather than folded silently into the total. An ingredient with no
 amount at all ("salt, to taste") is not priced: a package of salt would be
 wrong by a factor of a thousand.
+
+A recipe that names one product on two lines - cayenne in the batter and in
+the sauce - uses one package of it, as the grocery list buys one. Shares add
+up on their own; a whole package is charged once for all the lines of that
+product that cannot be related to it, on the first of them, and the others
+say whose package they are in.
+
+What an amount weighs is the food it is counted as: the owner's choice for
+the nutrition panel, else the ingredient's default (`services.weights`). So
+a teaspoon of a spice the owner has named weighs on the recipe's cost what it
+weighs on its nutrition.
 """
 
 import logging
 import math
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import select
@@ -37,14 +50,14 @@ from ...schemas import (
     StoreOut,
 )
 from .. import settings as settings_service
-from ..amount import amount
+from .. import weights
 from ..grocery import build_grocery_list, scale_factor
 from ..identity import Identity
 from ..plan import planned_meals
 from . import matching, pricing, products
 from .client import KrogerError, enabled
 from .products import Product
-from .units import fit, to_cents
+from .units import fit, measure_of, to_cents
 
 log = logging.getLogger(__name__)
 
@@ -64,28 +77,67 @@ SALE_THRESHOLD = 0.15
 SALE_LOOKUP_SECONDS = 1.5
 
 
-def _line_cost(
-    ingredient_key: str,
-    quantity: float | None,
-    unit: str | None,
-    product: Product,
-    price: float | None,
-) -> tuple[float | None, bool]:
-    """A line's cost and whether it is a whole package rather than a share.
+@dataclass(frozen=True)
+class _Costed:
+    """One recipe line set against its product at some price.
 
-    `price` is passed rather than read off the product so the same arithmetic
-    can cost a line at today's price and at the regular one, which is how a
-    recipe's discount is measured.
+    `cost` is None when it could not be priced. `whole` says the figure is a
+    whole package, and `in_package_of` names the line already charged the
+    whole package this one shares, in which case `cost` is nothing.
     """
-    if price is None or quantity is None:
-        return None, False
-    # An amount in a unit nothing can read - "1 bunch", "2 sprigs" - is still
-    # an amount, and is costed whole for want of anything better.
-    need = amount(quantity, unit)
-    share = fit(product, need, ingredient_key).share(price)
-    if share is not None:
-        return share, False
-    return price, True
+
+    cost: float | None = None
+    whole: bool = False
+    in_package_of: int | None = None
+
+
+def _cost_lines(
+    recipe: Recipe,
+    found: dict[str, Product],
+    factor: float,
+    price_of: Callable[[Product], float | None],
+    identity: Identity,
+    picks: dict[str, int | None],
+) -> list[_Costed]:
+    """Every line of `recipe` costed at `price_of` its product, in order.
+
+    `price_of` is passed rather than read off the product so the same
+    arithmetic can cost a recipe at today's prices and at regular ones, which
+    is how its discount is measured. Lines of one product are costed
+    together: see the module note.
+    """
+    costed: list[_Costed] = []
+    # Product id -> the line already charged its whole package.
+    whole_package: dict[str, int] = {}
+    for ing in recipe.ingredients:
+        key = identity.key(ing.name)
+        product = found.get(key)
+        price = price_of(product) if product is not None else None
+        if product is None or price is None or ing.quantity is None:
+            costed.append(_Costed())
+            continue
+        quantity = ing.quantity * factor
+        ingredient = weights.of(identity.nutrition_key(ing.name), picks, ing.name)
+        # An amount in a unit nothing can read - "1 bunch", "2 sprigs" - is
+        # still an amount, and is costed whole for want of anything better.
+        share = fit(product, measure_of(quantity, ing.unit), key, ingredient).share(price)
+        if share is not None:
+            costed.append(_Costed(share))
+        elif product.product_id in whole_package:
+            costed.append(_Costed(0.0, True, whole_package[product.product_id]))
+        else:
+            whole_package[product.product_id] = ing.id
+            costed.append(_Costed(price, True))
+    return costed
+
+
+async def _picks_of(
+    session: AsyncSession, recipes: list[Recipe], identity: Identity
+) -> dict[str, int | None]:
+    """The foods the owner chose for the ingredients of `recipes`, which say
+    what an amount of each weighs."""
+    keys = {identity.nutrition_key(ing.name) for r in recipes for ing in r.ingredients}
+    return await weights.hand_picks(session, keys - {""})
 
 
 async def _picks_for(
@@ -127,25 +179,30 @@ async def _products_for(
 
 
 def _cost_recipe(
-    recipe: Recipe, found: dict[str, Product], factor: float = 1.0, *, identity: Identity
+    recipe: Recipe,
+    found: dict[str, Product],
+    factor: float = 1.0,
+    *,
+    identity: Identity,
+    picks: dict[str, int | None],
 ) -> tuple[list[CostLine], float, int]:
     """Every line of a recipe costed, with the total and how many priced."""
     lines: list[CostLine] = []
     total = 0.0
     priced = 0
-    for ing in recipe.ingredients:
+    costed = _cost_lines(recipe, found, factor, lambda p: p.price, identity, picks)
+    for ing, line_cost in zip(recipe.ingredients, costed, strict=True):
         key = identity.key(ing.name)
         product = found.get(key)
         line = CostLine(ingredient_id=ing.id, name=ing.name, key=key)
         if product is not None:
             line.product = pricing.as_item_price(product)
-            quantity = ing.quantity * factor if ing.quantity is not None else None
-            cost, whole = _line_cost(key, quantity, ing.unit, product, product.price)
-            if cost is not None:
-                line.cost = to_cents(cost)
-                line.whole_package = whole
-                total += cost
-                priced += 1
+        if line_cost.cost is not None:
+            line.cost = to_cents(line_cost.cost)
+            line.whole_package = line_cost.whole
+            line.in_package_of = line_cost.in_package_of
+            total += line_cost.cost
+            priced += 1
         lines.append(line)
     return lines, total, priced
 
@@ -162,7 +219,8 @@ async def recipe_cost(session: AsyncSession, recipe: Recipe) -> RecipeCost | Non
         return None
 
     identity = await Identity.of(session)
-    lines, total, priced = _cost_recipe(recipe, found, identity=identity)
+    picks = await _picks_of(session, [recipe], identity)
+    lines, total, priced = _cost_recipe(recipe, found, identity=identity, picks=picks)
     # Already decided by the lookup above, so this reads the rows it wrote and
     # searches for nothing.
     decided = await matching.stored_picks(
@@ -205,6 +263,7 @@ async def plan_cost(session: AsyncSession, start: date, end: date) -> PlanCost |
         return None
 
     identity = await Identity.of(session)
+    picks = await _picks_of(session, recipes, identity)
     by_day: dict[date, DayCost] = {}
     per_entry: list[EntryCost] = []
     total = 0.0
@@ -212,7 +271,7 @@ async def plan_cost(session: AsyncSession, start: date, end: date) -> PlanCost |
     total_lines = 0
     for meal in meals:
         _, meal_total, meal_priced = _cost_recipe(
-            meal.recipe, found, scale_factor(meal), identity=identity
+            meal.recipe, found, scale_factor(meal), identity=identity, picks=picks
         )
         per_entry.append(
             EntryCost(
@@ -276,23 +335,19 @@ async def sale_percentages(session: AsyncSession) -> dict[int, int] | None:
     found = _by_key(ids, prices)
 
     identity = await Identity.of(session)
+    picks = await _picks_of(session, recipes, identity)
     sales: dict[int, int] = {}
     for recipe in recipes:
-        regular_total = 0.0
-        today_total = 0.0
-        priced = 0
-        for ing in recipe.ingredients:
-            key = identity.key(ing.name)
-            product = found.get(key)
-            if product is None:
-                continue
-            regular, _ = _line_cost(key, ing.quantity, ing.unit, product, product.regular)
-            today, _ = _line_cost(key, ing.quantity, ing.unit, product, product.price)
-            if regular is None or today is None:
-                continue
-            regular_total += regular
-            today_total += today
-            priced += 1
+        regular = _cost_lines(recipe, found, 1.0, lambda p: p.regular, identity, picks)
+        today = _cost_lines(recipe, found, 1.0, lambda p: p.price, identity, picks)
+        both = [
+            (r.cost, t.cost)
+            for r, t in zip(regular, today, strict=True)
+            if r.cost is not None and t.cost is not None
+        ]
+        regular_total = sum(r for r, _ in both)
+        today_total = sum(t for _, t in both)
+        priced = len(both)
         if priced / len(recipe.ingredients) < PRICED_COVERAGE or regular_total <= 0:
             continue
         off = (regular_total - today_total) / regular_total

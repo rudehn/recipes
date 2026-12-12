@@ -158,6 +158,28 @@ async def test_pantry_matches_descriptive_ingredient_names(client):
     assert [i["name"] for i in data["in_pantry"]] == ["Kosher salt"]
 
 
+async def test_a_staple_of_hot_sauce_covers_hot_sauce_and_nothing_else(client):
+    """"hot" was dropped from every name as a temperature, so "Hot Sauce"
+    keyed as "sauce": the staple set aside any line called sauce, and hot
+    sauce and plain sauce were one line."""
+    recipe = await make_recipe(
+        client,
+        "Wings",
+        [
+            {"name": "hot sauce", "quantity": 0.5, "unit": "cup"},
+            {"name": "sauce", "quantity": 1, "unit": "cup"},
+            {"name": "crushed red pepper", "quantity": 1, "unit": "tsp"},
+            {"name": "red pepper", "quantity": 1, "unit": None},
+        ],
+    )
+    await plan(client, "2026-07-20", "dinner", recipe["id"])
+    await client.post("/api/pantry", json={"name": "Hot Sauce", "in_stock": True})
+
+    data = await grocery(client)
+    assert [i["key"] for i in data["in_pantry"]] == ["hot-sauce"]
+    assert sorted(i["key"] for i in data["items"]) == ["crushed-red-pepper", "red-pepper", "sauce"]
+
+
 async def test_grocery_respects_date_range(client):
     recipe = await make_recipe(
         client, "Soup", [{"name": "Carrots", "quantity": 3, "unit": None}]

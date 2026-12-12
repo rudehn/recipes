@@ -86,7 +86,7 @@ class Product:
         return (
             self.sold_by == "UNIT"
             and size is not None
-            and size.dimension == COUNT
+            and size.part(COUNT) is not None
             and any("produce" in c.casefold() for c in self.categories)
         )
 

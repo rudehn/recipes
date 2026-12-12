@@ -62,3 +62,13 @@ Its prices are waited on for at most a second and a half, and past that the list
 The share, the grocery list's cost, the cart's count and the ranking now all read one `units.Fit`, built once from a product and an amount, in place of the separate `share_of_package`, `cost_to_cover`, `packages_to_cover` and `comparable` functions.
 The decision stands; the three answers still cannot disagree, and now cannot be called with different arguments either.
 Every unit spelling is read by `services.amount`, so "2 quarts" is a share of a carton here exactly as "2 quart" was.
+
+## Note, December 2026
+
+Three causes of whole-package figures are gone.
+A compound size is read part by part: "4 sticks / 16 oz" is four sticks and a pound, "8 ct / 20 oz" eight tortillas and twenty ounces, and a trailing "2 pk" doubles both.
+The recipe's amount is fitted to whichever part its unit can use, so a stick of butter is a quarter of the box and two tablespoons an eighth of a stick.
+Whether the weight beside a count is the whole package's or each piece's ("8 ct / 4 oz" of burger patties is eight four-ounce patties) is decided by what the ingredient's piece is known to weigh, and where nothing knows, the weight is not used.
+A spoon of an ingredient is weighed as the food the owner chose for its nutrition, through `services.weights` (see ADR 8), so a teaspoon of cayenne is a share of the jar.
+And a recipe that names one product on two lines is charged one package of it where neither amount relates, as the grocery list buys one: the second line says it is in the same package and costs nothing more.
+Shares need no such care, since they add up on their own.

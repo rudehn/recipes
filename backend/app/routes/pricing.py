@@ -150,9 +150,10 @@ async def forget_match(
 ):
     """Let the matcher choose again for an ingredient.
 
-    The way back from a hand pick, and the only way an automatic pick gets
-    remade: both are pinned, and the next list to need this ingredient
-    searches afresh.
+    The way back from a hand pick, and the way to have an automatic pick
+    remade on demand: both are pinned, and the next list to need this
+    ingredient searches afresh. The matcher otherwise remakes an automatic
+    pick only when its rules change or its product goes out of stock.
     """
     store = await _require_store(session)
     key = (await Identity.of(session)).resolve(key)

@@ -15,12 +15,11 @@ from sqlalchemy import select
 from app.db import session_factory
 from app.models import IngredientFoodMatch, IngredientMerge
 from app.services.amount import amount
-from app.services.kroger.density import grams_per_cup
 from app.services.kroger.products import Product
 from app.services.kroger.units import fit
 from app.services.nutrition import foods
 from app.services.nutrition.defaults import DEFAULTS, default_for, nutrition_key
-from app.services.nutrition.weights import grams
+from app.services.weights import by_default, counted_as, picked, table_grams_per_cup
 
 FLOUR = 168894
 EGG = 171287
@@ -32,7 +31,7 @@ def weigh(name: str, quantity: float | None, unit: str | None) -> float | None:
     key = nutrition_key(name)
     default = default_for(key)
     assert default is not None, f"no default for {key}"
-    return grams(foods.food(default.fdc_id), quantity, unit, name, key, default)
+    return counted_as(key, foods.food(default.fdc_id)).grams(quantity, unit, name)
 
 
 # ------------------------------------------------------------- weighing ---
@@ -59,6 +58,8 @@ def weigh(name: str, quantity: float | None, unit: str | None) -> float | None:
         ("small eggs", 2, None, 76),
         ("chicken breasts", 2, None, 544),
         ("jalapeno", 1, None, 14),
+        # Ginger is counted in the inch pieces the importer reads a length as.
+        ("fresh ginger (inch pieces), minced", 2, None, 26),
         # A pinch is a sixteenth of a teaspoon when USDA did not weigh one.
         ("salt", 1, "pinch", 0.375),
         # Kosher salt is table salt's nutrition at two thirds of its weight.
@@ -138,6 +139,18 @@ def test_an_amount_that_cannot_be_weighed_is_not_guessed(name, quantity, unit):
         # front while the harmless words behind it are walked past.
         ("hot cooked rice", 168878),
         ("cooked jasmine rice", 168878),
+        # Names a prep word is part of, which keyed as their last words
+        # until the key kept them: each keeps the food it had, or a truer one.
+        ("medium grain white rice", 168877),
+        ("cooked medium grain white rice", 168878),
+        ("crushed red pepper", 170932),
+        ("crushed red pepper flakes", 170932),
+        ("crushed tomatoes", 170501),
+        ("shredded coconut", 168586),
+        ("hot paprika", 171329),
+        ("hot sauce", 174527),
+        # Plurals the key misread, so their entries were never reached.
+        ("bay leaves", 170917),
     ],
 )
 def test_an_ingredient_finds_its_default(name, expected):
@@ -188,6 +201,10 @@ def test_every_default_is_a_food_the_tables_hold(key, default):
 # --------------------------------------------- pricing borrows the weights ---
 
 
+def grams_per_cup(key: str) -> float | None:
+    return by_default(key).per_cup()
+
+
 def jar(size: str) -> Product:
     return Product(
         product_id="p", upc="u", description="", brand="", size=size, sold_by="UNIT",
@@ -212,13 +229,31 @@ def test_a_spice_called_a_powder_is_priced_as_its_share_of_the_jar():
     assert share == pytest.approx(0.28, abs=0.005)
 
 
-def test_the_density_table_still_comes_first():
-    # USDA weighs a cup of corn at 145 g; the table's figure was chosen for
-    # corn as recipes measure it, and it stands.
-    assert grams_per_cup("corn") == 165.0
-    # A more specific name in the table beats a general one: panko
-    # breadcrumbs weigh as panko, not as breadcrumbs.
+def test_a_cup_weighs_the_same_for_costing_and_nutrition():
+    """One order for both, most specific first: the default's own figure,
+    then USDA's portions for the food, then the kitchen table. Costing used
+    to try the table first, so a cup of corn was 165 g on the recipe's cost
+    and USDA's 145 g on its nutrition."""
+    assert grams_per_cup("corn") == pytest.approx(145.0)
+    assert weigh("corn", 1, "cup") == pytest.approx(145.0)
+    # The default's own figure beats its food's portion: panko weighs as
+    # panko, not as the breadcrumbs USDA lists it with.
     assert grams_per_cup("panko-breadcrumb") == 60.0
+    # The table answers what has no food: cake flour, by name alone.
+    assert by_default("cake-flour").food is None
+    assert grams_per_cup("cake-flour") == table_grams_per_cup("cake-flour") == 114.0
+
+
+def test_costing_weighs_an_ingredient_as_the_food_the_owner_chose():
+    """"Ground red pepper" has no default, so a teaspoon of it had no weight
+    and was costed the whole $5.99 jar - while the nutrition panel, reading
+    the owner's choice of cayenne, weighed it at 1.8 g."""
+    cayenne = picked("ground-red-pepper", 170932)
+    assert cayenne.grams(1, "tsp") == pytest.approx(1.8)
+    share = fit(jar("5.5 oz"), amount(1, "tsp"), "ground-red-pepper", cayenne).share(5.99)
+    assert share == pytest.approx(5.99 * 1.8 / 155.92, rel=0.03)
+    # A pick of "does not count" is about nutrition, not what the thing is.
+    assert picked("paprika", None).per_cup() == grams_per_cup("paprika")
 
 
 def test_a_name_with_no_default_borrows_no_weight():

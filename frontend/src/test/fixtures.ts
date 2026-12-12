@@ -349,7 +349,7 @@ export function ingredientDetail(overrides: Partial<IngredientDetail> = {}): Ing
     ...summary,
     lines: [ingredientLine()],
     // Its own food only, unless a test says its lines use a state word too.
-    foods: [{ key: summary.key, state: null, ...summary.food }],
+    foods: [{ key: summary.key, state: null, line_count: 1, ...summary.food }],
     merged: [],
     suggestions: [],
     redirected_from: null,

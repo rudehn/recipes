@@ -180,6 +180,9 @@ It is the ingredient-level partner of the recipe box's "Needs a look", which sta
 - **At your store** (pricing on): the product with its size and price, marked "your pick" or automatic, with Change product (the existing product picker), Don't price this, and Back to automatic.
 - **Nutrition**: the food it counts as, with Change food (the existing food picker, which already names the recipes a choice reaches), It doesn't count, and Back to default.
   A line with a state word is counted as a food of its own (ADR 8), so each such food its lines use ("cooked rice" beside "rice") gets a row of its own with the same three actions, acting on that food alone.
+  Only the foods its lines are counted as get a row: when every line says "cooked", there is no row for the plain food, which would reach none of them, and the cooked row is named even though it is the only one.
+  The plain food's row stays when no recipe uses the ingredient (a staple), and when it holds a choice of the owner's, which then says no recipe line is counted as it.
+  The list's row reads "counted" only when every food its lines are counted as has one.
 - **Used in**: each recipe and its line exactly as written ("2 tsp ground cumin" in Chili), each linking to that line on the recipe page, each with Fix (section 4).
 - **Might be the same as**: suggested merges involving this ingredient.
 - **Same as another ingredient…**: starts a merge (section 3).
