@@ -1090,6 +1090,8 @@ class IngredientSummary(BaseModel):
     product: IngredientProduct | None = None
     food: IngredientFood
     problems: list[IngredientProblem] = []
+    # The owner's advice about it, shown on every line that is it.
+    note: str | None = None
 
 
 class IngredientLine(BaseModel):
@@ -1196,6 +1198,12 @@ class MergeRequest(BaseModel):
 
 class MergeIn(MergeRequest):
     choices: MergeChoices = MergeChoices()
+
+
+class NoteIn(BaseModel):
+    """An ingredient's note as the page saves it. Blank removes it."""
+
+    text: str = Field(max_length=2000)
 
 
 class DismissRequest(BaseModel):

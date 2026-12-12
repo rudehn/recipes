@@ -368,6 +368,24 @@ class IngredientFoodMatch(Base):
     )
 
 
+class IngredientNote(Base):
+    """The owner's advice about an ingredient, shown on every line that is it.
+
+    "Check the label says 100% buckwheat" is true of soba in any recipe, so
+    it is written once, here, rather than in parentheses on each line.
+    Keyed by `canonical_key` after merges, as products and grocery lines
+    are. A note with no text is no row.
+    """
+
+    __tablename__ = "ingredient_notes"
+
+    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    text: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, onupdate=utcnow
+    )
+
+
 # The two things a shopper can say about a grocery line during a trip. A line
 # with no row is simply to buy. "bought" is the tick: it is in the trolley, and
 # the trip still pays for it. "have" is the other answer to a line, that there

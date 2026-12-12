@@ -41,7 +41,7 @@ from ..schemas import (
     StapleConflict,
     StapleSide,
 )
-from . import ingredients
+from . import ingredients, notes
 from . import settings as settings_service
 from .identity import Identity
 from .nutrition import facts, foods
@@ -251,6 +251,7 @@ async def merge(session: AsyncSession, from_key: str, to_key: str, choices: Merg
     await _move_products(session, from_key, to_key, choices.product)
     await _move_foods(session, from_key, to_key, choices.food)
     await _join_staples(session, from_staples, to_staples, choices.staple)
+    await notes.move(session, from_key, to_key)
     await _move_mark(session, GroceryCheck, from_key, to_key)
     await _move_mark(session, CartSentLine, from_key, to_key)
     # Names already merged into the one going away now mean the target, so
