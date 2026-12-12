@@ -40,7 +40,9 @@ log = logging.getLogger(__name__)
 # 1: substring coverage, no vetoes.
 # 2: whole-word coverage, derivative and non-food vetoes, out-of-stock
 #    products passed over.
-MATCHER_VERSION = 2
+# 3: irregular plurals read as the key reads them, so "Bay Leaves" is the
+#    words "bay leaf" and "Dried Chilies" says "chili".
+MATCHER_VERSION = 3
 
 # How much of the ingredient name a product description has to account for.
 # Every token, in practice: "chicken thigh" matching a product that mentions

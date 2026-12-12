@@ -6,6 +6,7 @@ The words this codebase uses for its domain, and what they mean here.
 
 **Ingredient**: what a recipe line or a staple stands for, identified by its key after merges (`services.identity`).
 "2 large eggs" and "eggs, beaten" are one ingredient, `egg`.
+A word that is preparation in one name can be the item in another: "hot water" is `water`, while "hot sauce" is `hot-sauce`.
 Avoid: item, product (a product is what a store sells).
 
 **Staple**: an ingredient the household keeps in stock, recorded as a pantry item with an in-stock flag.

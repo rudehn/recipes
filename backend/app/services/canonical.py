@@ -6,6 +6,10 @@ Recipe ingredient lines describe preparation as much as the item itself:
 `canonical_key` reduces a name to its purchasable essence (used for merging
 and pantry matching); `clean_display` keeps the nicest human form of a name
 for showing on the list.
+
+The key is stored (ADR 2), so a change to what it makes of a name is a data
+migration: see `alembic/versions/*_ingredient_keys_keep_compound_names.py`
+for how the last one moved what was stored under the old keys.
 """
 
 import re
@@ -42,7 +46,8 @@ def _drop_parentheticals(s: str) -> str:
             return s
         s = shorter
 
-# Preparation / size words that don't change what you buy.
+# Preparation / size words that don't change what you buy, unless they are
+# part of the item's name: see NAMES_WITH_PREP_WORDS.
 PREP_WORDS = {
     "diced", "chopped", "minced", "sliced", "shredded", "grated", "melted",
     "softened", "beaten", "mashed", "peeled", "seeded", "crushed", "cubed",
@@ -55,6 +60,43 @@ PREP_WORDS = {
     "ripe", "overripe", "raw", "cold", "warm", "hot", "cooled",
     "optional",
 }
+
+# Names a prep word is part of, as singular words. A prep word inside one of
+# these is the item, not its preparation: "hot" is how the water is in "hot
+# water" and which sauce it is in "hot sauce". Dropped there, "hot sauce"
+# keyed as "sauce" and a staple of hot sauce covered every sauce, and
+# "crushed red pepper" (the flakes) keyed as "red pepper" (the bell pepper).
+#
+# Named rather than guessed from the words around them, because nothing in
+# "crushed red pepper" and "finely diced red onion" tells the two apart. When
+# in doubt a name goes here: two keys for one thing are one merge for the
+# owner to make (ADR 10), while one key for two things cannot be split.
+NAMES_WITH_PREP_WORDS: frozenset[tuple[str, ...]] = frozenset({
+    ("hot", "sauce"), ("hot", "dog"), ("hot", "pepper"), ("hot", "chili"),
+    ("hot", "chile"), ("hot", "paprika"), ("hot", "sausage"),
+    ("hot", "italian", "sausage"), ("hot", "chocolate"), ("hot", "cocoa"),
+    ("hot", "fudge"), ("hot", "salsa"), ("hot", "honey"), ("hot", "mustard"),
+    ("hot", "giardiniera"), ("hot", "curry"),
+    ("cold", "brew"), ("cold", "cut"),
+    ("small", "curd"), ("large", "curd"), ("medium", "grain"), ("jumbo", "shell"),
+    ("crushed", "red", "pepper"), ("crushed", "tomato"), ("crushed", "pineapple"),
+    ("shredded", "coconut"), ("shredded", "wheat"), ("raw", "sugar"),
+})
+_LONGEST_NAME = max(len(n) for n in NAMES_WITH_PREP_WORDS)
+
+
+def _name_words(words: list[str]) -> list[str]:
+    """The words of a name with its preparation dropped, keeping prep words
+    that are part of a name in NAMES_WITH_PREP_WORDS. Compared singular, so
+    "hot dogs" is the name "hot dog"."""
+    singular = [_singularize(w.casefold()) for w in words]
+    kept = [w.casefold() not in PREP_WORDS for w in words]
+    for start in range(len(words)):
+        for length in range(2, min(_LONGEST_NAME, len(words) - start) + 1):
+            if tuple(singular[start : start + length]) in NAMES_WITH_PREP_WORDS:
+                kept[start : start + length] = [True] * length
+    return [w for w, keep in zip(words, kept, strict=True) if keep]
+
 
 # Words that describe an ingredient without being one. When the part of a
 # name before a comma is made only of these, the comma is not separating the
@@ -75,11 +117,28 @@ _TRAILING_PHRASES = (
 )
 
 # Plural stripping exceptions: words that end in s but are singular.
-_SINGULAR_S = {"hummus", "couscous", "asparagus", "molasses", "swiss", "grits"}
+_SINGULAR_S = {
+    "hummus", "couscous", "asparagus", "molasses", "swiss", "grits", "pastis",
+}
+
+# Plurals no suffix rule gets right. "-ies" is usually "-y" (berries, anchovies)
+# and "-ves" usually "-ve" (olives, cloves, chives), so the ones that are not
+# are named: keyed by the rules, "thai basil leaves" was "thai-basil-leave"
+# and "chilies" was "chily", which met neither "bay leaf" nor "chili".
+_IRREGULAR_PLURALS = {
+    "leaves": "leaf", "loaves": "loaf", "halves": "half", "knives": "knife",
+    "chilies": "chili", "chillies": "chilli",
+    "pies": "pie", "cookies": "cookie", "brownies": "brownie",
+    "veggies": "veggie", "smoothies": "smoothie", "hoagies": "hoagie",
+    "calories": "calorie", "goodies": "goodie", "pierogies": "pierogi",
+    "potpies": "potpie", "rotinis": "rotini",
+}
 
 
 def _singularize(word: str) -> str:
-    if len(word) <= 3 or word in _SINGULAR_S or word.endswith(("ss", "us", "is")):
+    if word in _IRREGULAR_PLURALS:
+        return _IRREGULAR_PLURALS[word]
+    if len(word) <= 3 or word in _SINGULAR_S or word.endswith(("ss", "us")):
         return word
     if word.endswith("ies"):
         return word[:-3] + "y"
@@ -114,7 +173,7 @@ def canonical_key(name: str) -> str:
         if s.endswith(phrase):
             s = s[: -len(phrase)].rstrip(" ,")
     tokens = [t for t in re.split(r"[^a-z0-9-]+", s) if t]
-    kept = [t for t in tokens if t not in PREP_WORDS]
+    kept = _name_words(tokens)
     if kept:
         tokens = kept
     if not tokens:
@@ -124,7 +183,7 @@ def canonical_key(name: str) -> str:
 
 
 def _drop_prep_words(name: str) -> str:
-    kept = [w for w in name.split() if w.casefold() not in PREP_WORDS]
+    kept = _name_words(name.split())
     return " ".join(kept) if kept else name
 
 

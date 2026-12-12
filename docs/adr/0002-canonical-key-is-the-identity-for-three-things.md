@@ -53,3 +53,15 @@ If it does not, the change is probably not doing what its author thinks.
 
 The owner can now correct this key where it is wrong, by merging two names; see ADR 10.
 Code no longer calls `canonical_key` to compare ingredients, but `services.identity`, which applies the merges on top of it.
+
+## Note, December 2026
+
+The key dropped "hot" from "hot sauce", "medium" from "medium grain rice" and "crushed" from "crushed red pepper", as if each were preparation, and read "chilies" as "chily" and "leaves" as "leave".
+A staple of hot sauce covered every line keyed `sauce`, and crushed red pepper shared a key with the bell pepper.
+The key now keeps a prep word inside a name listed in `NAMES_WITH_PREP_WORDS`, and knows the plurals no suffix rule gets right.
+The list is named rather than inferred, because nothing in the words tells "crushed red pepper" from "finely diced red onion"; when in doubt a name goes on it, since two keys for one thing are a merge away from one, and one key for two things cannot be split.
+
+This change came with its migration, and it is the pattern for the next one.
+`alembic/versions/*_74b555d6b08b_*` freezes the key as it was and as it is, works out from the names in recipes and the pantry where each old key went, and moves products, foods, merges, dismissals, marks and cart lines there.
+A key some name still has stays put, so a hand pick stays with the name it was made for and the name that split off starts fresh.
+`tests/test_ingredient_key_migration.py` fails when `canonical_key` next changes, because the migration's frozen keys are no longer the app's: that is the reminder that the change needs a migration of its own.

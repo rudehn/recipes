@@ -121,3 +121,91 @@ def test_a_comma_inside_the_name_does_not_cut_it_short():
 def test_packing_words_are_not_the_ingredient():
     """"firmly packed brown sugar" is brown sugar."""
     assert canonical_key("firmly packed brown sugar") == "brown-sugar"
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        # A prep word that is part of what is bought stays in the key.
+        ("hot sauce", "hot-sauce"),
+        ("Hot Sauce", "hot-sauce"),
+        ("hot dogs", "hot-dog"),
+        ("medium grain white rice", "medium-grain-white-rice"),
+        ("small curd cottage cheese", "small-curd-cottage-cheese"),
+        ("crushed red pepper", "crushed-red-pepper"),
+        ("crushed red pepper flakes", "crushed-red-pepper-flake"),
+        ("crushed tomatoes", "crushed-tomato"),
+        # And the same words still go where they are only preparation.
+        ("large eggs", "egg"),
+        ("warm water", "water"),
+        ("hot water", "water"),
+        ("minced garlic", "garlic"),
+        ("crushed garlic", "garlic"),
+        ("2 large hot dogs", "2-hot-dog"),
+        ("medium onion", "onion"),
+        ("small red potatoes", "red-potato"),
+    ],
+)
+def test_a_prep_word_that_names_the_item_is_kept(name, key):
+    """"hot" is preparation in "hot water" and the item in "hot sauce". Dropped
+    everywhere, "hot sauce" keyed as "sauce", and a staple of hot sauce
+    covered every sauce; "crushed red pepper" (the flakes) keyed as the bell
+    pepper "red pepper"."""
+    assert canonical_key(name) == key
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("hot sauce", "sauce"),
+        ("crushed red pepper", "red pepper"),
+        ("crushed tomatoes", "tomatoes"),
+        ("hot dogs", "dogs"),
+    ],
+)
+def test_a_compound_name_does_not_merge_with_its_last_word(a, b):
+    assert canonical_key(a) != canonical_key(b)
+
+
+def test_best_display_keeps_a_compound_name_whole():
+    assert best_display(["hot dogs"]) == "hot dogs"
+    assert best_display(["medium grain white rice"]) == "medium grain white rice"
+    assert best_display(["finely chopped hot peppers"]) == "hot peppers"
+
+
+@pytest.mark.parametrize(
+    ("plural", "key"),
+    [
+        ("chilies", "chili"),
+        ("dried red chilies", "dried-red-chili"),
+        ("chilis", "chili"),
+        ("kiwis", "kiwi"),
+        ("thai basil leaves", "thai-basil-leaf"),
+        ("fresh mint leaves", "fresh-mint-leaf"),
+        ("kaffir lime leaves", "kaffir-lime-leaf"),
+        ("bay leaves", "bay-leaf"),
+        ("loaves", "loaf"),
+        ("pies", "pie"),
+        ("cookies", "cookie"),
+        ("brownies", "brownie"),
+        ("berries", "berry"),
+        ("anchovies", "anchovy"),
+        ("olives", "olive"),
+        ("cloves", "clove"),
+        ("chives", "chive"),
+        ("tomatoes", "tomato"),
+        ("peaches", "peach"),
+        ("radishes", "radish"),
+        ("pastis", "pastis"),
+    ],
+)
+def test_irregular_plurals_find_their_singular(plural, key):
+    """"chilies" keyed as "chily" and "leaves" as "leave", so "thai basil
+    leaves" was "thai-basil-leave" and "chili" and "chilies" never met."""
+    assert canonical_key(plural) == key
+
+
+def test_singular_and_plural_of_an_irregular_word_merge():
+    assert canonical_key("bay leaf") == canonical_key("bay leaves")
+    assert canonical_key("chili") == canonical_key("chilies")
+    assert canonical_key("cookie") == canonical_key("cookies")

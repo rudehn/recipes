@@ -140,6 +140,18 @@ def test_an_amount_that_cannot_be_weighed_is_not_guessed(name, quantity, unit):
         # front while the harmless words behind it are walked past.
         ("hot cooked rice", 168878),
         ("cooked jasmine rice", 168878),
+        # Names a prep word is part of, which keyed as their last words
+        # until the key kept them: each keeps the food it had, or a truer one.
+        ("medium grain white rice", 168877),
+        ("cooked medium grain white rice", 168878),
+        ("crushed red pepper", 170932),
+        ("crushed red pepper flakes", 170932),
+        ("crushed tomatoes", 170501),
+        ("shredded coconut", 168586),
+        ("hot paprika", 171329),
+        ("hot sauce", 174527),
+        # Plurals the key misread, so their entries were never reached.
+        ("bay leaves", 170917),
     ],
 )
 def test_an_ingredient_finds_its_default(name, expected):
