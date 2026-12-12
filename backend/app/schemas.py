@@ -393,6 +393,10 @@ class CostLine(BaseModel):
     key: str = ""
     cost: float | None = None
     whole_package: bool = False
+    # The line whose whole package this one is costed in, when one recipe
+    # names a product twice and neither amount relates to it: one package
+    # is bought, so one is charged, and this line's `cost` is nothing.
+    in_package_of: int | None = None
     product: ItemPrice | None = None
     # Whether a person chose the product, or chose that there is none.
     hand_picked: bool = False

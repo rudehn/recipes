@@ -72,3 +72,12 @@ About a megabyte in the image buys that.
 The importer no longer drops "(15 oz)" from "1 (15 oz) can": the size becomes the amount, 15 oz, which can be weighed.
 The same holds for a size written after its container, as in "1 can (15 ounces) black beans".
 A line saved before this, or typed as "1 can", is still not weighed, and can be read again from its ingredient's page.
+
+## Note, December 2026
+
+What an amount weighs is now answered in one place, `services.weights`, for the nutrition panel and the recipe's cost alike (issue 18).
+Both ask in one order, most specific first: the default's own figure, then USDA's portions for the food, then the kitchen table.
+Costing used to try the table first and ignore the food the owner had picked, so a cup could weigh one thing on a recipe's cost and another on its nutrition, and a teaspoon of an ingredient with no default had no weight at all.
+It now weighs an ingredient as the food the owner chose for it, else its default.
+`kroger/density.py` holds data only, and the import cycle between the two packages is gone.
+Where USDA's cup is no cook's cup, the default says so: oats are 90 g a cup, not USDA's 156 g.

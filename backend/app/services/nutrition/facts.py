@@ -25,8 +25,10 @@ from ...schemas import (
     RecipeNutrition,
     RecipeRef,
 )
+from .. import weights
 from ..identity import Identity
-from . import foods, weights
+from ..weights import hand_picks
+from . import foods
 from .defaults import default_for
 
 
@@ -46,16 +48,6 @@ def food_out(food: foods.Food) -> FoodOut:
 
 def food_choice(food: foods.Food) -> FoodChoice:
     return FoodChoice(**food_out(food).model_dump(), per_100g=nutrients_out(food.per_100g))
-
-
-async def hand_picks(session: AsyncSession, keys: set[str]) -> dict[str, int | None]:
-    """The foods people chose, by nutrition key. None means "does not count"."""
-    if not keys:
-        return {}
-    rows = await session.execute(
-        select(IngredientFoodMatch).where(IngredientFoodMatch.key.in_(keys))
-    )
-    return {row.key: row.fdc_id for row in rows.scalars()}
 
 
 async def choose(session: AsyncSession, key: str, fdc_id: int | None) -> None:
@@ -153,10 +145,7 @@ def count_recipe(
             issue = "no_food"
 
         if issue is None and chosen is not None:
-            # A default's hints describe its own food, and mean nothing for a
-            # different one a person picked instead.
-            hints = default if default is not None and default.fdc_id == chosen.fdc_id else None
-            amount = weights.grams(chosen, ing.quantity, ing.unit, ing.name, key, hints)
+            amount = weights.counted_as(key, chosen).grams(ing.quantity, ing.unit, ing.name)
             if amount is None:
                 issue = "unweighable"
             else:

@@ -499,6 +499,11 @@ export interface CostLine {
   key: string;
   cost: number | null;
   whole_package: boolean;
+  /**
+   * The line whose whole package this one is costed in, when a recipe names
+   * one product twice: one package is bought, so this line's cost is nothing.
+   */
+  in_package_of?: number | null;
   product: ItemPrice | null;
   /** Whether a person chose the product, or chose that there is none. */
   hand_picked: boolean;

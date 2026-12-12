@@ -19,6 +19,7 @@ from app.models import (
     AppSettings,
     GroceryCheck,
     Ingredient,
+    IngredientFoodMatch,
     IngredientProductMatch,
     MealPlanEntry,
     PantryItem,
@@ -59,8 +60,8 @@ def catalog_entry(
 CATALOG = {
     "flour": catalog_entry("0001", "Kroger® All Purpose Flour", 2.59),
     "sugar": catalog_entry("0002", "Kroger® Granulated Sugar", 3.99, promo=2.99),
-    # A bunch is not a size anything can read, so a recipe's share of it is
-    # unknowable and it is costed whole.
+    # A bunch is a piece nothing can weigh, so only a recipe's count of
+    # bunches relates to it; sprigs are costed whole.
     "parsley": catalog_entry("0003", "Parsley", 1.29, size="1 bunch", categories=["Produce"]),
     "chicken thigh": catalog_entry(
         "0004", "Fresh Chicken Thighs", 4.00, size="1 lb", sold_by="WEIGHT",
@@ -72,6 +73,13 @@ CATALOG = {
         categories=["Produce", "International"],
     ),
     "saffron": None,
+    "ground red pepper": catalog_entry(
+        "0006", "Kroger® Ground Red Cayenne Pepper Shaker", 5.99, size="5.5 oz"
+    ),
+    "butter": catalog_entry(
+        "0007", "Kroger® Salted Butter Sticks", 3.29, size="4 sticks / 16 oz",
+        categories=["Dairy"],
+    ),
 }
 
 
@@ -462,16 +470,89 @@ async def test_a_recipe_is_costed_by_the_share_of_each_package_it_uses(client, c
 
 
 async def test_an_amount_that_cannot_be_related_is_costed_whole_and_says_so(client, catalog):
-    """"1 bunch parsley" against a bunch is right costed whole; "2 sprigs"
-    against the same bunch would be ten times too much. Nothing can tell
-    them apart, so the line carries the reason rather than hiding it."""
+    """"2 sprigs" against a bunch would be ten times too much costed whole,
+    and nothing says what a sprig is of a bunch, so the line carries the
+    reason rather than hiding it. "1 bunch" against a bunch is a bunch."""
     await seed([])
-    recipe_id = await make_recipe("Tabbouleh", [("parsley", 1, "bunch")])
+    recipe_id = await make_recipe("Tabbouleh", [("parsley", 2, "sprigs")])
+    bunch_id = await make_recipe("Gremolata", [("parsley", 1, "bunch")])
 
     body = await cost_of(client, recipe_id)
+    bunch = await cost_of(client, bunch_id)
 
     assert body["lines"][0]["cost"] == 1.29
     assert body["lines"][0]["whole_package"] is True
+    assert bunch["lines"][0]["cost"] == 1.29
+    assert bunch["lines"][0]["whole_package"] is False
+
+
+async def test_a_spice_by_the_teaspoon_is_a_share_of_the_jar(client, catalog):
+    """Street corn fritters ask for a teaspoon of ground red pepper in the
+    batter and half a teaspoon in the sauce. A teaspoon could not be weighed
+    against a jar sized in ounces, so each line was costed the whole $5.99
+    jar: $11.98 for a pinch and a half. USDA weighs a teaspoon of cayenne at
+    1.8 g, so the two lines are 2.7 g of a 156 g jar."""
+    await seed([])
+    recipe_id = await make_recipe(
+        "Street corn fritters",
+        [("ground red pepper", 1, "teaspoon"), ("ground red pepper", 0.5, "teaspoon")],
+    )
+
+    body = await cost_of(client, recipe_id)
+
+    assert [line["cost"] for line in body["lines"]] == [0.07, 0.03]
+    assert not any(line["whole_package"] for line in body["lines"])
+    assert body["total"] == 0.1
+
+
+async def test_a_spice_weighs_as_the_food_the_owner_chose_for_it(client, catalog):
+    """Costing ignored the food the owner chose for the nutrition panel, so
+    the two could weigh one teaspoon differently. Chosen as paprika, two
+    teaspoons weigh as paprika's 2.3 g each, not as cayenne's 1.8 g."""
+    await seed([])
+    async with session_factory() as session:
+        session.add(IngredientFoodMatch(key="ground-red-pepper", fdc_id=171329))
+        await session.commit()
+    recipe_id = await make_recipe("Rub", [("ground red pepper", 2, "tsp")])
+
+    body = await cost_of(client, recipe_id)
+    nutrition = (await client.get(f"/api/recipes/{recipe_id}/nutrition")).json()
+
+    grams = nutrition["lines"][0]["grams"]
+    assert grams == pytest.approx(4.6, abs=0.1)
+    assert body["lines"][0]["cost"] == pytest.approx(5.99 * grams / 155.92, abs=0.01)
+
+
+async def test_a_recipe_uses_a_share_of_a_box_of_butter_sticks(client, catalog):
+    """"4 sticks / 16 oz" could not be read, so a stick of butter and two
+    tablespoons of it were each the whole $3.29 box."""
+    await seed([])
+    recipe_id = await make_recipe("Cornbread", [("butter", 1, "stick"), ("butter", 2, "tbsp")])
+
+    body = await cost_of(client, recipe_id)
+
+    assert [line["cost"] for line in body["lines"]] == [0.82, 0.21]
+    assert not any(line["whole_package"] for line in body["lines"])
+
+
+async def test_one_product_on_two_lines_is_one_package(client, catalog):
+    """Two lines of parsley that cannot be related to the bunch are one bunch
+    between them, as the grocery list buys one, not a bunch each. The second
+    says whose package it is in."""
+    await seed([])
+    recipe_id = await make_recipe(
+        "Tabbouleh", [("parsley", 2, "sprigs"), ("flour", 1, "cup"), ("parsley", 3, "sprigs")]
+    )
+
+    body = await cost_of(client, recipe_id)
+
+    first, _, second = body["lines"]
+    assert first["cost"] == 1.29 and first["whole_package"] is True
+    assert first["in_package_of"] is None
+    assert second["cost"] == 0.0
+    assert second["in_package_of"] == first["ingredient_id"]
+    assert body["priced"] == 3
+    assert body["total"] == pytest.approx(1.29 + 0.14)
 
 
 async def test_an_ingredient_with_no_amount_is_not_priced(client, catalog):

@@ -482,6 +482,30 @@ describe("RecipeDetailPage", () => {
       expect(cost).toHaveAttribute("title", expect.stringMatching(/whole package/));
     });
 
+    it("says which line's package a second line of the same product is in", async () => {
+      // One recipe naming one product twice buys one package, so the second
+      // line costs nothing and says so rather than showing "$0.00 whole".
+      const coconut = curry.ingredients[1];
+      withCost({
+        store: STORE,
+        total: 1.29,
+        per_serving: 0.32,
+        priced: 2,
+        total_lines: 2,
+        lines: [
+          { ingredient_id: chicken.id, name: chicken.name, cost: 1.29, whole_package: true, in_package_of: null, product: null },
+          { ingredient_id: coconut.id, name: coconut.name, cost: 0, whole_package: true, in_package_of: chicken.id, product: null },
+        ],
+      });
+      renderApp("/recipes/1");
+      await screen.findByText("est. $1.29");
+
+      expect(rowFor("chicken thighs").querySelector(".line-cost")!.textContent).toBe("$1.29 whole");
+      const shared = rowFor(coconut.name).querySelector(".line-cost")!;
+      expect(shared.textContent).toBe("same package");
+      expect(shared).toHaveAttribute("title", expect.stringMatching(/chicken thighs/));
+    });
+
     it("prices an unpriced ingredient from the recipe, searching in words of your own", async () => {
       // A name the shop would never use matches nothing under that name, so
       // the row has to say so and offer a search for the right words.

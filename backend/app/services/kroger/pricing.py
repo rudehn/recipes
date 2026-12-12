@@ -33,11 +33,12 @@ from ...schemas import (
     ItemPrice,
 )
 from .. import settings as settings_service
-from ..amount import Measure, amount
+from .. import weights
+from ..amount import COUNT, VOLUME, WEIGHT, Measure
 from . import matching, products
 from .client import KrogerError, enabled
 from .products import Product
-from .units import fit, to_cents
+from .units import fit, measure_of, to_cents, weighed
 
 log = logging.getLogger(__name__)
 
@@ -59,23 +60,45 @@ def as_item_price(product: Product) -> ItemPrice:
     )
 
 
-def needed(line: GroceryItem) -> Measure | None:
+def needed(line: GroceryItem, ingredient: weights.Weights | None = None) -> Measure | None:
     """How much of an ingredient the week's meals call for, if it is countable.
 
     Summed from the individual uses rather than read off the rendered amounts,
-    which are display strings ("1½ cups"). Only one dimension is answered: a
-    line calling for both a weight and a volume of the same thing has no
-    single amount to fit a package to, so it gets none.
+    which are display strings ("1½ cups"). One amount is answered: a line
+    asked for in one dimension is that total, and a line asked for in
+    several - a stick of butter here, two tablespoons there - is weighed
+    whole, through `ingredient`, when every part of it can be. Where some part
+    cannot, the measures are used if they agree on a dimension, as they were
+    before pieces could be read, and otherwise there is no single amount to
+    fit a package to.
     """
     totals: dict[str, float] = {}
     for use in line.uses:
-        found = amount(use.quantity, use.unit)
+        found = measure_of(use.quantity, use.unit)
         if found is not None:
             totals[found.dimension] = totals.get(found.dimension, 0.0) + found.base
-    if len(totals) != 1:
+    if len(totals) == 1:
+        dimension, base = next(iter(totals.items()))
+        return Measure(dimension, base)
+    if not totals:
         return None
-    dimension, base = next(iter(totals.items()))
-    return Measure(dimension, base)
+    ingredient = ingredient if ingredient is not None else weights.by_default(line.key)
+    grams = [weighed(Measure(d, base), ingredient) for d, base in totals.items()]
+    if all(g is not None for g in grams):
+        return Measure(WEIGHT, sum(g for g in grams if g is not None))
+    measures = {d: base for d, base in totals.items() if d in (WEIGHT, VOLUME, COUNT)}
+    if len(measures) == 1:
+        dimension, base = next(iter(measures.items()))
+        return Measure(dimension, base)
+    return None
+
+
+async def ingredients_of(session: AsyncSession, keys: set[str]) -> dict[str, weights.Weights]:
+    """What amounts of each ingredient weigh, as the food the owner chose
+    for its nutrition, else its default. Pricing, the cart and a recipe's
+    cost all weigh through these, so they agree on what a cup weighs."""
+    picks = await weights.hand_picks(session, keys)
+    return {key: weights.of(key, picks) for key in keys}
 
 
 def measured(line: GroceryItem) -> bool:
@@ -132,8 +155,9 @@ async def choices(
     Every line is answered, so that a line with no product can still say
     whether that was the shopper's decision.
     """
+    ingredients = await ingredients_of(session, {line.key for line in lines})
     return await choices_for(
-        session, {line.key: needed(line) for line in lines}, location_id
+        session, {line.key: needed(line, ingredients[line.key]) for line in lines}, location_id
     )
 
 
@@ -197,6 +221,7 @@ async def attach_prices(session: AsyncSession, grocery_list: GroceryList) -> Gro
         log.warning("Could not price the grocery list: %s", exc)
         return grocery_list
 
+    ingredients = await ingredients_of(session, {line.key for line in lines})
     total = 0.0
     saved = 0.0
     priced = 0
@@ -212,7 +237,8 @@ async def attach_prices(session: AsyncSession, grocery_list: GroceryList) -> Gro
             if not choice.hand_picked and line.issue is None:
                 line.issue = "no_match"
             continue
-        fitted = fit(product, needed(line), line.key)
+        ingredient = ingredients[line.key]
+        fitted = fit(product, needed(line, ingredient), line.key, ingredient)
         if line.issue is None:
             # The product side of the arithmetic, most serious first.
             if measured(line) and not fitted.sized:

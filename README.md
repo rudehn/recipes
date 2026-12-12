@@ -94,8 +94,9 @@ A few things worth knowing about the numbers:
 * They are estimates, and Kroger's data will not always agree with the register.
 * A line's figure is what covering the week's requirement costs, which is not always the shelf price.
   Chicken sold at $4.49 a pound costs $6.74 for the pound and a half a recipe asks for, so the row shows both.
-* Recipes measure by volume and shops sell by weight, so `backend/app/services/kroger/density.py` holds a hand-curated gram-per-cup table.
-  An ingredient not in it still gets a price; it just cannot be size-matched to a package.
+* Recipes measure by volume and shops sell by weight, so `backend/app/services/weights.py` answers what a cup, a stick or one of an ingredient weighs, for costing and nutrition alike.
+  It reads USDA's portions for the food the ingredient is counted as, and falls back to the hand-curated table in `backend/app/services/kroger/density.py`.
+  An ingredient nothing can weigh still gets a price; it just cannot be size-matched to a package.
 * The Products API allows 10,000 calls a day and Locations 1,600, which is ample: product matches are pinned once and re-priced in batches of up to 50, so a whole list costs one call.
 
 ## Sending the list to a Kroger cart

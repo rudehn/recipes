@@ -194,6 +194,9 @@ DEFAULTS: dict[str, Default] = {
     "dried-rosemary": Default(171333),
     "cayenne": Default(170932),
     "cayenne-pepper": Default(170932),
+    "ground-cayenne": Default(170932),
+    "ground-cayenne-pepper": Default(170932),
+    "ground-red-pepper": Default(170932),
     "red-pepper-flake": Default(170932),
     "crushed-red-pepper": Default(170932),
     "crushed-red-pepper-flake": Default(170932),
@@ -317,6 +320,8 @@ DEFAULTS: dict[str, Default] = {
     "blueberry": Default(171711),
     "raspberry": Default(167755),
     "raisin": Default(168165),
+    "mango": Default(169910, piece="fruit"),
+    "frozen-mango": Default(169910),
     "dried-cranberry": Default(171723),
     # Meat and fish
     "chicken-breast": Default(171077, piece="piece"),
@@ -370,7 +375,8 @@ DEFAULTS: dict[str, Default] = {
     "lasagna-noodle": Default(169736),
     "egg-noodle": Default(169731),
     "rice-noodle": Default(169742),
-    "oat": Default(169705),
+    # USDA weighs a cup of its oats at 156 g, which is no cup of rolled oats.
+    "oat": Default(169705, grams_per_cup=90.0),
     "quinoa": Default(168874),
     "couscous": Default(169699),
     "bulgur": Default(170688),
