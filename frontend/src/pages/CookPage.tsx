@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 
 import { primeAlarm, ringAlarm } from "../alarm";
 import { api, type Recipe } from "../api";
+import { NoteMark } from "../components/NoteMark";
 import { Button, EmptyState, IconButton, LinkButton, Toolbar } from "../components/ui";
 import {
   clearProgress,
@@ -285,6 +286,11 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
                       <span className="qty">{formatQuantity(quantity, ing.unit)}</span>
                       <span className="name">{ing.name}</span>
                     </label>
+                    {/* Beside the label, not in it: reading the note is not
+                        ticking the ingredient off. */}
+                    {ing.note && (
+                      <NoteMark note={ing.note} name={ing.name} ingredientKey={ing.key} />
+                    )}
                   </li>
                 );
               })}

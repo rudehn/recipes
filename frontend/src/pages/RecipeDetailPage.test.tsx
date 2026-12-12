@@ -53,6 +53,29 @@ function amountFor(name: string): string {
 }
 
 describe("RecipeDetailPage", () => {
+  it("marks a line whose ingredient has a note, and shows it on a tap", async () => {
+    mockBackend({
+      "GET /api/recipes/:id": {
+        ...curry,
+        ingredients: [
+          { ...curry.ingredients[0], key: "chicken-thigh", note: "Breast works too." },
+          { ...curry.ingredients[1], key: "coconut-milk", note: null },
+        ],
+      },
+    });
+    const { user } = renderApp("/recipes/1");
+    await screen.findByRole("heading", { name: "Weeknight chicken curry" });
+
+    expect(screen.getAllByRole("button", { name: /^Note about/ })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Note about chicken thighs" }));
+
+    expect(screen.getByRole("note")).toHaveTextContent("Breast works too.");
+    expect(screen.getByRole("link", { name: "Edit note" })).toHaveAttribute(
+      "href",
+      "/ingredients/chicken-thigh",
+    );
+  });
+
   describe("start cooking", () => {
     it("opens cook mode", async () => {
       mockBackend({ "GET /api/recipes/:id": curry });

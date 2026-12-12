@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, type CostLine, type FoodChoice, type NutritionLine } from "../api";
 import { FoodPickerModal, NutritionBreakdown, NutritionStatus } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
+import { NoteMark } from "../components/NoteMark";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
 import {
   Banner,
@@ -319,7 +320,18 @@ export default function RecipeDetailPage() {
                       so every name starts where the widest amount ends. */}
                   <span className="ingredient">
                     <span className="name">
-                      {ing.name}
+                      {/* One flex item, so the mark flows with the words: a
+                          word joiner keeps it on the line of the last one,
+                          never on a line of its own. */}
+                      <span>
+                        {ing.name}
+                        {ing.note && (
+                          <>
+                            {"\u2060"}
+                            <NoteMark note={ing.note} name={ing.name} ingredientKey={ing.key} />
+                          </>
+                        )}
+                      </span>
                       {ing.issue && (
                         // The reason this row will shop wrongly, where the fix
                         // is: the Edit button is at the top of the page.

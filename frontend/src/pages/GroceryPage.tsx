@@ -17,6 +17,7 @@ import {
   type Modality,
 } from "../api";
 import { CartStepper } from "../components/CartStepper";
+import { NoteMark } from "../components/NoteMark";
 import { LoadFailure } from "../components/LoadError";
 import { PasteToCart } from "../components/PasteToCart";
 import { Banner, Button, EmptyState, PageHead } from "../components/ui";
@@ -961,6 +962,11 @@ function ItemPriceTag({ item }: { item: GroceryItem }) {
   );
 }
 
+/** The (!) for the ingredient's note, beside the name rather than in its label. */
+function ItemNote({ item }: { item: GroceryItem }) {
+  return item.note ? <NoteMark note={item.note} name={item.name} ingredientKey={item.key} /> : null;
+}
+
 /** What the line is: its name and the totals the week's meals add up to. */
 function ItemName({ item }: { item: GroceryItem }) {
   return (
@@ -1203,10 +1209,13 @@ function GroceryRow({
               the whole row, which would make a click on the price toggle tick
               the item off as well - and the recipe links below would be the
               same trap. */}
-          <label className="grocery-check">
-            <input type="checkbox" checked={bought} onChange={() => onToggle(item)} />
-            <ItemName item={item} />
-          </label>
+          <span className="grocery-name-line">
+            <label className="grocery-check">
+              <input type="checkbox" checked={bought} onChange={() => onToggle(item)} />
+              <ItemName item={item} />
+            </label>
+            <ItemNote item={item} />
+          </span>
           <ItemUses item={item} />
         </div>
         {item.from_pantry && <span className="pantry-tag">pantry</span>}
@@ -1277,7 +1286,10 @@ function StockedRow({
   return (
     <div className="grocery-item stocked">
       <div className="item-text">
-        <ItemName item={item} />
+        <span className="grocery-name-line">
+          <ItemName item={item} />
+          <ItemNote item={item} />
+        </span>
         <ItemUses item={item} />
       </div>
       <Button size="small" onClick={() => onBuyAnyway(item)}>

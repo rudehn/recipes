@@ -83,6 +83,10 @@ class IngredientOut(IngredientIn):
     id: int
     # The recipe-side problem with this row, if any. See services.lint.
     issue: LineIssue | None = None
+    # The ingredient this row is, after merges, and the owner's note on it.
+    # Filled in by the recipe routes; null for a row with no ingredient in it.
+    key: str | None = None
+    note: str | None = None
 
 
 class RecipeIn(BaseModel):
@@ -633,6 +637,8 @@ class GroceryItem(BaseModel):
     status: GroceryStatus = "to_buy"
     # True when this line comes from the pantry restock list, not a recipe.
     from_pantry: bool = False
+    # The owner's note on the ingredient, shown beside the line.
+    note: str | None = None
     pantry_item_id: int | None = None
     # Why the number is doubtful, when it is. The list endpoint fills in the
     # recipe-side reasons, which need no store; the prices endpoint adds the
@@ -1097,6 +1103,8 @@ class IngredientSummary(BaseModel):
     product: IngredientProduct | None = None
     food: IngredientFood
     problems: list[IngredientProblem] = []
+    # The owner's advice about it, shown on every line that is it.
+    note: str | None = None
 
 
 class IngredientLine(BaseModel):
@@ -1203,6 +1211,12 @@ class MergeRequest(BaseModel):
 
 class MergeIn(MergeRequest):
     choices: MergeChoices = MergeChoices()
+
+
+class NoteIn(BaseModel):
+    """An ingredient's note as the page saves it. Blank removes it."""
+
+    text: str = Field(max_length=2000)
 
 
 class DismissRequest(BaseModel):

@@ -1,8 +1,8 @@
 """Ingredients, each seen whole, for the Ingredients page.
 
-Reading only: every change the page makes goes through the endpoint that
-already makes it - pantry, product match, food match - and merges through
-`/merges` below.
+Mostly reading: a change the page makes goes through the endpoint that
+already makes it - pantry, product match, food match. Written here are the
+two things that belong to the ingredient itself: its note, and merges.
 """
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,8 +18,9 @@ from ..schemas import (
     MergePreview,
     MergeRequest,
     MergeSuggestion,
+    NoteIn,
 )
-from ..services import ingredients, merges
+from ..services import ingredients, merges, notes
 
 router = APIRouter(prefix="/ingredients", tags=["ingredients"])
 
@@ -73,6 +74,12 @@ async def unmerge(from_key: str, session: AsyncSession = Depends(get_session)):
         await merges.unmerge(session, from_key)
     except merges.MergeRefused as exc:
         raise _refused(exc)
+
+
+@router.put("/{key}/note", status_code=204)
+async def write_note(key: str, data: NoteIn, session: AsyncSession = Depends(get_session)):
+    """Keep a note on the ingredient, or remove it with blank text."""
+    await notes.set_note(session, key, data.text)
 
 
 @router.get("/{key}", response_model=IngredientDetail)

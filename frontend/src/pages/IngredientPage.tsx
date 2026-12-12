@@ -21,6 +21,7 @@ import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
 import { useAction } from "../useAction";
+import { useAutoGrow } from "../useAutoGrow";
 import { useLoad } from "../useLoad";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -188,6 +189,12 @@ export default function IngredientPage() {
           {action.error}
         </Banner>
       )}
+
+      <IngredientNote
+        key={`${data.key}:${data.note ?? ""}`}
+        saved={data.note ?? ""}
+        onSave={(text) => change(() => api.setIngredientNote(data.key, text))}
+      />
 
       <section aria-label="Pantry">
         <Panel title="Pantry">
@@ -493,5 +500,53 @@ export default function IngredientPage() {
         </Modal>
       )}
     </div>
+  );
+}
+
+/**
+ * The note shown beside every line that is this ingredient, written here.
+ *
+ * Keyed by the saved note in its parent, so a save (or a merge that joined two
+ * notes) starts the box again from what is now stored.
+ */
+function IngredientNote({
+  saved,
+  onSave,
+}: {
+  saved: string;
+  onSave: (text: string) => Promise<unknown>;
+}) {
+  const [text, setText] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const field = useAutoGrow(text);
+  const changed = text.trim() !== saved.trim();
+  return (
+    <section aria-label="Note">
+      <Panel title="Note">
+        <div className="ingredient-facts ingredient-note">
+          <textarea
+            ref={field}
+            className="note-input"
+            aria-label="Note"
+            rows={2}
+            maxLength={2000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Advice for every recipe that uses this, like what to look for on the label"
+          />
+          <p className="fact muted">Shown as a (!) beside this ingredient in every recipe and on the grocery list.</p>
+          <div className="fact-actions">
+            <Button size="small" disabled={!changed || saving}
+              onClick={async () => {
+                setSaving(true);
+                await onSave(text);
+                setSaving(false);
+              }}>
+              Save note
+            </Button>
+          </div>
+        </div>
+      </Panel>
+    </section>
   );
 }

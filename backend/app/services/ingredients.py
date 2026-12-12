@@ -34,7 +34,7 @@ from ..schemas import (
     MergedName,
     MergeSuggestion,
 )
-from . import merge_suggestions
+from . import merge_suggestions, notes
 from . import settings as settings_service
 from .canonical import best_display
 from .identity import Identity
@@ -66,6 +66,8 @@ class _Seen:
     food_keys: dict[str, Counter[str]] = field(default_factory=lambda: defaultdict(Counter))
     # The foods people chose, by nutrition key; None is "does not count".
     picked: dict[str, int | None] = field(default_factory=dict)
+    # The owner's notes, by ingredient key.
+    notes: dict[str, str] = field(default_factory=dict)
 
     @property
     def keys(self) -> list[str]:
@@ -122,6 +124,7 @@ async def _see(session: AsyncSession) -> _Seen:
         if key:
             seen.staples.setdefault(key, staple)
             seen.raw_names[_RAW.key(staple.name)].append(staple.name)
+    seen.notes = await notes.notes_for(session, seen.keys)
     return seen
 
 
@@ -265,6 +268,7 @@ def _summary(
         product=product,
         food=_standing_food(_foods(key, seen)),
         problems=problems,
+        note=seen.notes.get(key),
     )
 
 

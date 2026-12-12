@@ -73,6 +73,21 @@ describe("CookPage", () => {
     expect(within(list).getByText("¼ cup")).toBeInTheDocument();
   });
 
+  it("does not tick the ingredient when the note is opened", async () => {
+    backend({
+      ...eggs,
+      ingredients: [
+        { id: 2, name: "mayonnaise", quantity: 0.25, unit: "cup", key: "mayonnaise", note: "Light mayo works." },
+      ],
+    });
+    const { user } = await cook();
+
+    await user.click(screen.getByRole("button", { name: "Note about mayonnaise" }));
+
+    expect(screen.getByRole("note")).toHaveTextContent("Light mayo works.");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+  });
+
   it("moves through the steps and finishes back on the recipe", async () => {
     backend();
     const { user } = await cook();

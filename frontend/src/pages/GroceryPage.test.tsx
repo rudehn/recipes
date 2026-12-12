@@ -41,6 +41,20 @@ function recipeLinks(name: string): HTMLAnchorElement[] {
 }
 
 describe("GroceryPage", () => {
+  it("marks a line whose ingredient has a note without ticking it", async () => {
+    mockBackend({
+      "GET /api/grocery-list": groceryList({
+        items: [groceryItem({ key: "soba-noodle", name: "soba noodles", note: "Check the label." })],
+      }),
+    });
+    const { user } = renderApp(WEEK);
+
+    await user.click(await screen.findByRole("button", { name: "Note about soba noodles" }));
+
+    expect(screen.getByRole("note")).toHaveTextContent("Check the label.");
+    expect(within(row("soba noodles")).getByRole("checkbox")).not.toBeChecked();
+  });
+
   it("defaults to the current week", async () => {
     const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
     renderApp("/groceries");

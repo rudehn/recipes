@@ -41,7 +41,7 @@ from ..schemas import (
     TagCount,
     TagName,
 )
-from ..services import search_history
+from ..services import notes, search_history
 from ..services.attention import recipes_needing_a_look
 from ..services.identity import Identity
 from ..services.images import (
@@ -96,6 +96,19 @@ async def _get_recipe(session: AsyncSession, recipe_id: int) -> Recipe:
     if recipe is None:
         raise HTTPException(status_code=404, detail="Recipe not found")
     return recipe
+
+
+async def recipe_out(session: AsyncSession, recipe: Recipe) -> RecipeOut:
+    """The recipe as the API sends it: each line with its ingredient's key
+    after merges, and the owner's note on that ingredient."""
+    out = RecipeOut.model_validate(recipe)
+    identity = await Identity.of(session)
+    keys = [identity.key(line.name) or None for line in out.ingredients]
+    kept = await notes.notes_for(session, (key for key in keys if key))
+    for line, key in zip(out.ingredients, keys, strict=True):
+        line.key = key
+        line.note = kept.get(key) if key else None
+    return out
 
 
 def _contains(text: str) -> str:
@@ -460,12 +473,12 @@ async def create_recipe(data: RecipeIn, session: AsyncSession = Depends(get_sess
     session.add(recipe)
     await session.commit()
     await session.refresh(recipe)
-    return recipe
+    return await recipe_out(session, recipe)
 
 
 @router.get("/{recipe_id}", response_model=RecipeOut)
 async def get_recipe(recipe_id: int, session: AsyncSession = Depends(get_session)):
-    return await _get_recipe(session, recipe_id)
+    return await recipe_out(session, await _get_recipe(session, recipe_id))
 
 
 def _sync_tags(recipe: Recipe, wanted: list[str]) -> None:
@@ -535,7 +548,7 @@ async def update_recipe(
     _sync_tags(recipe, data.normalized_tags())
     await session.commit()
     await session.refresh(recipe)
-    return recipe
+    return await recipe_out(session, recipe)
 
 
 @router.delete("/{recipe_id}", status_code=204)
@@ -591,7 +604,7 @@ async def upload_image(
     recipe.image_filename = filename
     await session.commit()
     await session.refresh(recipe)
-    return recipe
+    return await recipe_out(session, recipe)
 
 
 @router.delete("/{recipe_id}/image", response_model=RecipeOut)
@@ -601,7 +614,7 @@ async def delete_image(recipe_id: int, session: AsyncSession = Depends(get_sessi
     recipe.image_filename = None
     await session.commit()
     await session.refresh(recipe)
-    return recipe
+    return await recipe_out(session, recipe)
 
 
 @router.post("/{recipe_id}/image-from-url", response_model=RecipeOut)
@@ -646,4 +659,4 @@ async def image_from_url(
     recipe.image_filename = filename
     await session.commit()
     await session.refresh(recipe)
-    return recipe
+    return await recipe_out(session, recipe)
