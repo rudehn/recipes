@@ -231,9 +231,12 @@ DEFAULTS: dict[str, Default] = {
     "fresh-mint": Default(173475),
     "fresh-thyme": Default(173470),
     "fresh-rosemary": Default(173473),
-    "ginger": Default(169231),
-    "fresh-ginger": Default(169231),
-    "ginger-root": Default(169231),
+    # Recipes measure the root by the inch, which the importer reads as inch
+    # pieces ("1 inch fresh ginger" is 1 of "fresh ginger (inch piece)").
+    # USDA weighs only slices of it: an inch of a root an inch thick is 13 g.
+    "ginger": Default(169231, piece_grams=13),
+    "fresh-ginger": Default(169231, piece_grams=13),
+    "ginger-root": Default(169231, piece_grams=13),
     # Vegetables
     "onion": Default(170000),
     "white-onion": Default(170000),

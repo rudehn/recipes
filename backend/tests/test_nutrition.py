@@ -59,6 +59,8 @@ def weigh(name: str, quantity: float | None, unit: str | None) -> float | None:
         ("small eggs", 2, None, 76),
         ("chicken breasts", 2, None, 544),
         ("jalapeno", 1, None, 14),
+        # Ginger is counted in the inch pieces the importer reads a length as.
+        ("fresh ginger (inch pieces), minced", 2, None, 26),
         # A pinch is a sixteenth of a teaspoon when USDA did not weigh one.
         ("salt", 1, "pinch", 0.375),
         # Kosher salt is table salt's nutrition at two thirds of its weight.

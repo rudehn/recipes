@@ -3,6 +3,7 @@ import json
 import pytest
 
 from app.schemas import IngredientIn
+from app.services.lint import ingredient_issue
 from app.services.recipe_import import (
     RecipeNotFound,
     parse_ingredient_line,
@@ -81,7 +82,8 @@ def test_parse_recipe_html_without_recipe_raises():
         ("1 1/2 lbs chicken thighs", IngredientIn(name="chicken thighs", quantity=1.5, unit="lbs")),
         ("3 ripe bananas", IngredientIn(name="ripe bananas", quantity=3, unit=None)),
         ("Salt to taste", IngredientIn(name="Salt to taste", quantity=None, unit=None)),
-        ("1-2 cloves garlic", IngredientIn(name="garlic", quantity=1, unit="cloves")),
+        # A range is read at its low end, and kept in the name for the cook.
+        ("1-2 cloves garlic", IngredientIn(name="garlic (1-2 cloves)", quantity=1, unit="cloves")),
         ("2 tbsp. of olive oil", IngredientIn(name="olive oil", quantity=2, unit="tbsp")),
         ("1 pinch", IngredientIn(name="pinch", quantity=1, unit=None)),
         (
@@ -551,3 +553,145 @@ def test_a_package_size_after_its_container_is_the_amount(line, name, quantity, 
     parsed = parse_ingredient_line(line)
     assert (parsed.name, parsed.unit) == (name, unit)
     assert parsed.quantity == pytest.approx(quantity)
+
+
+@pytest.mark.parametrize(
+    "line, name, quantity, unit",
+    [
+        # Ranges read at the low end, whatever the dash and however the low
+        # end is written, with the range kept in the name (Thai Foodie, The
+        # Woks of Life, Averie Cooks).
+        ("½–1 cup water", "water (½-1 cup)", 0.5, "cup"),
+        ("2–3 tbsp. cooking oil", "cooking oil (2-3 tbsp)", 2, "tbsp"),
+        ("1 - 1.5 lb chicken", "chicken (1-1.5 lb)", 1, "lb"),
+        (
+            "1 ½-2 lb salmon fillet ((we prefer skin-on salmon))",
+            "salmon fillet (1½-2 lb, we prefer skin-on salmon)",
+            1.5,
+            "lb",
+        ),
+        (
+            "1/2 tbsp.-1 tbsp. brown sugar or palm sugar",
+            "brown sugar or palm sugar (1/2-1 tbsp)",
+            0.5,
+            "tbsp",
+        ),
+        ("1 to 1 1/2 cups rice", "rice (1-1 1/2 cups)", 1, "cups"),
+        (
+            "2 to 3 green onions (sliced into thin rounds)",
+            "green onions (2-3, sliced into thin rounds)",
+            2,
+            None,
+        ),
+        # One amount written in two units is their sum (Eat the Gains).
+        (
+            "1/2 cup + 2 tablespoons chicken broth ((plus more for cooking, if desired))",
+            "chicken broth (plus more for cooking, if desired)",
+            0.625,
+            "cup",
+        ),
+        ("1 cup plus 2 tablespoons all-purpose flour", "all-purpose flour", 1.125, "cup"),
+        # A count of pieces of a stated size is the size times the count
+        # (Skinnytaste). Read as four whole packages, the salmon cost $51 a
+        # serving.
+        (
+            "4 5-ounce salmon fillets (skinless)",
+            "salmon fillets (4 5-ounce, skinless)",
+            20,
+            "ounce",
+        ),
+        ("2 (8-ounce) salmon fillets", "salmon fillets (2 8-ounce)", 16, "ounce"),
+        ("1 8-ounce salmon fillet", "salmon fillet (8-ounce)", 8, "ounce"),
+        ("2 (6-ounce) pieces salmon", "salmon (2 6-ounce pieces)", 12, "ounce"),
+        # ...and so is a size each piece is said to be in a note.
+        (
+            "4 salmon filets ((with skin, 4 to 6 ounces each))",
+            "salmon filets (with skin, 4 to 6 ounces each)",
+            16,
+            "ounces",
+        ),
+        ("2 chicken breasts (about 8 oz each)", "chicken breasts (about 8 oz each)", 16, "oz"),
+        # A count spelled out before a package size (Averie Cooks).
+        (
+            "one 8-ounce can water chestnuts (drained and diced small)",
+            "water chestnuts (drained and diced small)",
+            8,
+            "ounce",
+        ),
+        ("one 14-ounce can coconut milk", "coconut milk", 14, "ounce"),
+        # A length is so many inch pieces, which nutrition and pricing can
+        # weigh (Eat the Gains). "inch" was left as the first word of the name.
+        ("1 inch fresh ginger, minced", "fresh ginger (inch piece), minced", 1, None),
+        ("2 inches fresh ginger", "fresh ginger (inch pieces)", 2, None),
+        ("1-inch piece ginger, grated", "ginger (inch piece), grated", 1, None),
+        ("1 1/2-inch piece ginger, peeled", "ginger (inch pieces), peeled", 1.5, None),
+        ("1 (2-inch) piece ginger", "ginger (inch pieces)", 2, None),
+        ("2 1-inch pieces ginger", "ginger (inch pieces)", 2, None),
+        ("1 to 2 inches fresh ginger, grated", "fresh ginger (1-2 inches), grated", 1, None),
+        # A size in inches is still not an amount, nor a length when long.
+        ("2 8-inch tortillas", "tortillas", 2, None),
+        # A long one is the size of each, and how many is left for the cook.
+        ("6 inch sub rolls", "sub rolls (6-inch)", None, None),
+        # A note inside a note is one note (Averie Cooks).
+        (
+            "butter lettuce leaves (for serving (romaine lettuce may be subbed and used as"
+            " lettuce boats rather than wraps))",
+            "butter lettuce leaves (for serving, romaine lettuce may be subbed and used as"
+            " lettuce boats rather than wraps)",
+            None,
+            None,
+        ),
+        (
+            "1 tablespoon Asian chili garlic sauce (or to taste (sriracha may be substituted))",
+            "Asian chili garlic sauce (or to taste, sriracha may be substituted)",
+            1,
+            "tablespoon",
+        ),
+        # An aside after a dash is a note, not part of what is bought (The
+        # Garlic Diaries).
+        (
+            "20 ounces lean ground turkey – I used 93% (my grocery store sells the 20 oz"
+            " containers)",
+            "lean ground turkey (I used 93%, my grocery store sells the 20 oz containers)",
+            20,
+            "ounces",
+        ),
+        (
+            "1 lb chicken thighs - boneless, skinless",
+            "chicken thighs (boneless, skinless)",
+            1,
+            "lb",
+        ),
+        # Space just inside a bracket goes (Skinnytaste).
+        ("1 garlic clove (minced )", "garlic clove (minced)", 1, None),
+        # A dash between numbers in the name is a range there, not an aside.
+        (
+            "3 cups green beans, sliced into 2-3 inch pieces",
+            "green beans, sliced into 2-3 inch pieces",
+            3,
+            "cups",
+        ),
+    ],
+)
+def test_the_lines_that_priced_and_weighed_wrongly_read_right(line, name, quantity, unit):
+    parsed = parse_ingredient_line(line)
+    assert (parsed.name, parsed.unit) == (name, unit)
+    assert parsed.quantity == (None if quantity is None else pytest.approx(quantity))
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "4 5-ounce salmon fillets (skinless)",
+        "1/2 cup + 2 tablespoons chicken broth ((plus more for cooking, if desired))",
+        "½–1 cup water",
+        "1 ½-2 lb salmon fillet ((we prefer skin-on salmon))",
+        "1 inch fresh ginger, minced",
+        "4 salmon filets ((with skin, 4 to 6 ounces each))",
+        "one 8-ounce can water chestnuts (drained and diced small)",
+        "20 ounces lean ground turkey – I used 93% (my store sells 20 oz containers)",
+    ],
+)
+def test_the_lines_read_right_raise_no_issue(line):
+    parsed = parse_ingredient_line(line)
+    assert ingredient_issue(parsed.name, parsed.quantity, parsed.unit) is None
