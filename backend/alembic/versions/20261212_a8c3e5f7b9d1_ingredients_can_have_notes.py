@@ -6,7 +6,7 @@ grocery line and Ingredients row that is that ingredient.
 Nothing existing changes: the new table starts empty.
 
 Revision ID: a8c3e5f7b9d1
-Revises: f7a2c5d9b4e8
+Revises: 74b555d6b08b
 Create Date: 2026-12-12
 """
 
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "a8c3e5f7b9d1"
-down_revision: str | None = "f7a2c5d9b4e8"
+down_revision: str | None = "74b555d6b08b"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
