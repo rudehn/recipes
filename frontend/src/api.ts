@@ -54,6 +54,10 @@ export interface Ingredient {
   source_line?: string | null;
   /** Set by the server on rows it reads back. */
   issue?: LineIssue | null;
+  /** The ingredient this row is, after merges. Set on rows read back. */
+  key?: string | null;
+  /** The owner's note on that ingredient, if any. Set on rows read back. */
+  note?: string | null;
 }
 
 export interface RecipeSummary {
@@ -318,6 +322,8 @@ export interface IngredientSummary {
   product: IngredientProduct | null;
   food: IngredientFood;
   problems: IngredientProblem[];
+  /** The owner's advice about it, shown on every line that is it. */
+  note?: string | null;
 }
 
 /** A recipe line that stands for the ingredient, as the recipe writes it. */
@@ -669,6 +675,8 @@ export interface GroceryItem {
   status: GroceryStatus;
   from_pantry: boolean;
   pantry_item_id: number | null;
+  /** The owner's note on the ingredient. */
+  note?: string | null;
   /**
    * Why the number is doubtful. The list carries the recipe-side reasons,
    * which need no store; the prices response adds the product-side ones.
@@ -1135,6 +1143,12 @@ export const api = {
   /** One ingredient; a name merged away answers with its target. */
   ingredient: (key: string) =>
     request<IngredientDetail>(`/api/ingredients/${encodeURIComponent(key)}`),
+  /** Keep a note on the ingredient; blank text removes it. */
+  setIngredientNote: (key: string, text: string) =>
+    request<void>(`/api/ingredients/${encodeURIComponent(key)}/note`, {
+      method: "PUT",
+      body: JSON.stringify({ text }),
+    }),
 
   groceryList: (start: string, end: string) =>
     request<GroceryList>(`/api/grocery-list?start=${start}&end=${end}`),

@@ -4,6 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, type CostLine, type FoodChoice, type NutritionLine } from "../api";
 import { FoodPickerModal, NutritionBreakdown, NutritionStatus } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
+import { NoteMark } from "../components/NoteMark";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
 import {
   Banner,
@@ -314,6 +315,9 @@ export default function RecipeDetailPage() {
                   <span className="ingredient">
                     <span className="name">
                       {ing.name}
+                      {ing.note && (
+                        <NoteMark note={ing.note} name={ing.name} ingredientKey={ing.key} />
+                      )}
                       {ing.issue && (
                         // The reason this row will shop wrongly, where the fix
                         // is: the Edit button is at the top of the page.

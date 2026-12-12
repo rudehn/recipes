@@ -83,6 +83,14 @@
   --danger-soft: #f8e4e0;
   --danger-line: #e5c2bb;
 
+  /* The (!) on a line whose ingredient has a note: yellow, so it reads as
+     "something to know" rather than the rust of a line that needs fixing. The
+     fill alone is too light to stand out against the page, so its ring and
+     glyph carry the contrast. */
+  --note: #f2bd2c;
+  --note-ink: #3d2b00;
+  --note-line: #9a6b00;
+
   /* ---------- Overlays ---------- */
   --scrim: color-mix(in srgb, var(--ink) 45%, transparent);
   /* The sticky topbar, translucent over whatever scrolls beneath it. */
@@ -262,6 +270,11 @@
     --danger-ink: #f6b8a7;
     --danger-soft: #3a1e18;
     --danger-line: #5d3027;
+
+    /* Yellow already stands out from a dark page, so the ring matches the fill. */
+    --note: #e8b53a;
+    --note-ink: #241a00;
+    --note-line: #e8b53a;
 
     /* Deliberately not derived from --ink the way the light theme does it:
        --ink is nearly white here, and a scrim whose job is to darken the page
@@ -1374,7 +1387,9 @@ input:focus, select:focus, textarea:focus {
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: auto fit-content(35%) minmax(0, 1fr);
+  /* The fourth column is the note mark's, outside the label so tapping it
+     does not tick the ingredient. Empty in rows without a note. */
+  grid-template-columns: auto fit-content(35%) minmax(0, 1fr) auto;
   column-gap: var(--space-12);
 }
 
@@ -1387,17 +1402,24 @@ input:focus, select:focus, textarea:focus {
 .cook-checklist .empty-note { display: block; }
 
 .cook-checklist label {
-  grid-column: 1 / -1;
+  grid-column: 1 / 4;
   display: grid;
   grid-template-columns: subgrid;
   align-items: start;
   padding-block: var(--space-10);
-  border-bottom: 1px dashed var(--line);
   cursor: pointer;
   transition: color var(--transition);
 }
 
-.cook-checklist li:last-child label { border-bottom: none; }
+/* On the row rather than the label, so it runs under the note mark too. */
+.cook-checklist li:not(.empty-note) { border-bottom: 1px dashed var(--line); }
+
+.cook-checklist li:last-child { border-bottom: none; }
+
+.cook-checklist .note-mark-wrap {
+  grid-column: 4;
+  padding-block: var(--space-10);
+}
 
 .cook-checklist input {
   width: 20px;
@@ -4150,7 +4172,9 @@ body.has-install-hint .page {
 
 /* Indented past the checkbox, so it lines up under the name rather than under
    the tick. Only where there is a checkbox: a stocked row has none. */
-.grocery-check + .uses { padding-left: calc(var(--check-size) + var(--space-12)); }
+.grocery-name-line:has(.grocery-check) + .uses {
+  padding-left: calc(var(--check-size) + var(--space-12));
+}
 
 /* Underlined, because "for Curry, Tacos" is a sentence and colour alone would
    not say which words in it can be followed. */
@@ -5912,3 +5936,87 @@ body.has-install-hint .page {
   border-radius: var(--radius-sm);
   padding: var(--space-12);
 }
+
+/* The (!) beside a line whose ingredient has a note, and the note it opens. */
+.note-mark-wrap {
+  position: relative;
+  display: inline-flex;
+  vertical-align: text-bottom;
+  margin-inline-start: var(--space-6);
+}
+
+.note-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  padding: 0;
+  border: 1.5px solid var(--note-line);
+  border-radius: 50%;
+  background: var(--note);
+  color: var(--note-ink);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  vertical-align: text-bottom;
+}
+
+button.note-mark { cursor: pointer; }
+
+/* The badge on a row of the Ingredients list sits after the name the same way. */
+.ingredient-entry .note-mark { margin-inline-start: var(--space-6); }
+
+/* A tap target the size of a fingertip, without growing the mark itself. */
+button.note-mark::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+button.note-mark:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.note-popover {
+  position: absolute;
+  top: calc(100% + var(--space-6));
+  left: 0;
+  z-index: var(--z-overlay);
+  display: grid;
+  gap: var(--space-8);
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 2 * var(--space-16)));
+  padding: var(--space-10) var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-lift);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: normal;
+  line-height: 1.45;
+  text-align: left;
+  text-decoration: none;
+  white-space: normal;
+}
+
+.note-text { white-space: pre-line; overflow-wrap: anywhere; }
+
+.note-edit {
+  justify-self: start;
+  color: var(--accent-ink);
+  font-weight: var(--weight-semibold);
+}
+
+/* The grocery row's name and its note mark, on one line. */
+.grocery-name-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+.grocery-name-line .note-mark-wrap { margin-block-start: var(--space-2); margin-inline-start: 0; }

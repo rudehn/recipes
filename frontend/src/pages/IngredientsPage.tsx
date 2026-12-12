@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type IngredientSummary, type MergeSuggestion, type RecipeAttention } from "../api";
 import { LoadFailure } from "../components/LoadError";
+import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
 import { Banner, Button, EmptyState, LinkButton, PageHead, Segmented, Switch } from "../components/ui";
@@ -298,7 +299,10 @@ function StapleGroup({
 function IngredientRow({ item }: { item: IngredientSummary }) {
   return (
     <Link to={`/ingredients/${item.key}`} className="ingredient-entry">
-      <span className="name">{item.name}</span>
+      <span className="name">
+        {item.name}
+        {item.note && <NoteBadge />}
+      </span>
       <span className="meta">{summaryLine(item)}</span>
       {item.problems.length > 0 && (
         <span className="tags">
