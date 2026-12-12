@@ -110,13 +110,79 @@ async def test_a_cooked_line_has_a_food_of_its_own_on_the_ingredients_page(clien
         ("rice", None, "default"),
         ("cooked-rice", "cooked", "skipped"),
     ]
+    assert [(f["key"], f["line_count"]) for f in rice["foods"]] == [
+        ("rice", 1),
+        ("cooked-rice", 1),
+    ]
+    # No line is counted as raw chicken breast, so its default is not offered:
+    # a row reading "Chicken, broiler or fryers, breast, raw" would say the
+    # chicken is counted when its only line is not.
     assert [(f["key"], f["state"], f["status"]) for f in chicken["foods"]] == [
-        ("chicken-breast", None, "default"),
         ("cooked-chicken-breast", "cooked", "none"),
     ]
-    assert chicken["foods"][0]["food"]["fdc_id"] == 171077
-    assert chicken["foods"][1]["food"] is None
+    assert chicken["food"]["status"] == "none"
     assert chicken["problems"] == ["no_food"]
+
+
+async def test_a_food_for_an_all_cooked_ingredient_is_chosen_where_its_lines_read_it(client):
+    # "1 lb ground pork sausage (cooked, crumbled, and drained)" shops as
+    # ground pork sausage and is counted as cooked ground pork sausage. A
+    # food chosen on the ingredient's page has to reach the recipe.
+    recipe_id = await recipe(
+        client, "Skillet", [("ground pork sausage (cooked, crumbled, and drained)", 1, "lb")]
+    )
+
+    page = (await client.get("/api/ingredients/ground-pork-sausage")).json()
+    (entry,) = page["foods"]
+    assert (entry["key"], entry["state"], entry["status"]) == (
+        "cooked-ground-pork-sausage",
+        "cooked",
+        "none",
+    )
+
+    resp = await client.put("/api/nutrition/match", json={"key": entry["key"], "fdc_id": 174578})
+    assert resp.status_code == 204, resp.text
+
+    nutrition = (await client.get(f"/api/recipes/{recipe_id}/nutrition")).json()
+    assert nutrition["lines"][0]["issue"] is None
+    assert nutrition["per_serving"] is not None
+    found = await listing(client)
+    assert found["ground-pork-sausage"]["food"]["status"] == "picked"
+    assert found["ground-pork-sausage"]["problems"] == []
+
+
+async def test_a_choice_no_line_is_counted_as_never_reads_as_the_ingredients_food(client):
+    # A pick on the plain key, made before this page offered only the keys
+    # the lines use, reaches no line here. It is still shown, to be undone,
+    # but the ingredient's food is the one its line is missing.
+    await recipe(client, "Skillet", [("ground pork sausage (cooked, crumbled)", 1, "lb")])
+    async with session_factory() as session:
+        session.add(IngredientFoodMatch(key="ground-pork-sausage", fdc_id=174578))
+        await session.commit()
+
+    page = (await client.get("/api/ingredients/ground-pork-sausage")).json()
+    found = await listing(client)
+
+    assert [(f["key"], f["status"], f["line_count"]) for f in page["foods"]] == [
+        ("cooked-ground-pork-sausage", "none", 1),
+        ("ground-pork-sausage", "picked", 0),
+    ]
+    assert page["food"]["status"] == "none"
+    assert found["ground-pork-sausage"]["food"]["status"] == "none"
+    assert found["ground-pork-sausage"]["problems"] == ["no_food"]
+
+
+async def test_an_ingredient_counted_once_its_cooked_lines_have_a_food(client):
+    # Raw rice's default is beside the point when every line is cooked rice:
+    # the row reads as the food its lines are counted as.
+    await recipe(client, "Bowl", [("cooked rice", 2, "cup")])
+    async with session_factory() as session:
+        session.add(IngredientFoodMatch(key="cooked-rice", fdc_id=None))
+        await session.commit()
+
+    found = await listing(client)
+
+    assert found["rice"]["food"]["status"] == "skipped"
 
 
 async def test_a_staple_no_recipe_uses_has_its_own_food_only(client):
@@ -124,7 +190,9 @@ async def test_a_staple_no_recipe_uses_has_its_own_food_only(client):
 
     rice = (await client.get("/api/ingredients/rice")).json()
 
-    assert [(f["key"], f["status"]) for f in rice["foods"]] == [("rice", "default")]
+    assert [(f["key"], f["status"], f["line_count"]) for f in rice["foods"]] == [
+        ("rice", "default", 0)
+    ]
 
 
 async def test_a_broken_line_is_a_line_to_fix(client):

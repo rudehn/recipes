@@ -1071,10 +1071,13 @@ class IngredientFoodEntry(IngredientFood):
     An ingredient is one grocery line but can be more than one food: "cooked
     rice" is chosen under `cooked-rice`, apart from rice (ADR 8). `state` is
     the word that sets this key apart, or null for the ingredient's own.
+    `line_count` is how many recipe lines are counted under it; none for a
+    staple's own food, or a choice kept on a key no line uses.
     """
 
     key: str
     state: str | None = None
+    line_count: int = 0
 
 
 class IngredientSummary(BaseModel):
@@ -1122,8 +1125,8 @@ class IngredientDetail(IngredientSummary):
     """One ingredient's own page."""
 
     lines: list[IngredientLine]
-    # Its own food first, then one for each state word its lines use, so
-    # the page can change the food a "no food" line is actually missing.
+    # One for each key its lines are counted under, its own first, so the
+    # page changes the food a "no food" line is actually missing.
     foods: list[IngredientFoodEntry] = []
     merged: list[MergedName] = []
     suggestions: list[MergeSuggestion] = []

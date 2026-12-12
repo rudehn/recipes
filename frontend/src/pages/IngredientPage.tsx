@@ -264,14 +264,18 @@ export default function IngredientPage() {
         <Panel title="Nutrition">
           {/* One row per food the lines are counted as: a "cooked rice" line
               is a food of its own (ADR 8), and its "no food" is cleared on
-              that row, never on rice's. */}
+              that row, never on rice's. A cooked row is always named, even
+              alone, so a food chosen there is plainly the cooked one. */}
           <div className="ingredient-foods">
             {data.foods.map((entry) => {
               const label = foodLabel(data.name, entry);
+              // A choice kept on a key none of the lines is counted under:
+              // shown so it can be undone, and said to reach nothing here.
+              const unused = entry.line_count === 0 && data.lines.length > 0;
               return (
                 <div key={entry.key} className="ingredient-facts" role="group" aria-label={label}>
                   <p className={`fact${entry.food ? "" : " muted"}`}>
-                    {data.foods.length > 1 && <span className="for">{label}</span>}
+                    {(data.foods.length > 1 || entry.state) && <span className="for">{label}</span>}
                     <span className="what">
                       {entry.status === "skipped"
                         ? "Doesn't count"
@@ -279,7 +283,13 @@ export default function IngredientPage() {
                           ? entry.food.description
                           : "No food chosen"}
                     </span>
-                    {entry.status === "picked" && <span className="chosen-by">your choice</span>}
+                    {(entry.status === "picked" || unused) && (
+                      <span className="detail">
+                        {entry.status === "picked" && <span className="chosen-by">your choice</span>}
+                        {entry.status === "picked" && unused && " · "}
+                        {unused && "No recipe line is counted as this"}
+                      </span>
+                    )}
                   </p>
                   <div className="fact-actions">
                     <Button size="small" onClick={() => setChoosing(entry)}>

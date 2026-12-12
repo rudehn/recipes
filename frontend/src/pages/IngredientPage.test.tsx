@@ -153,8 +153,8 @@ describe("IngredientPage", () => {
       name: "Rice",
       food: { status: "default", food: rawRice },
       foods: [
-        { key: "rice", state: null, status: "default", food: rawRice },
-        { key: "cooked-rice", state: "cooked", status: "none", food: null },
+        { key: "rice", state: null, line_count: 1, status: "default", food: rawRice },
+        { key: "cooked-rice", state: "cooked", line_count: 1, status: "none", food: null },
       ],
       problems: ["no_food"],
     });
@@ -182,13 +182,69 @@ describe("IngredientPage", () => {
     expect(backend.requestsTo("GET /api/nutrition/foods")[0].searchParams.get("q")).toBe("cooked rice");
   });
 
+  it("names the cooked food when every line is cooked, and chooses it there", async () => {
+    // "1 lb ground pork sausage (cooked, crumbled, and drained)": the line is
+    // counted as cooked ground pork sausage, so that is the only food offered,
+    // and it says it is the cooked one.
+    const sausage = ingredientDetail({
+      key: "ground-pork-sausage",
+      name: "ground pork sausage",
+      food: { status: "none", food: null },
+      foods: [{ key: "cooked-ground-pork-sausage", state: "cooked", line_count: 1, status: "none", food: null }],
+      problems: ["no_food"],
+    });
+    const backend = mockBackend({
+      "GET /api/ingredients/:key": sausage,
+      "GET /api/nutrition/foods": [],
+      "GET /api/nutrition/uses": [],
+      "PUT /api/nutrition/match": undefined,
+    });
+    const { user } = renderApp("/ingredients/ground-pork-sausage");
+    await screen.findByRole("heading", { name: "ground pork sausage" });
+
+    const cooked = screen.getByRole("group", { name: "cooked ground pork sausage" });
+    expect(within(cooked).getByText("cooked ground pork sausage")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Choose food" })).toHaveLength(1);
+
+    await user.click(within(cooked).getByRole("button", { name: "It doesn’t count" }));
+    await waitFor(() =>
+      expect(backend.requestsTo("PUT /api/nutrition/match")[0].body).toEqual({
+        key: "cooked-ground-pork-sausage",
+        fdc_id: null,
+      }),
+    );
+  });
+
+  it("says when a choice reaches none of the lines", async () => {
+    const pork = { fdc_id: 174578, description: "Pork sausage, link/patty, cooked, pan-fried", category: "Sausages", per_100g: { kcal: 325, protein_g: 19, fat_g: 27, carbs_g: 1, sodium_mg: 800 } };
+    const sausage = ingredientDetail({
+      key: "ground-pork-sausage",
+      name: "ground pork sausage",
+      food: { status: "none", food: null },
+      foods: [
+        { key: "cooked-ground-pork-sausage", state: "cooked", line_count: 1, status: "none", food: null },
+        { key: "ground-pork-sausage", state: null, line_count: 0, status: "picked", food: pork },
+      ],
+      problems: ["no_food"],
+    });
+    mockBackend({ "GET /api/ingredients/:key": sausage });
+    renderApp("/ingredients/ground-pork-sausage");
+    await screen.findByRole("heading", { name: "ground pork sausage" });
+
+    const own = screen.getByRole("group", { name: "ground pork sausage" });
+    expect(within(own).getByText(/no recipe line is counted as this/i)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("group", { name: "cooked ground pork sausage" })).queryByText(/no recipe line/i),
+    ).not.toBeInTheDocument();
+  });
+
   it("says it does not count, and goes back to the default, for the row it is pressed on", async () => {
     const rice = ingredientDetail({
       key: "rice",
       name: "rice",
       foods: [
-        { key: "rice", state: null, status: "default", food: null },
-        { key: "cooked-rice", state: "cooked", status: "skipped", food: null },
+        { key: "rice", state: null, line_count: 1, status: "default", food: null },
+        { key: "cooked-rice", state: "cooked", line_count: 1, status: "skipped", food: null },
       ],
     });
     const backend = mockBackend({

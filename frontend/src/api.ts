@@ -304,6 +304,8 @@ export interface IngredientFood {
 export interface IngredientFoodEntry extends IngredientFood {
   key: string;
   state: string | null;
+  /** How many recipe lines are counted under this key; 0 for a staple's own, or a choice no line reaches. */
+  line_count: number;
 }
 
 /** One ingredient, as the list shows it. */
