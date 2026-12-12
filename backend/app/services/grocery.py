@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import GroceryCheck, PantryItem, Recipe
 from ..schemas import GroceryItem, GroceryList, GroceryRecipeUse, GroceryStatus, LineIssue
-from . import amount
+from . import amount, notes
 from .canonical import best_display
 from .identity import Identity
 from .plan import planned_meals
@@ -170,6 +170,11 @@ async def build_grocery_list(
             )
         )
     restock.sort(key=lambda i: normalize_name(i.name))
+
+    every = [*items, *in_pantry, *restock]
+    kept = await notes.notes_for(session, (item.key for item in every))
+    for item in every:
+        item.note = kept.get(item.key)
 
     return GroceryList(
         start=start,

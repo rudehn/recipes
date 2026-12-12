@@ -96,3 +96,54 @@ async def test_a_long_note_is_refused(client):
     resp = await client.put("/api/ingredients/soba-noodle/note", json={"text": "x" * 2001})
 
     assert resp.status_code == 422
+
+
+def line(recipe: dict, name: str) -> dict:
+    return next(ing for ing in recipe["ingredients"] if ing["name"] == name)
+
+
+async def test_recipe_lines_carry_the_note(client):
+    await write(client, "soba-noodle", "Check the label")
+
+    created = await recipe(client, "soba noodles", "salt")
+    read = (await client.get(f"/api/recipes/{created['id']}")).json()
+    edited = (
+        await client.put(
+            f"/api/recipes/{created['id']}",
+            json={"title": "Soba", "ingredients": [{"name": "soba noodles"}, {"name": "salt"}]},
+        )
+    ).json()
+
+    for shown in (created, read, edited):
+        assert line(shown, "soba noodles")["note"] == "Check the label"
+        assert line(shown, "soba noodles")["key"] == "soba-noodle"
+        assert line(shown, "salt")["note"] is None
+
+
+async def test_line_note_follows_merge(client):
+    created = await recipe(client, "ground cumin", "cumin")
+    await write(client, "cumin", "Toast it first")
+
+    await do_merge("ground-cumin", "cumin")
+
+    read = (await client.get(f"/api/recipes/{created['id']}")).json()
+    assert line(read, "ground cumin")["note"] == "Toast it first"
+    assert line(read, "ground cumin")["key"] == "cumin"
+
+
+async def test_grocery_line_carries_the_note(client):
+    created = await recipe(client, "soba noodles", "salt")
+    await write(client, "soba-noodle", "Check the label")
+    resp = await client.post(
+        "/api/meal-plan",
+        json={"plan_date": "2026-07-20", "meal": "dinner", "recipe_id": created["id"]},
+    )
+    assert resp.status_code == 201, resp.text
+
+    listed = await client.get(
+        "/api/grocery-list", params={"start": "2026-07-20", "end": "2026-07-26"}
+    )
+
+    items = {item["key"]: item for item in listed.json()["items"]}
+    assert items["soba-noodle"]["note"] == "Check the label"
+    assert items["salt"]["note"] is None
