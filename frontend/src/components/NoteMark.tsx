@@ -8,6 +8,15 @@ const EDGE = 12;
 const GAP = 6;
 
 /**
+ * Where the visible window ends: the top of the phone's tab bar when it is
+ * showing, else the bottom of the window. A hidden bar measures at 0.
+ */
+function floor(): number {
+  const bar = document.querySelector(".tabbar")?.getBoundingClientRect().top;
+  return bar && bar > 0 && bar < window.innerHeight ? bar : window.innerHeight;
+}
+
+/**
  * The yellow (!) beside a line whose ingredient has a note, and the note on a tap.
  *
  * The note is the owner's advice about the ingredient ("check the label says
@@ -39,9 +48,11 @@ export function NoteMark({
 
   // Fixed to the window rather than hung from the mark, so a panel that clips
   // its overflow (the cook checklist's) cannot cut it off. Under the mark,
-  // starting at its left edge, and pulled back in from the right of the
-  // screen by however much it would run off. Placed again on a scroll or a
-  // resize, since a fixed box does not move with the page.
+  // starting at its left edge and pulled in from the right of the screen; above
+  // it when there is no room below, as on a phone's last rows, where the tab
+  // bar covers the bottom of the window. Placed again on a scroll, a resize,
+  // or the page shifting under it (prices arriving), since a fixed box does
+  // not move with the page; closed once the mark is scrolled out of sight.
   useLayoutEffect(() => {
     if (!open) {
       setPlace(null);
@@ -49,17 +60,32 @@ export function NoteMark({
     }
     function measure() {
       const at = mark.current?.getBoundingClientRect();
-      const width = popover.current?.offsetWidth ?? 0;
-      if (!at) return;
-      const room = document.documentElement.clientWidth - EDGE - width;
-      setPlace({ top: at.bottom + GAP, left: Math.max(EDGE, Math.min(at.left, room)) });
+      const box = popover.current;
+      if (!at || !box) return;
+      const right = document.documentElement.clientWidth - EDGE - box.offsetWidth;
+      const left = Math.max(EDGE, Math.min(at.left, right));
+      const below = at.bottom + GAP;
+      const fits = below + box.offsetHeight <= floor() - EDGE;
+      const top = fits ? below : Math.max(EDGE, at.top - GAP - box.offsetHeight);
+      setPlace({ top, left });
     }
     measure();
     window.addEventListener("scroll", measure, true);
     window.addEventListener("resize", measure);
+    const shifts = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    shifts?.observe(document.body);
+    const seen =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(([entry]) => {
+            if (!entry.isIntersecting) setOpen(false);
+          });
+    if (mark.current) seen?.observe(mark.current);
     return () => {
       window.removeEventListener("scroll", measure, true);
       window.removeEventListener("resize", measure);
+      shifts?.disconnect();
+      seen?.disconnect();
     };
   }, [open]);
 

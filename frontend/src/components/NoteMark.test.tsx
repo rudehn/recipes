@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NoteMark } from "./NoteMark";
 import { renderInRouter } from "../test/render";
@@ -78,5 +78,53 @@ describe("NoteMark", () => {
     await userEvent.click(screen.getByRole("button", { name: "Note about soba noodles" }));
 
     expect(clicks).toBe(0);
+  });
+
+  describe("where the note opens", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    /** Put the mark `top` pixels down an 800px window, with the note 120px tall. */
+    function place(top: number) {
+      vi.spyOn(window, "innerHeight", "get").mockReturnValue(800);
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.classList.contains("tabbar")) return { top: 700 } as DOMRect;
+        const height = this.classList.contains("note-popover") ? 120 : 16;
+        return { top, bottom: top + height, left: 40, right: 56, width: 16, height, x: 40, y: top, toJSON() {} } as DOMRect;
+      });
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(120);
+    }
+
+    it("opens under the mark when there is room", async () => {
+      place(100);
+      renderInRouter(<NoteMark note={NOTE} name="soba noodles" />);
+
+      await userEvent.click(screen.getByRole("button", { name: "Note about soba noodles" }));
+
+      expect(screen.getByRole("note").style.top).toBe("122px");
+    });
+
+    it("opens above the mark near the bottom of the screen", async () => {
+      place(740);
+      renderInRouter(<NoteMark note={NOTE} name="soba noodles" />);
+
+      await userEvent.click(screen.getByRole("button", { name: "Note about soba noodles" }));
+
+      expect(screen.getByRole("note").style.top).toBe(`${740 - 6 - 120}px`);
+    });
+
+    it("stays clear of the tab bar along the bottom", async () => {
+      place(600);
+      const bar = document.createElement("nav");
+      bar.className = "tabbar";
+      document.body.append(bar);
+      renderInRouter(<NoteMark note={NOTE} name="soba noodles" />);
+
+      await userEvent.click(screen.getByRole("button", { name: "Note about soba noodles" }));
+
+      expect(screen.getByRole("note").style.top).toBe(`${600 - 6 - 120}px`);
+      bar.remove();
+    });
   });
 });

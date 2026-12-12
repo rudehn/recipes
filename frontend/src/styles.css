@@ -3739,8 +3739,8 @@ body.has-install-hint .page {
 
 .grocery-entry .grocery-item { margin-bottom: 0; }
 
-/* The checkbox and the name, one target. Fills .item-text, so the price sits at
-   the far end of the row. */
+/* The checkbox and the name, one target. Fills its line in .item-text (but for
+   a note mark beside the name), so the price sits at the far end of the row. */
 .grocery-check {
   display: flex;
   align-items: flex-start;
@@ -5563,7 +5563,8 @@ body.has-install-hint .page {
 
   .cook-ingredients h2 { display: none; }
 
-  .cook-checklist label { padding-block: var(--space-12); }
+  .cook-checklist label,
+  .cook-checklist .note-mark-wrap { padding-block: var(--space-12); }
 
   .cook-checklist input { width: 22px; height: 22px; }
 
@@ -5992,9 +5993,11 @@ button.note-mark:focus-visible {
   box-shadow: var(--ring);
 }
 
+/* Over the phone's tab bar, which would otherwise hide the end of a note
+   opened near the bottom of the screen. */
 .note-popover {
   position: fixed;
-  z-index: var(--z-overlay);
+  z-index: var(--z-hint);
   display: grid;
   gap: var(--space-8);
   width: max-content;
@@ -6028,5 +6031,9 @@ button.note-mark:focus-visible {
   gap: var(--space-6);
   min-width: 0;
 }
+
+/* With no mark beside it the label fills the line, so the space after the
+   name ticks the item as it always has. */
+.grocery-name-line > .grocery-check:only-child { flex: 1 1 auto; }
 
 .grocery-name-line .note-mark-wrap { margin-block-start: var(--space-2); margin-inline-start: 0; }
