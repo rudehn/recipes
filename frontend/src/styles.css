@@ -425,16 +425,14 @@ input:focus, select:focus, textarea:focus {
   gap: var(--space-10);
 }
 
+/* The app icon itself. Its cream ground is the light page's colour, so a
+   hairline ring keeps the tile's edge visible there. */
 .brand .mark {
+  display: block;
   width: 34px;
   height: 34px;
   border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--ink-on-accent);
-  display: grid;
-  place-items: center;
-  font-size: var(--text-lg);
-  box-shadow: var(--shadow);
+  box-shadow: 0 0 0 1px var(--line), var(--shadow);
 }
 
 .nav {

@@ -128,7 +128,7 @@ function Shell() {
       <header className="topbar">
         <div className="topbar-inner">
           <NavLink to="/recipes" className="brand">
-            <span className="mark">🍳</span>
+            <img className="mark" src="/icons/mark.svg" alt="" />
             <span className="word">Rude Food</span>
           </NavLink>
           {!phone && <Nav className="nav" sections={SECTIONS} />}
