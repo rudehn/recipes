@@ -19,6 +19,7 @@ import { useAction } from "../../useAction";
 import { useAppliedSearch } from "../../useAppliedSearch";
 import { useLoad } from "../../useLoad";
 import { RecipeSearchBox } from "../RecipeSearchBox";
+import { costLabel, isFloor, money, type Costed } from "./plan";
 import { placedDays, startDrag, type Placing } from "./placing";
 
 /**
@@ -67,7 +68,13 @@ function PickFace({
         {note && (note.cost !== null || note.reasons.length > 0) && (
           <span className="pick-why">
             {note.cost !== null && (
-              <span className="pick-cost">est. ${note.cost.toFixed(2)}</span>
+              <SuggestionCost
+                cost={{
+                  total: note.cost,
+                  priced: note.priced,
+                  total_lines: note.total_lines,
+                }}
+              />
             )}
             {note.reasons.map((r) => (
               <span key={r.text}>{r.text}</span>
@@ -75,6 +82,19 @@ function PickFace({
           </span>
         )}
       </span>
+    </span>
+  );
+}
+
+/**
+ * A suggestion's estimated cost, marked "+" when only some of its ingredients
+ * are priced, as the planner marks its costs; the words are in the title.
+ */
+function SuggestionCost({ cost }: { cost: Costed }) {
+  return (
+    <span className="pick-cost" title={costLabel(cost)}>
+      est. {money(cost.total)}
+      {isFloor(cost) && "+"}
     </span>
   );
 }

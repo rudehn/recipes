@@ -62,6 +62,9 @@ class _Week:
     open_suggestions: list[PlanPick]
     fill_cost: float
     turned_down: set[int]
+    # Of each recipe's ingredient lines, how many are priced and how many
+    # there are, by recipe id; absent when prices could not be had.
+    coverage: dict[int, tuple[int, int]]
 
 
 def _week_days(week_start: date) -> list[date]:
@@ -171,6 +174,7 @@ async def _gather(session: AsyncSession, week_start: date, today: date) -> _Week
         open_suggestions=open_suggestions,
         fill_cost=statistics.median(priced_costs) if priced_costs else 0.0,
         turned_down={recipe_id for (recipe_id,) in shown.all()},
+        coverage={r: (u.priced, u.total_lines) for r, u in (used or {}).items()},
     )
 
 
@@ -274,12 +278,19 @@ async def notes(session: AsyncSession, week_start: date, today: date) -> Suggest
         dish = week.candidates.get(pick.recipe_id) or by_recipe.get(pick.recipe_id)
         if dish is None:
             continue
-        # Reasons for a placed suggestion read the week it is part of; its
-        # cost is at the recipe's own servings, as the recipe page shows it.
+        # Reasons for a placed suggestion read the week it is part of. Its
+        # cost is the dish as the week has it: an open suggestion at the
+        # recipe's own servings, a placed one at its planned servings.
         member = by_recipe.get(pick.recipe_id, dish)
         own = replace(dish, fixed=False)
+        # Shown as the planner shows a cost: whatever is priced, with the
+        # count beside it, so a partial estimate reads as one. Ranking holds
+        # a recipe to PRICED_COVERAGE; the owner only needs to know.
+        priced, total_lines = week.coverage.get(pick.recipe_id, (0, 0))
         found[pick.id] = SuggestionNote(
-            cost=round(cost(own), 2) if own.priced else None,
+            cost=round(cost(own), 2) if priced else None,
+            priced=priced,
+            total_lines=total_lines,
             reasons=[
                 SuggestionReason(kind=r.kind, text=r.text)
                 for r in reasons(member, in_week, week_start)

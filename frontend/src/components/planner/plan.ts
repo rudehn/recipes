@@ -1,4 +1,11 @@
-import type { DayCost, EntryCost, Label, Meal, PlannedMeal, Scope } from "../../api";
+import type {
+  DayCost,
+  EntryCost,
+  Label,
+  Meal,
+  PlannedMeal,
+  Scope,
+} from "../../api";
 import { formatDate, formatDay, fromISODate, toISODate } from "../../dates";
 import type { MealChange } from "./mealEdits";
 import type { CellRef, Placing } from "./placing";
@@ -49,7 +56,10 @@ export function filterFromParams(p: URLSearchParams): LabelFilter {
 }
 
 /** Writes the filter into `p`, leaving out whatever is at its default. */
-export function writeFilter(f: LabelFilter, p: URLSearchParams): URLSearchParams {
+export function writeFilter(
+  f: LabelFilter,
+  p: URLSearchParams,
+): URLSearchParams {
   p.delete("label");
   p.delete("unlabelled");
   if (f.label !== null) {
@@ -71,14 +81,17 @@ export function shownMeals(
   if (f.label === null) return meals.map((meal) => ({ meal, dimmed: false }));
   const out: { meal: PlannedMeal; dimmed: boolean }[] = [];
   for (const meal of meals) {
-    if (meal.labels.some((l) => l.id === f.label)) out.push({ meal, dimmed: false });
-    else if (f.unlabelled && meal.labels.length === 0) out.push({ meal, dimmed: true });
+    if (meal.labels.some((l) => l.id === f.label))
+      out.push({ meal, dimmed: false });
+    else if (f.unlabelled && meal.labels.length === 0)
+      out.push({ meal, dimmed: true });
   }
   return out;
 }
 
 /** The labels a meal placed under this filter starts with, whichever way it is added. */
-export const labelsForNew = (f: LabelFilter): number[] => (f.label === null ? [] : [f.label]);
+export const labelsForNew = (f: LabelFilter): number[] =>
+  f.label === null ? [] : [f.label];
 
 /** Whether a day (as an ISO date) is before today's. */
 export const isPast = (iso: string, today: Date = new Date()) =>
@@ -99,17 +112,24 @@ export const WEEKDAY_NAMES = [
 ];
 
 /** A weekday in three letters: "Wed". */
-export const shortWeekday = (weekday: number) => WEEKDAY_NAMES[weekday].slice(0, 3);
+export const shortWeekday = (weekday: number) =>
+  WEEKDAY_NAMES[weekday].slice(0, 3);
 
 const WEEKDAYS = [0, 1, 2, 3, 4];
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 
 /** Whether two sets of weekdays (or two nulls, for no repeat) are the same. */
 export const sameWeekdays = (a: number[] | null, b: number[] | null) =>
-  a === b || (a !== null && b !== null && a.length === b.length && a.every((d, i) => d === b[i]));
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.length === b.length &&
+    a.every((d, i) => d === b[i]));
 
 /** The named choices for a meal on `own` weekday, in the Repeat menu's order. */
-export const repeatPatterns = (own: number): { name: string; weekdays: number[] | null }[] => [
+export const repeatPatterns = (
+  own: number,
+): { name: string; weekdays: number[] | null }[] => [
   { name: "Just this day", weekdays: null },
   { name: `Every ${WEEKDAY_NAMES[own]}`, weekdays: [own] },
   { name: "Weekdays", weekdays: WEEKDAYS },
@@ -122,8 +142,9 @@ export const repeatPatterns = (own: number): { name: string; weekdays: number[] 
  */
 export function repeatName(day: string, weekdays: number[] | null): string {
   return (
-    repeatPatterns(weekdayOf(day)).find((p) => sameWeekdays(p.weekdays, weekdays))?.name ??
-    (weekdays ?? []).map(shortWeekday).join(", ")
+    repeatPatterns(weekdayOf(day)).find((p) =>
+      sameWeekdays(p.weekdays, weekdays),
+    )?.name ?? (weekdays ?? []).map(shortWeekday).join(", ")
   );
 }
 
@@ -145,7 +166,11 @@ export interface EntryActions {
   /** Steps a one-off meal's servings, saved as they are tapped. */
   onStepServings: (meal: PlannedMeal, delta: number) => void;
   /** Saves a change to a meal's servings or labels; answers whether it went through. */
-  onChange: (meal: PlannedMeal, change: MealChange, scope?: Scope) => Promise<boolean>;
+  onChange: (
+    meal: PlannedMeal,
+    change: MealChange,
+    scope?: Scope,
+  ) => Promise<boolean>;
   /** Repeats a meal on these weekdays from its day on; null for its day alone. */
   onRepeat: (meal: PlannedMeal, weekdays: number[] | null) => void;
   /** Makes a label, answering it, or rejecting with the reason it was refused. */
@@ -166,6 +191,18 @@ export interface Costs {
 }
 
 export const money = (n: number) => `$${n.toFixed(2)}`;
+
+/** Whether only some of a cost's ingredients are priced, making it a floor. */
+export const isFloor = (cost: Costed) => cost.priced < cost.total_lines;
+
+/** A cost in words, for its title and for a screen reader: "+" is not spoken. */
+export function costLabel(cost: Costed): string {
+  const ingredients = `ingredient${cost.total_lines === 1 ? "" : "s"}`;
+  return (
+    `${isFloor(cost) ? "at least " : ""}${money(cost.total)}, ` +
+    `${cost.priced} of ${cost.total_lines} ${ingredients} priced`
+  );
+}
 
 /** Whether a figure has anything priced in it to show. */
 export const priced = (cost: Costed | undefined): cost is Costed =>

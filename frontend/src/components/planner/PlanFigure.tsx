@@ -1,4 +1,4 @@
-import { money, type Costed } from "./plan";
+import { costLabel, isFloor, money, type Costed } from "./plan";
 
 /**
  * What a day or a meal costs to cook, as far as it is known.
@@ -10,10 +10,8 @@ import { money, type Costed } from "./plan";
  * at all; a label on a plain span is one assistive tech may skip.
  */
 export function PlanFigure({ cost }: { cost: Costed }) {
-  const floor = cost.priced < cost.total_lines;
-  const label =
-    `${floor ? "at least " : ""}${money(cost.total)}, ` +
-    `${cost.priced} of ${cost.total_lines} ingredient${cost.total_lines === 1 ? "" : "s"} priced`;
+  const floor = isFloor(cost);
+  const label = costLabel(cost);
   return (
     <span className="plan-cost" role="img" aria-label={label} title={label}>
       {money(cost.total)}
