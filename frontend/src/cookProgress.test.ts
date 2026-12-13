@@ -24,24 +24,24 @@ describe("cook progress", () => {
   it("is dropped once stale", () => {
     saveProgress(1, { step: 2, checked: [], timers: [] }, 1000);
     expect(loadProgress(1, 1000 + STALE_AFTER_MS + 1)).toEqual(freshProgress());
-    expect(localStorage.getItem("mise:cook:1")).toBeNull();
+    expect(localStorage.getItem("rude-food:cook:1")).toBeNull();
   });
 
   it("stores nothing for a cook who has not started", () => {
     saveProgress(1, freshProgress());
-    expect(localStorage.getItem("mise:cook:1")).toBeNull();
+    expect(localStorage.getItem("rude-food:cook:1")).toBeNull();
   });
 
   it("survives something unreadable", () => {
-    localStorage.setItem("mise:cook:1", "{not json");
+    localStorage.setItem("rude-food:cook:1", "{not json");
     expect(loadProgress(1)).toEqual(freshProgress());
-    localStorage.setItem("mise:cook:1", JSON.stringify({ savedAt: Date.now(), step: -3, checked: "x" }));
+    localStorage.setItem("rude-food:cook:1", JSON.stringify({ savedAt: Date.now(), step: -3, checked: "x" }));
     expect(loadProgress(1)).toEqual(freshProgress());
   });
 
   it("can be cleared", () => {
     saveProgress(1, { step: 1, checked: [], timers: [] });
     clearProgress(1);
-    expect(localStorage.getItem("mise:cook:1")).toBeNull();
+    expect(localStorage.getItem("rude-food:cook:1")).toBeNull();
   });
 });

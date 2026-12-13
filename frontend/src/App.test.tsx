@@ -139,7 +139,7 @@ describe("App shell", () => {
       plainBackend();
       renderApp("/recipes");
 
-      expect(screen.getByText("Mise")).toBeVisible();
+      expect(screen.getByText("Rude Food")).toBeVisible();
     });
   });
 
@@ -163,7 +163,7 @@ describe("App shell", () => {
 
     expect(await screen.findByRole("heading", { name: "Curry" })).toBeVisible();
     expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
-    expect(screen.queryByText("Mise")).toBeNull();
+    expect(screen.queryByText("Rude Food")).toBeNull();
   });
 
   it("hands over at the width the stylesheet does", () => {

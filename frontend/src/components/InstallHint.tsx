@@ -72,7 +72,7 @@ export function InstallHint() {
   return (
     <aside className="install-hint" aria-labelledby={HEADLINE_ID}>
       <span className="install-hint-text">
-        <strong id={HEADLINE_ID}>Add Mise to your Home Screen</strong>
+        <strong id={HEADLINE_ID}>Add Rude Food to your Home Screen</strong>
         {/*
           "In Safari" rather than "below": Safari puts the share button at the
           bottom on an iPhone but at the top on an iPad, and either way the user

@@ -41,7 +41,7 @@ interface Stored extends CookProgress {
 
 export const STALE_AFTER_MS = 12 * 60 * 60 * 1000;
 
-const key = (recipeId: number) => `mise:cook:${recipeId}`;
+const key = (recipeId: number) => `rude-food:cook:${recipeId}`;
 
 export const freshProgress = (): CookProgress => ({ step: 0, checked: [], timers: [] });
 

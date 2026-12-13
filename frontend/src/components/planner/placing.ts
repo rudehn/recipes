@@ -99,7 +99,7 @@ export const DRAG_QUIET_MS = 1000;
  * The type every drag of the planner's own carries, which tells it from a
  * file or text dragged in from elsewhere: those carry only their own types.
  */
-export const PLACING_TYPE = "application/x-mise-placing";
+export const PLACING_TYPE = "application/x-rude-food-placing";
 
 /** Whether a drag is one of the planner's own, started by startDrag. */
 export const isPlacingDrag = (data: DataTransfer | null) =>
