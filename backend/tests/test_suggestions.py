@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import date, timedelta
+from itertools import pairwise
 
 import pytest
 from test_grocery_pricing import catalog, fetch, seed  # noqa: F401  (fixture)
@@ -328,3 +329,35 @@ async def test_turning_down_two_at_once_turns_both_down(client):
     gone = {first[0]["recipe"]["id"], first[1]["recipe"]["id"]}
     assert not ids(week) & gone
     assert len(week) == 7
+
+
+async def test_suggesting_again_and_again_moves_on_rather_than_cycling(client):
+    """Each press passes over what it replaces. With a few nights pinned and
+    a box with more to offer, the third press must not bring the first
+    press's dinners straight back."""
+    box = await dinners(client, 20)
+    await plan(client, day(0), box[0])
+    await plan(client, day(1), box[1])
+    await plan(client, day(2), box[2])
+
+    first = ids(suggested(await suggest(client)))
+    second = ids(suggested(await suggest(client)))
+    third = ids(suggested(await suggest(client)))
+
+    assert len(first) == len(second) == len(third) == 4
+    assert not second & first
+    assert not third & (first | second)
+
+
+async def test_suggesting_past_the_end_of_the_box_keeps_filling_the_nights(client):
+    """Once every dinner has been passed over, the least passed over come
+    back first, and no press leaves a night empty."""
+    box = await dinners(client, 12)
+    for offset in range(3):
+        await plan(client, day(offset), box[offset])
+
+    presses = [ids(suggested(await suggest(client))) for _ in range(5)]
+
+    assert all(len(press) == 4 for press in presses)
+    for before, after in pairwise(presses):
+        assert not before & after

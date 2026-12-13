@@ -25,6 +25,7 @@ from .week import (
     Dish,
     cost,
     freshness,
+    passing,
     perishable,
     score,
 )
@@ -53,7 +54,7 @@ class _Week:
     def _own(self, dish: Dish) -> float:
         """The parts of the score that belong to one dinner alone."""
         spent = cost(dish) if dish.priced else self.fill_cost
-        return spent - freshness(dish, self.week_start)
+        return spent - freshness(dish, self.week_start) + passing(dish)
 
     def _add(self, dish: Dish, sign: int) -> None:
         for use in dish.uses:

@@ -11,7 +11,11 @@ A week is scored as one number, in dollars, so its parts trade off directly:
   left of it counts again, weighted, so weeks that share fresh food win;
 - a dinner not had in a while earns a bonus, and one had (or planned) close
   to the week pays a penalty;
-- a third dinner of one protein, or of one cuisine, pays for the sameness.
+- a third dinner of one protein, or of one cuisine, pays for the sameness;
+- a dinner a press of "Suggest dinners" has replaced this week pays for each
+  time it was passed over, and every press adds a little chance on top, so
+  pressing again moves on through the box rather than trading back and forth
+  between the two weeks that fit best.
 
 What counts as perishable is a guess read off the ingredient's key. It is
 never shown: a wrong guess makes a week slightly less clever, nothing more.
@@ -36,6 +40,13 @@ NEAR_PENALTY = 8.0
 # The price of sameness, for each dinner past the second.
 SAME_PROTEIN = 6.0
 SAME_CUISINE = 4.0
+# What a dinner pays for each press that replaced it this week.
+PASSED_OVER = 5.0
+# The most chance a press adds to a dinner: drawn afresh for each dinner on
+# each press, it lets a dinner that fits the week a little worse come up.
+# Less than PASSED_OVER, so chance never brings back what was passed over in
+# place of what was not.
+WHIM = 4.0
 # The smallest discount worth giving as a reason.
 SALE_REASON = 0.08
 # A shared perishable is a reason only when the week leaves less than this
@@ -99,6 +110,8 @@ class Dish:
     counts for cost, sharing and variety but earns no freshness. `near` says
     the recipe is planned within NEAR_DAYS of the week, outside it. `priced`
     is false for a recipe too little of which could be priced to trust.
+    `passed` counts the presses that replaced it this week; `whim` is the
+    chance the current press gave it, in dollars, between 0 and WHIM.
     """
 
     recipe_id: int
@@ -110,6 +123,8 @@ class Dish:
     near: bool
     priced: bool
     fixed: bool
+    passed: int = 0
+    whim: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -171,6 +186,14 @@ def freshness(dish: Dish, week_start: date) -> float:
     return FRESH_BONUS * min(days, FRESH_DAYS) / FRESH_DAYS
 
 
+def passing(dish: Dish) -> float:
+    """What a dinner pays, in dollars, for having been passed over this week,
+    and the press's chance on top; nothing for a dinner already chosen."""
+    if dish.fixed:
+        return 0.0
+    return PASSED_OVER * dish.passed + dish.whim
+
+
 def _totals(dishes: Iterable[Dish]) -> tuple[dict[str, float], dict[str, Use]]:
     totals: dict[str, float] = defaultdict(float)
     first: dict[str, Use] = {}
@@ -209,7 +232,8 @@ def score(dishes: Sequence[Dish], week_start: date, fill_cost: float) -> float:
     sameness = sum(max(n - 2, 0) * SAME_PROTEIN for n in proteins.values()) + sum(
         max(n - 2, 0) * SAME_CUISINE for n in cuisines.values()
     )
-    return spent + WASTE_WEIGHT * waste(dishes) - fresh + sameness
+    passed = sum(passing(dish) for dish in dishes)
+    return spent + WASTE_WEIGHT * waste(dishes) - fresh + sameness + passed
 
 
 def reasons(dish: Dish, week: Sequence[Dish], week_start: date) -> list[Reason]:

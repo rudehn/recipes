@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import pytest
 
 from app.services.suggestions.week import (
+    PASSED_OVER,
     Dish,
     Use,
     cuisine_of,
@@ -33,6 +34,8 @@ def dish(
     near: bool = False,
     priced: bool = True,
     fixed: bool = True,
+    passed: int = 0,
+    whim: float = 0.0,
 ) -> Dish:
     return Dish(
         recipe_id=recipe_id,
@@ -44,6 +47,8 @@ def dish(
         near=near,
         priced=priced,
         fixed=fixed,
+        passed=passed,
+        whim=whim,
     )
 
 
@@ -173,3 +178,22 @@ def test_at_most_three_reasons():
     found = reasons(many, [many, partner], WEEK)
     assert len(found) == 3
     assert [r.kind for r in found] == ["share", "share", "sale"]
+
+
+def test_each_pass_counts_against_a_dinner():
+    fresh = dish(1, fixed=False)
+    once = dish(1, fixed=False, passed=1)
+    twice = dish(1, fixed=False, passed=2)
+    assert score([once], WEEK, 0) - score([fresh], WEEK, 0) == pytest.approx(PASSED_OVER)
+    assert score([twice], WEEK, 0) - score([fresh], WEEK, 0) == pytest.approx(2 * PASSED_OVER)
+
+
+def test_a_whim_counts_against_a_dinner():
+    plain = dish(1, fixed=False)
+    assert score([dish(1, fixed=False, whim=1.5)], WEEK, 0) - score(
+        [plain], WEEK, 0
+    ) == pytest.approx(1.5)
+
+
+def test_a_chosen_dinner_pays_nothing_for_passes():
+    assert score([dish(1, passed=3, whim=2.0)], WEEK, 0) == score([dish(1)], WEEK, 0)
