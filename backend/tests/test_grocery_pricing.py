@@ -1105,3 +1105,76 @@ async def test_a_new_pick_changes_the_sale_at_once(client, catalog):
         await matching.confirm(session, "sugar", LOCATION, "0001")
 
     assert (await sale_percents(client))["Sugar cookies"] is None
+
+
+# ------------------------------------------------------- recipe uses ---
+
+
+async def uses_of(recipe_ids: list[int], factors: dict[int, float] | None = None):
+    from app.services.kroger.costing import recipe_uses
+
+    async with session_factory() as session:
+        recipes = [await session.get(Recipe, recipe_id) for recipe_id in recipe_ids]
+        return await recipe_uses(session, recipes, factors)
+
+
+async def test_recipe_uses_are_shares_of_stored_products(client, catalog):
+    """Two cups of flour is 250 g of a 2268 g bag: 0.11 of it, at $2.59."""
+    await seed(["flour"])
+    await fetch(client)
+    bread = await make_recipe("Bread", [("flour", 2, "cup")])
+
+    found = await uses_of([bread])
+
+    assert found is not None
+    used = found[bread]
+    assert (used.priced, used.total_lines) == (1, 1)
+    [flour] = used.uses
+    assert flour.key == "flour"
+    assert flour.share == pytest.approx(0.11, abs=0.005)
+    assert (flour.price, flour.regular, flour.loose) == (2.59, 2.59, False)
+
+
+async def test_recipe_uses_search_for_nothing(client, catalog):
+    await seed(["flour"])
+    await fetch(client)
+    searched = len(catalog.searches)
+    salsa = await make_recipe("Salsa", [("flour", 1, "cup"), ("jalapeno", 2, "oz")])
+
+    found = await uses_of([salsa])
+
+    assert [s for s in catalog.searches[searched:] if "filter.term" in s] == []
+    assert found is not None
+    assert (found[salsa].priced, found[salsa].total_lines) == (1, 2)
+
+
+async def test_recipe_uses_scale_with_the_factor(client, catalog):
+    await seed(["flour"])
+    await fetch(client)
+    bread = await make_recipe("Bread", [("flour", 2, "cup")])
+
+    once = (await uses_of([bread]))[bread].uses[0].share
+    twice = (await uses_of([bread], {bread: 2.0}))[bread].uses[0].share
+
+    assert twice == pytest.approx(2 * once)
+
+
+async def test_recipe_uses_carry_the_regular_price_beside_the_offer(client, catalog):
+    await seed(["sugar"])
+    await fetch(client)
+    cookies = await make_recipe("Cookies", [("sugar", 1, "cup")])
+
+    [sugar] = (await uses_of([cookies]))[cookies].uses
+
+    assert (sugar.price, sugar.regular) == (2.99, 3.99)
+
+
+async def test_recipe_uses_are_none_when_kroger_is_down(client, catalog, monkeypatch):
+    # Prices asked for again rather than served from what was just fetched.
+    monkeypatch.setattr(products, "PRICE_TTL_SECONDS", 0)
+    await seed(["flour"])
+    await fetch(client)
+    bread = await make_recipe("Bread", [("flour", 2, "cup")])
+    catalog.error = True
+
+    assert await uses_of([bread]) is None

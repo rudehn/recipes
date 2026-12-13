@@ -54,6 +54,7 @@ from .. import weights
 from ..grocery import build_grocery_list, scale_factor
 from ..identity import Identity
 from ..plan import planned_meals
+from ..suggestions.week import Use
 from . import matching, pricing, products
 from .client import KrogerError, enabled
 from .products import Product
@@ -205,6 +206,69 @@ def _cost_recipe(
             priced += 1
         lines.append(line)
     return lines, total, priced
+
+
+@dataclass(frozen=True)
+class RecipeUses:
+    """What one recipe uses of each product, for the week's suggestions.
+
+    `uses` has one entry per priced line; `priced` against `total_lines` is
+    the coverage the ADR 6 rule is judged on.
+    """
+
+    uses: tuple[Use, ...]
+    priced: int
+    total_lines: int
+
+
+async def recipe_uses(
+    session: AsyncSession, recipes: list[Recipe], factors: dict[int, float] | None = None
+) -> dict[int, RecipeUses] | None:
+    """What each recipe uses of its products, by recipe id, from stored picks.
+
+    Like the sale ribbon, nothing is searched and prices are waited on only
+    briefly: suggesting a week must not hang on Kroger. None says there is
+    nothing to price with (pricing off, no store, Kroger slow or down).
+
+    A sized line's share is its cost over the package price; a line costed
+    whole is one package; a line in another's package adds nothing.
+    `factors` scales a recipe's amounts, for a meal planned at other servings.
+    """
+    store = await settings_service.selected_store(session)
+    if not enabled() or store is None:
+        return None
+    recipes = [r for r in recipes if r.ingredients]
+    ids = await _picks_for(session, recipes, store.location_id, resolve=False)
+    wanted = sorted(set(ids.values()))
+    prices = (
+        await products.by_ids_promptly(wanted, store.location_id, SALE_LOOKUP_SECONDS)
+        if wanted
+        else {}
+    )
+    if prices is None:
+        return None
+    found = _by_key(ids, prices)
+    identity = await Identity.of(session)
+    picks = await _picks_of(session, recipes, identity)
+    result: dict[int, RecipeUses] = {}
+    for recipe in recipes:
+        factor = (factors or {}).get(recipe.id, 1.0)
+        costed = _cost_lines(recipe, found, factor, lambda p: p.price, identity, picks)
+        uses: list[Use] = []
+        priced = 0
+        for ing, line in zip(recipe.ingredients, costed, strict=True):
+            if line.cost is None:
+                continue
+            priced += 1
+            if line.in_package_of is not None:
+                continue
+            key = identity.key(ing.name)
+            product = found[key]
+            price = product.price
+            share = 1.0 if line.whole else line.cost / price
+            uses.append(Use(key, share, price, product.regular, product.sold_by == "WEIGHT"))
+        result[recipe.id] = RecipeUses(tuple(uses), priced, len(recipe.ingredients))
+    return result
 
 
 async def recipe_cost(session: AsyncSession, recipe: Recipe) -> RecipeCost | None:
