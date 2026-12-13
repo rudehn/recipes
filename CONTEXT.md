@@ -35,6 +35,7 @@ Avoid: course, category, and tag, which is free text for search.
 
 **Suggestion**: a pick the app chose for a week's open night, open to replacement until it is on the plan.
 Picking it by hand makes it the owner's; turning it down keeps it out of that week's suggestions.
+Suggesting again passes over the open suggestions: each pass counts against a recipe for the rest of that week, so suggesting moves on through the box.
 Avoid: recommendation.
 
 **Label**: a marker the owner puts on planned meals ("Dad", "Kids", "Guests"), made and named by them.

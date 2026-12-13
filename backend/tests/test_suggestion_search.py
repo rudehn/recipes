@@ -74,6 +74,8 @@ def random_box(rng: random.Random, n: int) -> list:
             protein=rng.choice(["chicken", "beef", "pork", "vegetarian", "salmon"]),
             cuisine=rng.choice(["thai", "greek", "japanese", None]),
             priced=rng.random() > 0.2,
+            passed=rng.choice([0, 0, 0, 1, 2]),
+            whim=rng.uniform(0, 4),
         )
         for i in range(n)
     ]
@@ -113,3 +115,11 @@ def test_planning_together_beats_planning_night_by_night(seed):
     together = fill([], box, 7, WEEK, 6.0, random.Random(seed))
     alone = sorted(box, key=lambda d: score([d], WEEK, 6.0))[:7]
     assert score(together, WEEK, 6.0) <= score(alone, WEEK, 6.0)
+
+
+def test_a_dinner_passed_over_gives_way_to_one_that_fits_a_little_worse():
+    fixed = [dish(1, use("cilantro", 0.5))]
+    sharing = dish(2, use("cilantro", 0.5), fixed=False, protein="a", passed=1)
+    other = dish(3, use("parsley", 0.5), fixed=False, protein="b")
+    chosen = fill(fixed, [sharing, other], 1, WEEK, 0, random.Random(1))
+    assert [d.recipe_id for d in chosen] == [3]

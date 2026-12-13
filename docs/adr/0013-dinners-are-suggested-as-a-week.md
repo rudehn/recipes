@@ -21,6 +21,11 @@ Only recipes marked for dinner (their meals, not their tags) are candidates.
 
 Prices come only from stored product picks, waited on briefly, as the sale ribbon's do (ADR 6).
 
+Pressing "Suggest dinners" again replaces the open suggestions, and each one replaced is passed over.
+It is left out of that press where the box allows, and pays $5 in the score for every press that has passed it over that week, so pressing again moves on through the box instead of trading back and forth between the two weeks that fit best.
+Every press also gives each candidate a random amount of up to $4, so a dinner that fits the week a little worse can come up.
+The chance stays below the price of a pass, so it never brings back a passed-over dinner ahead of one that was not.
+
 ## Why
 
 **A week, not a ranking.**
@@ -40,5 +45,5 @@ A recipe too little of which is priced is charged the median priced dinner, so i
 ## Consequences
 
 - Suggesting works with pricing off or Kroger down, on freshness and variety alone.
-- The constants (the 1.5, the $4 bonus at eight weeks, the $8 for a dinner within 14 days of the week, $6 and $4 for sameness) are starting values from the spike, to be tuned by eye.
+- The constants (the 1.5, the $4 bonus at eight weeks, the $8 for a dinner within 14 days of the week, $6 and $4 for sameness, $5 a pass and up to $4 of chance) are starting values, to be tuned by eye.
 - Breakfast and lunch are not suggested; they follow different rules (people repeat the same few) and would be a project of their own.

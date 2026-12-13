@@ -6,6 +6,11 @@ the owner has decided stays put and is planned around - dinners on the plan
 that week, and dinners picked by hand - so the suggestions share their fresh
 food, avoid repeating their protein, and keep the week's cost down.
 
+Pressing again replaces the open suggestions. Each one replaced is passed
+over: it is left out of that press where the box allows, and counts against
+itself for the rest of the week, so presses move on through the box rather
+than trading back and forth between the two weeks that fit best.
+
 `week.py` says how good a week is and why each dinner is in it; `search.py`
 finds a good week. This module reads the box and the plan into the values
 those two work on, and writes the picks.
@@ -32,7 +37,7 @@ from ..identity import Identity
 from ..kroger import costing
 from ..plan import last_planned, planned_meals
 from .search import fill
-from .week import NEAR_DAYS, Dish, Use, cost, cuisine_of, protein_of, reasons
+from .week import NEAR_DAYS, WHIM, Dish, Use, cost, cuisine_of, protein_of, reasons
 
 DAYS = 7
 
@@ -126,6 +131,14 @@ async def _gather(session: AsyncSession, week_start: date, today: date) -> _Week
     staples = await _staples(session, identity)
     last = await last_planned(session, today)
     near = await _near(session, week_start)
+    shown = list(
+        (
+            await session.execute(
+                select(SuggestionShown).where(SuggestionShown.week_start == week_start)
+            )
+        ).scalars()
+    )
+    passed = {row.recipe_id: row.passed_over for row in shown}
 
     def dish_of(recipe: Recipe, fixed: bool, factor: float = 1.0) -> Dish:
         found = used.get(recipe.id) if used else None
@@ -149,6 +162,7 @@ async def _gather(session: AsyncSession, week_start: date, today: date) -> _Week
                 and found.priced / found.total_lines >= costing.PRICED_COVERAGE
             ),
             fixed=fixed,
+            passed=0 if fixed else passed.get(recipe.id, 0),
         )
 
     fixed = [dish_of(meal.recipe, True, scale_factor(meal)) for meal in dinners]
@@ -158,11 +172,6 @@ async def _gather(session: AsyncSession, week_start: date, today: date) -> _Week
         r.id: dish_of(r, False) for r in box if r.id not in planned and r.id not in hand_picked
     }
     priced_costs = [cost(d) for d in candidates.values() if d.priced]
-    shown = await session.execute(
-        select(SuggestionShown.recipe_id).where(
-            SuggestionShown.week_start == week_start, SuggestionShown.turned_down
-        )
-    )
     return _Week(
         week_start=week_start,
         offered=offered,
@@ -173,22 +182,29 @@ async def _gather(session: AsyncSession, week_start: date, today: date) -> _Week
         planned=planned,
         open_suggestions=open_suggestions,
         fill_cost=statistics.median(priced_costs) if priced_costs else 0.0,
-        turned_down={recipe_id for (recipe_id,) in shown.all()},
+        turned_down={row.recipe_id for row in shown if row.turned_down},
         coverage={r: (u.priced, u.total_lines) for r, u in (used or {}).items()},
     )
 
 
 async def _record_shown(
-    session: AsyncSession, week_start: date, recipe_ids: list[int], turned_down: bool = False
+    session: AsyncSession,
+    week_start: date,
+    recipe_ids: list[int],
+    turned_down: bool = False,
+    passed_over: bool = False,
 ) -> None:
     for recipe_id in recipe_ids:
         row = await session.get(SuggestionShown, (week_start, recipe_id))
         if row is None:
-            session.add(
-                SuggestionShown(week_start=week_start, recipe_id=recipe_id, turned_down=turned_down)
+            row = SuggestionShown(
+                week_start=week_start, recipe_id=recipe_id, turned_down=False, passed_over=0
             )
-        elif turned_down:
+            session.add(row)
+        if turned_down:
             row.turned_down = True
+        if passed_over:
+            row.passed_over += 1
 
 
 async def _add_suggestions(session: AsyncSession, week_start: date, chosen: list[Dish]) -> None:
@@ -217,14 +233,20 @@ async def _suggest(
         await session.execute(
             delete(PlanPick).where(PlanPick.id.in_([p.id for p in week.open_suggestions]))
         )
-    pool = [d for d in week.candidates.values() if d.recipe_id not in week.turned_down]
+    await _record_shown(session, week_start, replaced, passed_over=True)
+    rng = rng or random.Random()
+    pool = [
+        replace(d, passed=d.passed + (d.recipe_id in replaced), whim=rng.uniform(0, WHIM))
+        for d in week.candidates.values()
+        if d.recipe_id not in week.turned_down
+    ]
     chosen = fill(
         week.fixed,
         pool,
         week.open_nights,
         week_start,
         week.fill_cost,
-        rng or random.Random(),
+        rng,
         avoid=frozenset(replaced),
     )
     await _add_suggestions(session, week_start, chosen)

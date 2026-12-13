@@ -285,10 +285,11 @@ class PlanPick(Base):
 
 
 class SuggestionShown(Base):
-    """A recipe a week's suggestions have offered, and whether it was turned
-    down. "A different week" avoids what was just shown; a recipe turned
-    down is not offered again that week. Keyed by the week's Monday and,
-    like picks, never carried over.
+    """A recipe a week's suggestions have offered, whether it was turned
+    down, and how many presses of "Suggest dinners" replaced it. Pressing
+    again avoids what was just shown and counts against what was passed over
+    before; a recipe turned down is not offered again that week. Keyed by
+    the week's Monday and, like picks, never carried over.
     """
 
     __tablename__ = "suggestions_shown"
@@ -298,6 +299,7 @@ class SuggestionShown(Base):
         ForeignKey("recipes.id", ondelete="CASCADE"), primary_key=True
     )
     turned_down: Mapped[bool] = mapped_column(Boolean, default=False)
+    passed_over: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class MealRepeat(Base):
