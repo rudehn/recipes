@@ -6,10 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
 from ..models import GroceryCheck, PantryItem
-from ..schemas import GroceryList, GroceryMark, GroceryPrices, LinePricing
+from ..schemas import CheaperOption, GroceryList, GroceryMark, GroceryPrices, LinePricing
 from ..services.grocery import build_grocery_list
 from ..services.identity import Identity
-from ..services.kroger import cart, pricing
+from ..services.kroger import cart, cheaper, pricing
 
 router = APIRouter(prefix="/grocery-list", tags=["grocery-list"])
 
@@ -58,9 +58,22 @@ async def get_grocery_prices(
     )
 
 
+@router.get("/cheaper", response_model=list[CheaperOption])
+async def get_cheaper(start: date, end: date, session: AsyncSession = Depends(get_session)):
+    """The same things, for less, where the store has them.
+
+    Asked for after the prices, never with them: it costs a search a line,
+    and the list and its prices must not wait on it. Empty rather than an
+    error whenever it cannot be answered.
+    """
+    if end < start:
+        raise HTTPException(status_code=422, detail="end must be on or after start")
+    return await cheaper.cheaper_options(session, await build_grocery_list(session, start, end))
+
+
 @router.post("/mark", status_code=204)
 async def mark_item(data: GroceryMark, session: AsyncSession = Depends(get_session)):
-    """Say what a line is this trip: bought, already at home, or neither.
+    """Say what a line is this trip: already at home, or still to buy.
 
     "to_buy" removes the mark rather than storing a third value, so a line
     with nothing to say about it has no row, which is also what a new trip
@@ -75,10 +88,9 @@ async def mark_item(data: GroceryMark, session: AsyncSession = Depends(get_sessi
     else:
         mark.status = data.status
 
-    # Either mark on a pantry-tracked item restocks it: buying "olive oil"
-    # puts it back in stock, and so does saying there is already enough at
-    # home, which is the same fact told a different way. Taking the mark
-    # off undoes that.
+    # "Have it" on a pantry-tracked item restocks it: saying there is enough
+    # olive oil at home is the pantry's in-stock fact told a different way.
+    # Taking the mark off undoes that.
     identity = await Identity.of(session)
     result = await session.execute(select(PantryItem))
     for pantry in result.scalars().all():
@@ -89,13 +101,11 @@ async def mark_item(data: GroceryMark, session: AsyncSession = Depends(get_sessi
 
 @router.post("/new-trip", status_code=204)
 async def new_trip(session: AsyncSession = Depends(get_session)):
-    """Clear every mark, bought and at-home alike, and the record of what went
-    to the cart.
+    """Clear every "have it" mark, and the record of what went to the cart.
 
-    All three are statements about one trip. "Have it" in particular is only
-    true of the week it was said in - the avocados that were on the counter
-    are gone by the next list - so it is not allowed to outlive the ticks.
-    And a new trip is a new cart, so what the old one was sent no longer
+    Both are statements about one trip. "Have it" is only true of the week it
+    was said in - the avocados that were on the counter are gone by the next
+    list. And a new trip is a new cart, so what the old one was sent no longer
     holds anything back.
     """
     await session.execute(delete(GroceryCheck))

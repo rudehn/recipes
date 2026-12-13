@@ -363,18 +363,6 @@ async def test_a_line_already_at_home_is_not_priced_into_the_trip(client, catalo
     assert by_name["sugar"]["price"]["description"] == "Kroger® Granulated Sugar"
 
 
-async def test_a_ticked_line_is_still_paid_for(client, catalog):
-    await seed(["flour", "sugar"])
-    async with session_factory() as session:
-        session.add(GroceryCheck(key="sugar", status="bought"))
-        await session.commit()
-
-    body = await fetch(client)
-
-    assert body["pricing"]["total"] == round(2.59 + 2.99, 2)
-    assert body["pricing"]["total_lines"] == 2
-
-
 async def test_a_line_says_whether_its_product_was_chosen_by_hand(client, catalog):
     """A remembered choice the shopper cannot see is indistinguishable from a
     guess, and "back to automatic" only makes sense on a line that has left

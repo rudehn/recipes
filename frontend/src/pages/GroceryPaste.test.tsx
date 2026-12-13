@@ -200,13 +200,15 @@ describe("pasting a list into the Kroger cart", () => {
     await user.click(await screen.findByRole("button", { name: "More eggs" }));
     await user.click(screen.getByRole("button", { name: "Take ground beef off this order" }));
     expect(within(row("ground beef")).getByText("Taken off this order")).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole("combobox"), "DELIVERY");
+    // Delivery unless asked otherwise.
+    expect(screen.getByRole("combobox")).toHaveValue("DELIVERY");
+    await user.selectOptions(screen.getByRole("combobox"), "PICKUP");
     await user.click(screen.getByRole("button", { name: "Send 2 items to Kroger" }));
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/paste/add")).toHaveLength(1));
     expect(backend.requestsTo("POST /api/cart/paste/add")[0].body).toEqual({
       text: "milk\neggs x2\n2 lb ground beef\nsaffron",
-      modality: "DELIVERY",
+      modality: "PICKUP",
       quantities: { egg: 3 },
       removed: ["ground-beef"],
     });

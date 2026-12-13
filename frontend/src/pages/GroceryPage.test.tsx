@@ -30,9 +30,14 @@ function loadedRange(backend: MockBackend): [string, string] {
   return [last.searchParams.get("start")!, last.searchParams.get("end")!];
 }
 
-/** The row for an item, as a shopper sees it: checkbox, name, amounts. */
+/** The row for an item, as a shopper sees it: name, amounts, "Have it". */
 function row(name: string): HTMLElement {
   return screen.getByText(name).closest<HTMLElement>(".grocery-item")!;
+}
+
+/** The row's one mark, as it reads before it is pressed. */
+function haveIt(name: string): HTMLElement {
+  return screen.getByRole("button", { name: `${name}: have it already` });
 }
 
 /** The "for Curry, Tacos" links on an item's row, in the order they read. */
@@ -41,18 +46,34 @@ function recipeLinks(name: string): HTMLAnchorElement[] {
 }
 
 describe("GroceryPage", () => {
-  it("marks a line whose ingredient has a note without ticking it", async () => {
-    mockBackend({
+  it("marks a line whose ingredient has a note without marking the line", async () => {
+    const backend = mockBackend({
       "GET /api/grocery-list": groceryList({
         items: [groceryItem({ key: "soba-noodle", name: "soba noodles", note: "Check the label." })],
       }),
+      "POST /api/grocery-list/mark": undefined,
     });
     const { user } = renderApp(WEEK);
 
     await user.click(await screen.findByRole("button", { name: "Note about soba noodles" }));
 
     expect(screen.getByRole("note")).toHaveTextContent("Check the label.");
-    expect(within(row("soba noodles")).getByRole("checkbox")).not.toBeChecked();
+    expect(row("soba noodles")).not.toHaveClass("have");
+    expect(backend.requestsTo("POST /api/grocery-list/mark")).toHaveLength(0);
+  });
+
+  it("offers one mark per line, not a checkbox beside it", async () => {
+    // A tick and "Have it" did the same job, and only one is wanted (ADR 14).
+    mockBackend({
+      "GET /api/grocery-list": groceryList({
+        items: [groceryItem({ key: "chicken", name: "chicken thighs" })],
+      }),
+    });
+    renderApp(WEEK);
+    await screen.findByText("chicken thighs");
+
+    expect(within(row("chicken thighs")).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(haveIt("chicken thighs")).toBeInTheDocument();
   });
 
   it("defaults to the current week", async () => {
@@ -179,8 +200,8 @@ describe("GroceryPage", () => {
     ]);
   });
 
-  it("opens the recipe on that ingredient without ticking the item off", async () => {
-    // The links sit beside a checkbox whose label used to swallow clicks on
+  it("opens the recipe on that ingredient without marking the line", async () => {
+    // The links once sat beside a checkbox whose label swallowed clicks on
     // anything inside it, so a tap meant for the recipe crossed the line out.
     const backend = mockBackend({
       "GET /api/grocery-list": groceryList({
@@ -321,10 +342,8 @@ describe("GroceryPage", () => {
     await waitFor(() =>
       expect(backend.requestsTo("PUT /api/pantry/7")[0].body).toEqual({ in_stock: false }),
     );
-    // It comes back as a normal line to tick off at the shop.
-    await waitFor(() =>
-      expect(within(row("rice")).getByRole("checkbox")).toBeInTheDocument(),
-    );
+    // It comes back as a normal line to buy.
+    await waitFor(() => expect(haveIt("rice")).toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Buy anyway" })).not.toBeInTheDocument();
   });
 
@@ -345,48 +364,6 @@ describe("GroceryPage", () => {
     expect(screen.getByRole("button", { name: "Buy anyway" })).toBeInTheDocument();
   });
 
-  it("ticks an item off immediately, then tells the server", async () => {
-    // Waiting for a round trip in a supermarket aisle feels broken.
-    let release: () => void = () => {};
-    const backend = mockBackend({
-      "GET /api/grocery-list": groceryList({
-        items: [groceryItem({ key: "chicken", name: "chicken thighs" })],
-      }),
-      "POST /api/grocery-list/mark": () => new Promise<undefined>((r) => (release = () => r(undefined))),
-    });
-    const { user } = renderApp(WEEK);
-    await screen.findByText("chicken thighs");
-
-    await user.click(within(row("chicken thighs")).getByRole("checkbox"));
-
-    expect(within(row("chicken thighs")).getByRole("checkbox")).toBeChecked();
-    expect(backend.requestsTo("POST /api/grocery-list/mark")[0].body).toEqual({
-      key: "chicken",
-      status: "bought",
-    });
-    release();
-  });
-
-  it("unticks an item that was already checked", async () => {
-    const backend = mockBackend({
-      "GET /api/grocery-list": groceryList({
-        items: [groceryItem({ key: "chicken", name: "chicken thighs", status: "bought" })],
-      }),
-      "POST /api/grocery-list/mark": undefined,
-    });
-    const { user } = renderApp(WEEK);
-    await screen.findByText("chicken thighs");
-
-    await user.click(within(row("chicken thighs")).getByRole("checkbox"));
-
-    await waitFor(() =>
-      expect(backend.requestsTo("POST /api/grocery-list/mark")[0].body).toEqual({
-        key: "chicken",
-        status: "to_buy",
-      }),
-    );
-  });
-
   it("starts a new trip, clearing every mark, and reloads", async () => {
     const backend = mockBackend({
       "GET /api/grocery-list": groceryList({ items: [groceryItem()] }),
@@ -403,10 +380,8 @@ describe("GroceryPage", () => {
     await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2));
   });
 
-  it("lets a line be marked as already at home, without ticking it", async () => {
-    // Enough avocados on the counter is not the same as avocados in the
-    // trolley: the line is not struck through, and the estimate and the
-    // cart both leave it out.
+  it("marks a line as already at home at once, then tells the server", async () => {
+    // Waiting for a round trip feels broken, so the mark is shown first.
     // Held open so the optimistic mark can be seen before the server answers.
     let release: () => void = () => {};
     const backend = mockBackend({
@@ -419,9 +394,8 @@ describe("GroceryPage", () => {
     const { user } = renderApp(WEEK);
     await screen.findByText("avocados");
 
-    await user.click(screen.getByRole("button", { name: "avocados: have it already" }));
+    await user.click(haveIt("avocados"));
 
-    expect(within(row("avocados")).getByRole("checkbox")).not.toBeChecked();
     expect(row("avocados")).toHaveClass("have");
     expect(within(row("avocados")).getByText("have it")).toBeInTheDocument();
     expect(backend.requestsTo("POST /api/grocery-list/mark")[0].body).toEqual({
@@ -507,9 +481,9 @@ describe("GroceryPage", () => {
     expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2);
   });
 
-  it("keeps a tick the server never took, and says it is unsaved", async () => {
-    // Mid-aisle the mark means "it is in the cart". Taking it back because the
-    // signal went would lose the one thing the shopper actually did.
+  it("keeps a mark the server never took, and says it is unsaved", async () => {
+    // Taking it back because the signal went would lose the one thing the
+    // shopper actually did.
     mockBackend({
       "GET /api/grocery-list": groceryList({
         items: [groceryItem({ key: "chicken", name: "chicken thighs" })],
@@ -519,9 +493,9 @@ describe("GroceryPage", () => {
     const { user } = renderApp(WEEK);
     await screen.findByText("chicken thighs");
 
-    await user.click(within(row("chicken thighs")).getByRole("checkbox"));
+    await user.click(haveIt("chicken thighs"));
 
-    expect(within(row("chicken thighs")).getByRole("checkbox")).toBeChecked();
+    expect(row("chicken thighs")).toHaveClass("have");
     expect(await screen.findByText(/1 mark not saved yet/)).toBeInTheDocument();
   });
 
@@ -541,7 +515,7 @@ describe("GroceryPage", () => {
     });
     const { user } = renderApp(WEEK);
     await screen.findByText("chicken thighs");
-    await user.click(within(row("chicken thighs")).getByRole("checkbox"));
+    await user.click(haveIt("chicken thighs"));
     await screen.findByText(/1 mark not saved yet/);
 
     reachable = true;
@@ -550,13 +524,13 @@ describe("GroceryPage", () => {
     await waitFor(() =>
       expect(screen.queryByText(/not saved yet/)).not.toBeInTheDocument(),
     );
-    expect(within(row("chicken thighs")).getByRole("checkbox")).toBeChecked();
+    expect(row("chicken thighs")).toHaveClass("have");
     expect(backend.requestsTo("POST /api/grocery-list/mark")).toHaveLength(2);
   });
 
-  it("does not let a later reload undo an unsaved tick", async () => {
-    // Ticking a second item reloads the list, and the server's copy has never
-    // heard of the first tick.
+  it("does not let a later reload undo an unsaved mark", async () => {
+    // Marking a second item reloads the list, and the server's copy has never
+    // heard of the first mark.
     const backend = mockBackend({
       "GET /api/grocery-list": groceryList({
         items: [
@@ -572,12 +546,12 @@ describe("GroceryPage", () => {
     const { user } = renderApp(WEEK);
     await screen.findByText("chicken thighs");
 
-    await user.click(within(row("chicken thighs")).getByRole("checkbox"));
+    await user.click(haveIt("chicken thighs"));
     await screen.findByText(/1 mark not saved yet/);
-    await user.click(within(row("rice")).getByRole("checkbox"));
+    await user.click(haveIt("rice"));
 
     await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2));
-    expect(within(row("chicken thighs")).getByRole("checkbox")).toBeChecked();
+    expect(row("chicken thighs")).toHaveClass("have");
   });
 
   it("keeps the list on screen when refreshing it fails", async () => {
@@ -592,7 +566,7 @@ describe("GroceryPage", () => {
     const { user } = renderApp(WEEK);
     await screen.findByText("chicken thighs");
 
-    await user.click(within(row("chicken thighs")).getByRole("checkbox"));
+    await user.click(haveIt("chicken thighs"));
 
     expect(
       await screen.findByText(/Showing the last version that loaded/),

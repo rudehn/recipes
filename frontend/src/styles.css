@@ -3738,9 +3738,6 @@ body.has-install-hint .page {
 }
 
 .grocery-item {
-  /* The checkbox's own size, which the recipe line under the name is indented
-     by so it starts where the name does. */
-  --check-size: 19px;
   display: flex;
   align-items: flex-start;
   gap: var(--space-12);
@@ -3795,31 +3792,44 @@ body.has-install-hint .page {
 
 .grocery-entry .grocery-item { margin-bottom: 0; }
 
-/* The checkbox and the name, one target. Fills its line in .item-text (but for
-   a note mark beside the name), so the price sits at the far end of the row. */
-.grocery-check {
+/* The price column: the price, and the marks that say something about it.
+   The cell is the row's flex child, so this is where the sizing has to go.
+   Left to shrink, it collapsed to its narrowest and wrapped a product name
+   into a three-line ribbon with half the row empty beside it. A fixed width
+   rather than the content's own: sized to content, every row's price column
+   was a different width, and the "have it" button beside it landed somewhere
+   new on every row. The name column takes the slack, and the cap stops the
+   column crowding out the ingredient it belongs to on a narrow window. */
+.price-cell {
+  flex: 0 0 316px;
+  max-width: 44%;
   display: flex;
   align-items: flex-start;
-  gap: var(--space-12);
-  min-width: 0;
-  cursor: pointer;
+  /* The column is wider than most prices, so they sit at its far edge and
+     go on forming the column the eye can add up. */
+  justify-content: flex-end;
+  gap: var(--space-8);
 }
+
+/* The (!) of a hand pick and the $ of a cheaper product, stacked, level with
+   the price's first line. */
+.price-marks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  flex: none;
+  padding-top: var(--space-2);
+}
+
+.price-marks .note-mark-wrap { margin-inline-start: 0; }
 
 /* The price is the control: tapping it is how you disagree with the match. */
 .price-toggle {
   display: flex;
-  /* The button is the row's flex child, not the .item-price inside it, so
-     this is where the sizing has to go. Left to shrink, it collapsed to its
-     narrowest and wrapped a product name into a three-line ribbon with half
-     the row empty beside it. A fixed width rather than the content's own:
-     sized to content, every row's price column was a different width, and
-     the "have it" button beside it landed somewhere new on every row. The
-     name column takes the slack, and the cap stops the column crowding out
-     the ingredient it belongs to on a narrow window. */
-  flex: 0 0 300px;
-  max-width: 42%;
-  /* The column is wider than most prices, so they sit at its far edge and
-     go on forming the column the eye can add up. */
+  /* Sized to the price rather than the column, so the marks beside it sit
+     against the words they are about instead of across a gap. */
+  flex: 0 1 auto;
+  min-width: 0;
   justify-content: flex-end;
   background: none;
   border: 1px solid transparent;
@@ -3861,7 +3871,7 @@ body.has-install-hint .page {
 
 .alternative {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-12);
   width: 100%;
@@ -3877,7 +3887,13 @@ body.has-install-hint .page {
 
 .alternative:hover { background: var(--surface); }
 
-.alternative .product { min-width: 0; overflow-wrap: anywhere; }
+.alternative .product {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 .alternative .amount { font-weight: var(--weight-semibold); white-space: nowrap; }
 
@@ -3950,7 +3966,9 @@ body.has-install-hint .page {
 
 .cart-lines li {
   display: flex;
-  align-items: baseline;
+  /* Centred rather than on the baseline: a product's picture is taller than
+     its words, and on a baseline it stood above the name it belongs to. */
+  align-items: center;
   gap: var(--space-10);
   padding: var(--space-8) 0;
   border-top: 1px solid var(--line-soft);
@@ -4017,6 +4035,10 @@ body.has-install-hint .page {
 .cart-lines .product {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-10);
   text-align: right;
   font-size: var(--text-xs);
   color: var(--muted);
@@ -4151,9 +4173,31 @@ body.has-install-hint .page {
 
 .cart-connection .page-note { margin: 0; }
 
+/* The price and the picture of what it buys, side by side. */
+.priced {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-10);
+  min-width: 0;
+}
+
+/* Kroger's small picture of a package. Square and fixed, whatever Kroger
+   sends, so a row of them is a tidy column; on white, as Kroger shoots them,
+   so the dark theme does not leave a white tile floating. */
+.product-image {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  border: 1px solid var(--line-soft);
+}
+
 /* Right-aligned and narrow, so the prices form a column the eye can add up
    rather than sitting wherever each name happens to end. */
 .item-price {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -4181,17 +4225,12 @@ body.has-install-hint .page {
   max-width: 100%;
 }
 
-.grocery-item.checked { opacity: 0.55; }
-
-.grocery-item.checked .name { text-decoration: line-through; }
-
-/* Already at home. Dimmed like a ticked line, but not struck through: a strike
-   says "bought", and this line was not - it is simply no longer needed. */
+/* Already at home. Dimmed, not struck through: a strike says "bought", and
+   this line was not - it is simply no longer needed. */
 .grocery-item.have { opacity: 0.55; }
 
-/* The "have it" button, beside the tick rather than being one. Quiet, because
-   it is the second thing a row offers rather than the first, and never
-   shrinking: a squeezed button reads as a broken one. */
+/* The "have it" button, the row's one mark. Never shrinking: a squeezed
+   button reads as a broken one. */
 .grocery-item > .btn { flex: none; }
 
 /* Pressed while the line is set aside, so the row says so twice: once in the
@@ -4214,16 +4253,6 @@ body.has-install-hint .page {
 
 .grocery-item.stocked .btn { flex: none; }
 
-.grocery-item input[type="checkbox"] {
-  width: var(--check-size);
-  height: var(--check-size);
-  /* The browser's own side margins zeroed, so the box is exactly --check-size
-     and the recipe line under the name can be indented past it to the pixel. */
-  margin: var(--space-2) 0 0;
-  accent-color: var(--green);
-  flex: none;
-}
-
 .grocery-item .name { font-weight: var(--weight-semibold); }
 
 .grocery-item .amounts {
@@ -4235,12 +4264,6 @@ body.has-install-hint .page {
 .grocery-item .uses {
   color: var(--muted);
   font-size: var(--text-sm);
-}
-
-/* Indented past the checkbox, so it lines up under the name rather than under
-   the tick. Only where there is a checkbox: a stocked row has none. */
-.grocery-name-line:has(.grocery-check) + .uses {
-  padding-left: calc(var(--check-size) + var(--space-12));
 }
 
 /* Underlined, because "for Curry, Tacos" is a sentence and colour alone would
@@ -4274,17 +4297,6 @@ body.has-install-hint .page {
 
 /* The two tags together, when a pantry staple is also at home this week. */
 .grocery-item .pantry-tag + .have-tag { margin-left: 0; }
-
-/* "your pick": the product on this line was the shopper's own choice. Under
-   the price rather than beside it, so the column of prices stays a column. */
-.pick-tag {
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-bold);
-  color: var(--accent-ink);
-  white-space: nowrap;
-}
-
-.unmatched .pick-tag { margin-left: var(--space-6); }
 
 /* Why a number is doubtful, in the price column, on a recipe row, or in the
    "needs a look" fold. One look everywhere, so the same reason reads the same
@@ -4711,7 +4723,10 @@ body.has-install-hint .page {
 
 .modal-food:hover { background: var(--surface-2); }
 
-.modal-food .description { min-width: 0; overflow-wrap: anywhere; }
+.modal-food .description { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+/* With a picture the row centres on it instead of on the text's baseline. */
+.modal-food:has(.product-image) { align-items: center; }
 
 .modal-food .per { font-size: var(--text-sm); color: var(--muted); white-space: nowrap; }
 
@@ -5411,7 +5426,6 @@ body.has-install-hint .page {
 
   .stock-toggle { min-height: var(--tap); }
 
-  .grocery-item { --check-size: 22px; }
 
   .serv { gap: var(--space-8); }
 
@@ -5729,7 +5743,9 @@ body.has-install-hint .page {
     flex-wrap: wrap;
   }
 
-  .grocery-item .item-text { flex: 1 0 100%; }
+  /* The name and "Have it" share the first line, so the price and its
+     picture get the whole of the second rather than what the button leaves. */
+  .grocery-item .item-text { flex: 1 1 0; }
 
   .grocery-item .pantry-tag,
   .grocery-item .have-tag { margin-left: 0; }
@@ -5762,11 +5778,12 @@ body.has-install-hint .page {
 
   .cart-lines .product { flex: 1 0 100%; text-align: left; }
 
-  .price-toggle {
-    flex: 1;
+  .price-cell {
+    flex: 1 0 100%;
     max-width: 100%;
-    margin-left: 0;
   }
+
+  .price-toggle { margin-left: 0; }
 
   .pricing-summary .store { margin-left: 0; flex: 0 0 100%; }
 
@@ -6041,6 +6058,14 @@ body.has-install-hint .page {
 
 button.note-mark { cursor: pointer; }
 
+/* The $ of a cheaper product: green, the colour of money saved elsewhere in
+   the list, rather than the yellow of something to know. */
+.note-mark.saving {
+  border-color: var(--green);
+  background: var(--green-soft);
+  color: var(--green-ink);
+}
+
 /* The badge on a row of the Ingredients list sits after the name the same way. */
 .ingredient-entry .note-mark { margin-inline-start: var(--space-6); }
 
@@ -6087,6 +6112,32 @@ button.note-mark:focus-visible {
   font-weight: var(--weight-semibold);
 }
 
+/* An action in the popover rather than a link: drawn the same. */
+button.note-edit {
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* The cheaper product, with its picture, in the $ mark's popover. */
+.cheaper-product {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+
+.cheaper-cost {
+  display: block;
+  margin-top: var(--space-2);
+  font-weight: var(--weight-semibold);
+  color: var(--green-ink);
+}
+
 /* The grocery row's name and its note mark, on one line. */
 .grocery-name-line {
   display: flex;
@@ -6094,9 +6145,5 @@ button.note-mark:focus-visible {
   gap: var(--space-6);
   min-width: 0;
 }
-
-/* With no mark beside it the label fills the line, so the space after the
-   name ticks the item as it always has. */
-.grocery-name-line > .grocery-check:only-child { flex: 1 1 auto; }
 
 .grocery-name-line .note-mark-wrap { margin-block-start: var(--space-2); margin-inline-start: 0; }

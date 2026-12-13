@@ -156,9 +156,26 @@ describe("sending the grocery list to a Kroger cart", () => {
     expect(backend.requestsTo("POST /api/cart/add")[0].body).toEqual({
       start: "2026-07-27",
       end: "2026-08-02",
-      modality: "PICKUP",
+      modality: "DELIVERY",
       quantities: { egg: 2 },
     });
+  });
+
+  it("shows each product's picture, so the review can be checked at a glance", async () => {
+    withCart({
+      "GET /api/cart/preview": cartPlan({
+        lines: [cartLine({ name: "flour", image: "https://img.test/flour" })],
+      }),
+    });
+
+    const { user } = renderApp(WEEK);
+    await openReview(user);
+
+    const line = (await screen.findByText("for 2 cups")).closest("li")!;
+    expect(line.querySelector("img.product-image")).toHaveAttribute(
+      "src",
+      "https://img.test/flour",
+    );
   });
 
   it("does not let a quantity drop below one", async () => {
@@ -202,11 +219,11 @@ describe("sending the grocery list to a Kroger cart", () => {
     expect(backend.requestsTo("POST /api/cart/add")[0].body).toEqual({
       start: "2026-07-27",
       end: "2026-08-02",
-      modality: "PICKUP",
+      modality: "DELIVERY",
     });
   });
 
-  it("can ask for delivery instead", async () => {
+  it("can ask for pickup instead", async () => {
     const backend = withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
       "POST /api/cart/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
@@ -214,12 +231,14 @@ describe("sending the grocery list to a Kroger cart", () => {
 
     const { user } = renderApp(WEEK);
     await openReview(user);
-    await user.selectOptions(await screen.findByLabelText(/collect by/i), "DELIVERY");
+    // Delivery is the default; pickup is the one asked for.
+    expect(await screen.findByLabelText(/collect by/i)).toHaveValue("DELIVERY");
+    await user.selectOptions(screen.getByLabelText(/collect by/i), "PICKUP");
     await user.click(screen.getByRole("button", { name: /send 1 item to kroger/i }));
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(1));
     expect(backend.requestsTo("POST /api/cart/add")[0].body).toMatchObject({
-      modality: "DELIVERY",
+      modality: "PICKUP",
     });
   });
 
@@ -364,7 +383,7 @@ describe("sending the grocery list to a Kroger cart", () => {
     expect(screen.getByRole("button", { name: /send 1 item to kroger/i })).toBeEnabled();
   });
 
-  it("asks the server again when a checkmark changes under an open review", async () => {
+  it("asks the server again when a mark changes under an open review", async () => {
     const backend = withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
       "POST /api/grocery-list/mark": undefined,
@@ -375,7 +394,7 @@ describe("sending the grocery list to a Kroger cart", () => {
               ...flour,
               status:
                 backend.requestsTo("POST /api/grocery-list/mark").length > 0
-                  ? "bought"
+                  ? "have"
                   : "to_buy",
             },
             sugar,
@@ -388,9 +407,9 @@ describe("sending the grocery list to a Kroger cart", () => {
     await screen.findByText(/Kroger® All Purpose Flour/);
     const before = backend.requestsTo("GET /api/cart/preview").length;
 
-    await user.click(screen.getAllByRole("checkbox")[0]);
+    await user.click(screen.getByRole("button", { name: "flour: have it already" }));
 
-    // A review built from the old checkmarks describes a trip that is no
+    // A review built from the old marks describes a trip that is no
     // longer the one about to be ordered.
     await waitFor(() =>
       expect(backend.requestsTo("GET /api/cart/preview").length).toBeGreaterThan(before),
@@ -472,7 +491,7 @@ describe("sending the grocery list to a Kroger cart", () => {
     expect(backend.requestsTo("POST /api/cart/add")[0].body).toEqual({
       start: "2026-07-27",
       end: "2026-08-02",
-      modality: "PICKUP",
+      modality: "DELIVERY",
       resend: ["flour"],
     });
   });

@@ -303,6 +303,52 @@ def choose(
     return None
 
 
+def alike(current: Product, candidates: list[Product], canonical_key: str) -> list[Product]:
+    """The candidates that are the same thing to buy as `current`.
+
+    For saying a line could be had for less, which is only worth saying of a
+    product the shopper would take instead without a second thought: another
+    brand or size of chicken breast, never chicken wings. So a candidate has
+    to pass the bar `choose` holds an automatic pick to - its name ends in
+    the ingredient (ADR 12) - read with the same words `current` passes it
+    with, and be no further from the plain ingredient than `current` is: it
+    names no other food that `current` does not, and carries no more besides.
+
+    Nothing is offered against a product that is not the ingredient by these
+    rules, such as one a person picked from a search of their own words:
+    what it should be compared with is not known.
+
+    Only what could be bought today is returned: priced, on the shelf, with
+    a UPC for the cart, and food.
+    """
+    tokens = _tokens(canonical_key)
+    if not tokens:
+        return []
+    attempts = [Wanted.of(tokens, canonical_key)]
+    if reduced := _without_unit_words(tokens):
+        attempts.append(Wanted.of(reduced, canonical_key))
+    wanted = next((w for w in attempts if _is(current, w)), None)
+    if wanted is None:
+        return []
+
+    def distance(product: Product) -> tuple[bool, int]:
+        name = name_of(product.description, product.brand)
+        return (wanted.mentions_another_food(name), _slack(name.full, list(wanted.tokens)))
+
+    bar = distance(current)
+    return [
+        p
+        for p in candidates
+        if p.product_id != current.product_id
+        and p.regular is not None
+        and p.in_stock
+        and p.upc
+        and not _non_food(p)
+        and _is(p, wanted)
+        and distance(p) <= bar
+    ]
+
+
 async def _stored(
     session: AsyncSession, keys: list[str], location_id: str
 ) -> dict[str, IngredientProductMatch]:

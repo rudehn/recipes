@@ -1,4 +1,12 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { Link } from "react-router-dom";
 
 /** The least gap kept between an open note and the side of the screen, in px. */
@@ -23,10 +31,6 @@ function floor(): number {
  * 100% buckwheat"), kept once on its page and shown wherever a line is that
  * ingredient: a recipe, the cook checklist, the grocery list. The mark only
  * says there is one; the text waits for a tap so the line stays short.
- *
- * Its click goes no further than the mark. On the cook checklist it sits
- * beside a checkbox, and on the grocery list inside a row that ticks, and
- * reading a note must not tick the ingredient.
  */
 export function NoteMark({
   note,
@@ -38,6 +42,40 @@ export function NoteMark({
   name: string;
   /** Where "Edit note" goes. Absent, there is no link. */
   ingredientKey?: string | null;
+}) {
+  return (
+    <InfoMark label={`Note about ${name}`}>
+      <span className="note-text">{note}</span>
+      {ingredientKey && (
+        <Link className="note-edit" to={`/ingredients/${ingredientKey}`}>
+          Edit note
+        </Link>
+      )}
+    </InfoMark>
+  );
+}
+
+/**
+ * A small round mark that opens a few words on a tap: the (!) of a note, of a
+ * product the shopper chose, or the $ of a cheaper one.
+ *
+ * Its click goes no further than the mark. On the cook checklist it sits
+ * beside a checkbox, and on the grocery list beside controls of the row's
+ * own, and reading what it says must not set any of them off.
+ */
+export function InfoMark({
+  label,
+  glyph = "!",
+  tone = "note",
+  children,
+}: {
+  /** What the mark is, read out in place of its glyph. */
+  label: string;
+  glyph?: string;
+  /** "note" is the yellow (!); "saving" is green, for money to be saved. */
+  tone?: "note" | "saving";
+  /** What the mark opens. */
+  children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLSpanElement>(null);
@@ -119,13 +157,13 @@ export function NoteMark({
       <button
         ref={mark}
         type="button"
-        className="note-mark"
-        aria-label={`Note about ${name}`}
+        className={`note-mark${tone === "saving" ? " saving" : ""}`}
+        aria-label={label}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={toggle}
       >
-        !
+        {glyph}
       </button>
       {open && (
         <span
@@ -136,12 +174,7 @@ export function NoteMark({
           // Hidden for the one frame before it is measured, not drawn in the wrong place.
           style={place ?? { visibility: "hidden" }}
         >
-          <span className="note-text">{note}</span>
-          {ingredientKey && (
-            <Link className="note-edit" to={`/ingredients/${ingredientKey}`}>
-              Edit note
-            </Link>
-          )}
+          {children}
         </span>
       )}
     </span>

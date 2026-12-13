@@ -65,6 +65,9 @@ class Product:
     categories: tuple[str, ...] = ()
     # Kroger's own reading of the shelf, or "" when it says nothing.
     stock_level: str = ""
+    # A small picture of the package, or "" when Kroger has none. The words
+    # alone are often not enough to tell which bag on the shelf is meant.
+    image: str = ""
 
     @property
     def in_stock(self) -> bool:
@@ -119,6 +122,33 @@ def _number(value: Any) -> float | None:
     return None
 
 
+# The picture sizes Kroger offers, smallest that is still sharp first. Shown
+# at about 40px, so a thumbnail is enough even on a screen of double density.
+IMAGE_SIZES = ("thumbnail", "small", "medium")
+
+
+def _image(raw: dict[str, Any]) -> str:
+    """The package's front, small, or "" when Kroger sends no picture.
+
+    `images` is a list of perspectives ("front", "back", "left"...), each in
+    several sizes. The featured one is the front for nearly every product;
+    the front is preferred where nothing is featured.
+    """
+    images = [i for i in raw.get("images") or [] if isinstance(i, dict)]
+    if not images:
+        return ""
+    best = next(
+        (i for i in images if i.get("featured")),
+        next((i for i in images if i.get("perspective") == "front"), images[0]),
+    )
+    sizes = {
+        s.get("size"): s.get("url")
+        for s in best.get("sizes") or []
+        if isinstance(s, dict) and isinstance(s.get("url"), str)
+    }
+    return next((sizes[size] for size in IMAGE_SIZES if sizes.get(size)), "")
+
+
 def _product(raw: dict[str, Any]) -> Product | None:
     product_id = raw.get("productId")
     if not product_id:
@@ -143,6 +173,7 @@ def _product(raw: dict[str, Any]) -> Product | None:
         aisle=aisle,
         categories=categories,
         stock_level=stock_level if isinstance(stock_level, str) else "",
+        image=_image(raw),
     )
 
 
@@ -169,6 +200,27 @@ async def search(term: str, location_id: str, limit: int = MAX_LIMIT) -> list[Pr
     return _products(payload)
 
 
+# (location, term, limit) -> (expires at, results). See PRICE_TTL_SECONDS.
+_searched: dict[tuple[str, str, int], tuple[float, list[Product]]] = {}
+
+
+async def search_recent(term: str, location_id: str, limit: int = MAX_LIMIT) -> list[Product]:
+    """`search`, answered from memory when the same search ran lately.
+
+    For a page that asks the same thing on every reload - the grocery list's
+    cheaper-option check searches each line, and the list reloads on every
+    mark. Remembered as long as a price is, for the same reason.
+    """
+    key = (location_id, term, limit)
+    now = time.monotonic()
+    remembered = _searched.get(key)
+    if remembered is not None and remembered[0] > now:
+        return remembered[1]
+    found = await search(term, location_id, limit)
+    _searched[key] = (now + PRICE_TTL_SECONDS, found)
+    return found
+
+
 # (location, product id) -> (expires at, product). See PRICE_TTL_SECONDS.
 _recent: dict[tuple[str, str], tuple[float, Product]] = {}
 # (location, product id) -> expires at, for an id Kroger answered without:
@@ -191,6 +243,7 @@ _pending: dict[tuple[str, tuple[str, ...]], asyncio.Future[dict[str, Product]]] 
 def forget_prices() -> None:
     """Drop every remembered price and outage. For tests, and nothing else yet."""
     _recent.clear()
+    _searched.clear()
     _absent.clear()
     _failed_at.clear()
     _pending.clear()

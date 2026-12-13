@@ -386,6 +386,8 @@ class ItemPrice(BaseModel):
     # three times the figure on the shelf, and a package smaller than the
     # requirement has to be bought more than once.
     estimated: float | None = None
+    # A small picture of the package, Kroger's own, or "" when it has none.
+    image: str = ""
 
 
 class CostLine(BaseModel):
@@ -630,11 +632,10 @@ class GroceryPricing(BaseModel):
 
 
 # What a shopper has said about a line this trip. "to_buy" is the default and
-# is what the absence of a mark means. "bought" is the tick: in the trolley,
-# still paid for. "have" is the other answer - enough at home already - and
-# takes the line out of the estimate and the cart without striking it through
-# as bought.
-GroceryStatus = Literal["to_buy", "bought", "have"]
+# is what the absence of a mark means. "have" is the one mark - enough at home
+# already, or no longer needed - and takes the line out of the estimate and
+# the cart. There was once a tick as well; see ADR 14.
+GroceryStatus = Literal["to_buy", "have"]
 
 
 class GroceryItem(BaseModel):
@@ -694,6 +695,20 @@ class GroceryPrices(BaseModel):
 
     pricing: GroceryPricing | None = None
     lines: list[LinePricing]
+
+
+class CheaperOption(BaseModel):
+    """The same thing as a grocery line's product, for less this trip.
+
+    `product.estimated` is what it would cost to cover the week's amount,
+    worked out the way the line's own estimate is, and `saves` is the
+    difference. Only ever a product that is the same thing to buy - another
+    brand or size, never another cut (`matching.alike`).
+    """
+
+    key: str
+    product: ItemPrice
+    saves: float
 
 
 class GroceryMark(BaseModel):
@@ -757,6 +772,9 @@ class CartLine(BaseModel):
     # amount could not be related to the package, so it is one, and the
     # stepper is the shopper's to use knowingly.
     issue: LineIssue | None = None
+    # Kroger's picture of the package, so the review can be checked at a
+    # glance as well as read. "" when there is none.
+    image: str = ""
 
 
 # The most of one product a single send will order. There is no recipe that

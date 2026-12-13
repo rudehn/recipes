@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { api, type CostLine } from "../api";
 import { useDebounced } from "../useDebounced";
 import { useLoad } from "../useLoad";
+import { ProductImage } from "./ProductImage";
 import { Modal } from "./ui";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -83,6 +84,7 @@ export function ProductPickerModal({
               aria-pressed={chosen}
               onClick={() => onPick(option.product_id)}
             >
+              <ProductImage src={option.image} />
               <span className="description">
                 {option.description}
                 {option.size && ` · ${option.size}`}

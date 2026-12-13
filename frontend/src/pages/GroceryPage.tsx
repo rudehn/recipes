@@ -6,6 +6,7 @@ import {
   RECIPE_ISSUES,
   type CartLine,
   type CartResult,
+  type CheaperOption,
   type GroceryItem,
   type GroceryList,
   type GroceryPrices,
@@ -17,9 +18,10 @@ import {
   type Modality,
 } from "../api";
 import { CartStepper } from "../components/CartStepper";
-import { NoteMark } from "../components/NoteMark";
+import { InfoMark, NoteMark } from "../components/NoteMark";
 import { LoadFailure } from "../components/LoadError";
 import { PasteToCart } from "../components/PasteToCart";
+import { ProductImage } from "../components/ProductImage";
 import { Banner, Button, EmptyState, PageHead } from "../components/ui";
 import { addDays, formatWhen, fromISODate, startOfWeek, toISODate } from "../dates";
 import { CART_PROBLEM_LABELS, ISSUE_LABELS, unsizedLabel } from "../issues";
@@ -31,9 +33,9 @@ import { errorMessage, useLoad } from "../useLoad";
 /**
  * Marks the server has not accepted, by item key.
  *
- * This page is used in a grocery aisle, which is where the signal is worst, so
+ * This page is used in a kitchen or an aisle, where the signal can be poor, so
  * a failed mark is expected rather than exceptional. The mark stays on
- * screen: the shopper put the thing in the cart, and quietly taking the tick
+ * screen: the shopper said they have the thing, and quietly taking that
  * back would be the more damaging lie. Holding the intended state here instead
  * of only in the loaded list also means a later reload cannot silently undo it.
  */
@@ -156,10 +158,22 @@ export default function GroceryPage() {
     useCallback(() => api.groceryPrices(start, end), [start, end]),
   );
 
+  // Later still, and on its own: it costs a search a line where the prices
+  // cost one lookup for the whole list, so neither waits on it. Advice, so a
+  // failure is not reported either - the lines simply carry no $ mark.
+  const { data: cheaperOptions, reload: reloadCheaper } = useLoad(
+    useCallback(() => api.groceryCheaper(start, end), [start, end]),
+  );
+  const cheaper = useMemo(
+    () => new Map((cheaperOptions ?? []).map((option) => [option.key, option])),
+    [cheaperOptions],
+  );
+
   const reload = useCallback(() => {
     reloadList();
     reloadPrices();
-  }, [reloadList, reloadPrices]);
+    reloadCheaper();
+  }, [reloadList, reloadPrices, reloadCheaper]);
 
   // Asked separately rather than read off list.pricing, which is absent when
   // nothing could be matched - exactly the case where the alternatives are
@@ -211,19 +225,13 @@ export default function GroceryPage() {
     }
   }
 
-  function toggle(item: GroceryItem) {
-    return mark(item, item.status === "bought" ? "to_buy" : "bought");
-  }
-
   /**
    * "Have it": there is enough at home, so it is not bought and not paid for.
    *
-   * Its own mark rather than a tick, because a tick means the opposite - in
-   * the trolley, about to be paid for - and the estimate has to tell the two
-   * apart. And its own mark rather than a pantry entry, because it is only
-   * true of this week: avocados on the counter now say nothing about next
-   * week's list, and a pantry that thought otherwise would quietly set them
-   * aside forever.
+   * The one mark a line carries (ADR 14). Its own mark rather than a pantry
+   * entry, because it is only true of this week: avocados on the counter now
+   * say nothing about next week's list, and a pantry that thought otherwise
+   * would quietly set them aside forever.
    */
   function haveIt(item: GroceryItem) {
     return mark(item, item.status === "have" ? "to_buy" : "have");
@@ -262,9 +270,8 @@ export default function GroceryPage() {
   /**
    * Clear every mark at once.
    *
-   * Ticks and "have it" go together, because both are statements about one
-   * trip. "Have it" in particular is only true of the week it was said in,
-   * so it is not allowed to outlive the ticks it sits beside.
+   * "Have it" is only true of the week it was said in, so it does not
+   * outlive the trip.
    */
   async function newTrip() {
     if (await action.run(() => api.newGroceryTrip())) {
@@ -295,7 +302,7 @@ export default function GroceryPage() {
       <GroceryRow
         key={item.key}
         item={item}
-        onToggle={toggle}
+        cheaper={cheaper.get(item.key)}
         onHaveIt={haveIt}
         canPrice={canPrice}
         onMatched={reload}
@@ -742,7 +749,8 @@ function CartReview({
     loading,
     reload,
   } = useLoad(useCallback(() => api.cartPreview(start, end), [start, end]));
-  const [modality, setModality] = useState<Modality>("PICKUP");
+  // Delivery first, because it is how this household orders.
+  const [modality, setModality] = useState<Modality>("DELIVERY");
   const [quantities, setQuantities] = useState<ReadonlyMap<string, number>>(new Map());
   // Lines already sent this trip that the shopper wants again anyway.
   const [resend, setResend] = useState<ReadonlySet<string>>(new Set());
@@ -878,13 +886,16 @@ function CartReview({
                     )}
                   </span>
                   <span className="product" title={line.description}>
-                    {line.description}
-                    {line.size && ` · ${line.size}`}
-                    {line.issue === "unsized" && (
-                      // The count is one by default, not worked out, and the
-                      // stepper is the shopper's to use knowingly.
-                      <span className="why"> · {unsizedLabel(line.amounts.join(" + "), line.size)}</span>
-                    )}
+                    <ProductImage src={line.image} />
+                    <span className="product-text">
+                      {line.description}
+                      {line.size && ` · ${line.size}`}
+                      {line.issue === "unsized" && (
+                        // The count is one by default, not worked out, and the
+                        // stepper is the shopper's to use knowingly.
+                        <span className="why"> · {unsizedLabel(line.amounts.join(" + "), line.size)}</span>
+                      )}
+                    </span>
                   </span>
                 </li>
               );
@@ -909,8 +920,8 @@ function CartReview({
                 value={modality}
                 onChange={(e) => setModality(e.target.value as Modality)}
               >
-                <option value="PICKUP">Pickup</option>
                 <option value="DELIVERY">Delivery</option>
+                <option value="PICKUP">Pickup</option>
               </select>
             </label>
             <Button variant="primary" onClick={send} disabled={sending || sendingCount === 0}>
@@ -928,12 +939,10 @@ function CartReview({
 }
 
 /**
- * A line's price. Kroger's own description and size, shown as returned.
- *
- * Says when the product was the shopper's own choice. The choice is
- * remembered either way, and a remembered choice nobody can see is
- * indistinguishable from a guess - and "back to automatic" only makes sense
- * on a line that has left it.
+ * A line's price. Kroger's own description, size and picture, shown as
+ * returned. Whether the product was the shopper's own choice is said by the
+ * mark beside it (`PickMark`), which cannot go inside this: it is drawn in a
+ * button.
  */
 function ItemPriceTag({ item }: { item: GroceryItem }) {
   if (!item.price) return null;
@@ -947,17 +956,19 @@ function ItemPriceTag({ item }: { item: GroceryItem }) {
   // size rather than being replaced, because altering it is not allowed.
   const scaled = Math.abs(cost - shelf) >= 0.005;
   return (
-    <span className={`item-price${onSale ? " on-sale" : ""}`}>
-      <span className="amount">
-        {onSale && !scaled && <s>{money(regular)}</s>} {money(cost)}
+    <span className="priced">
+      <span className={`item-price${onSale ? " on-sale" : ""}`}>
+        <span className="amount">
+          {onSale && !scaled && <s>{money(regular)}</s>} {money(cost)}
+        </span>
+        <span className="product" title={description}>
+          {description}
+          {scaled ? ` · ${money(shelf)}${size ? ` / ${size}` : ""}` : size ? ` · ${size}` : ""}
+        </span>
+        {item.issue && <span className="issue-tag">{issueLabel(item.issue, item)}</span>}
+        {!in_stock && !item.issue && <span className="stock-tag">{ISSUE_LABELS.out_of_stock}</span>}
       </span>
-      <span className="product" title={description}>
-        {description}
-        {scaled ? ` · ${money(shelf)}${size ? ` / ${size}` : ""}` : size ? ` · ${size}` : ""}
-      </span>
-      {item.issue && <span className="issue-tag">{issueLabel(item.issue, item)}</span>}
-      {item.hand_picked && <span className="pick-tag">your pick</span>}
-      {!in_stock && !item.issue && <span className="stock-tag">{ISSUE_LABELS.out_of_stock}</span>}
+      <ProductImage src={item.price.image} />
     </span>
   );
 }
@@ -1141,8 +1152,11 @@ function Alternatives({
             onClick={() => onPick(option.product_id)}
           >
             <span className="product">
-              {option.description}
-              {option.size && ` · ${option.size}`}
+              <ProductImage src={option.image} />
+              <span className="product-text">
+                {option.description}
+                {option.size && ` · ${option.size}`}
+              </span>
             </span>
             <span className="amount">
               {option.promo !== null && <s>{money(option.regular)}</s>}{" "}
@@ -1169,15 +1183,78 @@ function Alternatives({
   );
 }
 
+/**
+ * The (!) beside a product the shopper chose by hand.
+ *
+ * It used to be a "your pick" tag, which read as a job still to do - choose
+ * it in the Kroger app - when it is the opposite: the choice is made, and it
+ * is what the estimate uses and what goes to the cart. A mark that explains
+ * itself on a tap says so without a word on every such row.
+ */
+function PickMark({ item, onForget }: { item: GroceryItem; onForget: () => void }) {
+  return (
+    <InfoMark label={`${item.name}: about your choice`}>
+      <span className="note-text">
+        {item.price
+          ? "You chose this product. The estimate uses it and Send to cart orders it, so there is nothing to change in the Kroger app."
+          : "You chose not to price this. It is left out of the estimate and not sent to the cart."}
+      </span>
+      <button type="button" className="note-edit" onClick={onForget}>
+        Back to the automatic pick
+      </button>
+    </InfoMark>
+  );
+}
+
+/**
+ * The $ beside a line whose product the store has for less.
+ *
+ * The same thing to buy - another brand or size, never another cut - and
+ * cheaper for the amount this week's meals need, by enough to be worth a
+ * look. Said, never done: switching is the shopper's tap, and it makes the
+ * product their pick like any other.
+ */
+function CheaperMark({
+  item,
+  option,
+  onSwitch,
+}: {
+  item: GroceryItem;
+  option: CheaperOption;
+  onSwitch: () => void;
+}) {
+  const { product } = option;
+  return (
+    <InfoMark label={`${item.name}: ${money(option.saves)} cheaper`} glyph="$" tone="saving">
+      <span className="note-text">Cheaper at your store for this week&rsquo;s amount:</span>
+      <span className="cheaper-product">
+        <ProductImage src={product.image} />
+        <span>
+          {product.description}
+          {product.size && ` · ${product.size}`}
+          <span className="cheaper-cost">
+            {money(product.estimated ?? product.promo ?? product.regular)}, saves{" "}
+            {money(option.saves)}
+          </span>
+        </span>
+      </span>
+      <button type="button" className="note-edit" onClick={onSwitch}>
+        Switch to it
+      </button>
+    </InfoMark>
+  );
+}
+
 function GroceryRow({
   item,
-  onToggle,
+  cheaper,
   onHaveIt,
   canPrice,
   onMatched,
 }: {
   item: GroceryItem;
-  onToggle: (item: GroceryItem) => void;
+  /** The same thing for less, when the store has it. */
+  cheaper?: CheaperOption;
   onHaveIt: (item: GroceryItem) => void;
   /** Whether a store is set, so there is anything to choose between. */
   canPrice: boolean;
@@ -1197,23 +1274,16 @@ function GroceryRow({
     onMatched();
   }
 
-  const bought = item.status === "bought";
   const have = item.status === "have";
-  const rowClass = `grocery-item${bought ? " checked" : ""}${have ? " have" : ""}`;
+  // Nothing to save on a line not being bought.
+  const saving = !have && cheaper && item.price ? cheaper : undefined;
 
   return (
     <div className="grocery-entry">
-      <div className={rowClass}>
+      <div className={`grocery-item${have ? " have" : ""}`}>
         <div className="item-text">
-          {/* The label wraps only the checkbox and the name. It used to wrap
-              the whole row, which would make a click on the price toggle tick
-              the item off as well - and the recipe links below would be the
-              same trap. */}
           <span className="grocery-name-line">
-            <label className="grocery-check">
-              <input type="checkbox" checked={bought} onChange={() => onToggle(item)} />
-              <ItemName item={item} />
-            </label>
+            <ItemName item={item} />
             <ItemNote item={item} />
           </span>
           <ItemUses item={item} />
@@ -1225,8 +1295,6 @@ function GroceryRow({
         {!canPrice && item.issue && (
           <span className="issue-tag">{issueLabel(item.issue, item)}</span>
         )}
-        {/* "Have it" sits beside the tick rather than being one, because it
-            means the opposite: not in the trolley, and not to be paid for. */}
         <Button
           size="small"
           aria-pressed={have}
@@ -1236,34 +1304,49 @@ function GroceryRow({
           {have ? "Need it" : "Have it"}
         </Button>
         {canPrice && (
-          <button
-            type="button"
-            className="price-toggle"
-            aria-expanded={open}
-            aria-label={
-              item.price
-                ? `${item.name}: ${item.price.description}${
-                    item.hand_picked ? ", your pick" : ""
-                  }. Choose a different product`
-                : item.hand_picked
-                  ? `${item.name}: not priced, your choice. Choose a product`
-                  : `${item.name}: not priced. Choose a product`
-            }
-            onClick={() => setOpen((wasOpen) => !wasOpen)}
-          >
-            {item.price ? (
-              <ItemPriceTag item={item} />
-            ) : (
-              <span className="unmatched">
-                {item.issue
-                  ? issueLabel(item.issue, item)
-                  : item.hand_picked
-                    ? "not priced"
-                    : ISSUE_LABELS.no_match}
-                {item.hand_picked && <span className="pick-tag">your pick</span>}
+          <div className="price-cell">
+            {/* Beside the price rather than in it: the price is a button, and
+                a mark is a button of its own. */}
+            {(item.hand_picked || saving) && (
+              <span className="price-marks">
+                {item.hand_picked && <PickMark item={item} onForget={forget} />}
+                {saving && (
+                  <CheaperMark
+                    item={item}
+                    option={saving}
+                    onSwitch={() => pick(saving.product.product_id)}
+                  />
+                )}
               </span>
             )}
-          </button>
+            <button
+              type="button"
+              className="price-toggle"
+              aria-expanded={open}
+              aria-label={
+                item.price
+                  ? `${item.name}: ${item.price.description}${
+                      item.hand_picked ? ", your pick" : ""
+                    }. Choose a different product`
+                  : item.hand_picked
+                    ? `${item.name}: not priced, your choice. Choose a product`
+                    : `${item.name}: not priced. Choose a product`
+              }
+              onClick={() => setOpen((wasOpen) => !wasOpen)}
+            >
+              {item.price ? (
+                <ItemPriceTag item={item} />
+              ) : (
+                <span className="unmatched">
+                  {item.issue
+                    ? issueLabel(item.issue, item)
+                    : item.hand_picked
+                      ? "not priced"
+                      : ISSUE_LABELS.no_match}
+                </span>
+              )}
+            </button>
+          </div>
         )}
       </div>
       {open && <Alternatives item={item} onPick={pick} onForget={forget} />}
