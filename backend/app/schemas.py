@@ -1035,6 +1035,46 @@ class PickOut(BaseModel):
     id: int
     week_start: date
     recipe: RecipeSummary
+    # Chosen by the app's week of suggestions rather than by the owner.
+    suggested: bool = False
+
+
+class SuggestIn(BaseModel):
+    """A week to suggest dinners for, and the owner's today: the server's
+    clock may already be on tomorrow during a US evening."""
+
+    week_start: date
+    today: date
+
+
+class TurnDownIn(BaseModel):
+    today: date
+
+
+class SuggestionReason(BaseModel):
+    kind: Literal["share", "sale", "fresh"]
+    text: str
+
+
+class SuggestionNote(BaseModel):
+    """Why a suggestion is in the week, and its estimated cost at its own
+    servings, null when too little of it can be priced to say."""
+
+    cost: float | None = None
+    reasons: list[SuggestionReason] = []
+
+
+class SuggestionsOut(BaseModel):
+    """What the Picks panel needs to offer suggestions for a week.
+
+    `offered` is false for a week already over. `open_nights` is how many
+    nights the next suggestion would fill. `notes` explain each suggested
+    pick, by pick id, against the week as it stands.
+    """
+
+    offered: bool
+    open_nights: int
+    notes: dict[int, SuggestionNote] = {}
 
 
 # Which side of a merge keeps a thing both sides have: the name being merged

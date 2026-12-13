@@ -20,6 +20,7 @@ from ..models import (
     Recipe,
     RecipeMeal,
     RecipeTag,
+    SuggestionShown,
 )
 from ..schemas import (
     MAX_TAG_FILTERS,
@@ -585,6 +586,7 @@ async def delete_recipe(recipe_id: int, session: AsyncSession = Depends(get_sess
     )
     await session.execute(delete(MealRepeat).where(MealRepeat.recipe_id == recipe_id))
     await session.execute(delete(PlanPick).where(PlanPick.recipe_id == recipe_id))
+    await session.execute(delete(SuggestionShown).where(SuggestionShown.recipe_id == recipe_id))
     await session.delete(recipe)
     await session.commit()
 

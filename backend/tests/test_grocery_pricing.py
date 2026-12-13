@@ -33,6 +33,7 @@ LOCATION = "01400765"
 DAY = date(2026, 8, 17)
 
 _real_get = httpx.AsyncClient.get
+_real_post = httpx.AsyncClient.post
 
 
 def catalog_entry(
@@ -123,6 +124,9 @@ def catalog(monkeypatch):
     fake = FakeCatalog()
 
     async def fake_post(self, path, **kwargs):
+        # Only Kroger is faked: a test's own requests to the app go through.
+        if not str(self.base_url).startswith(kroger.API_BASE):
+            return await _real_post(self, path, **kwargs)
         return httpx.Response(
             200,
             json={"access_token": "token-1", "expires_in": 1800},

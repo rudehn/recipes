@@ -13,6 +13,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    false,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -275,9 +276,28 @@ class PlanPick(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     week_start: Mapped[date] = mapped_column(Date, index=True)
     recipe_id: Mapped[int] = mapped_column(ForeignKey("recipes.id", ondelete="CASCADE"))
+    # Chosen by the app rather than the owner: open to replacement until it is
+    # on the plan. Picking it by hand makes it the owner's.
+    suggested: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     recipe: Mapped[Recipe] = relationship(lazy="selectin")
+
+
+class SuggestionShown(Base):
+    """A recipe a week's suggestions have offered, and whether it was turned
+    down. "A different week" avoids what was just shown; a recipe turned
+    down is not offered again that week. Keyed by the week's Monday and,
+    like picks, never carried over.
+    """
+
+    __tablename__ = "suggestions_shown"
+
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    recipe_id: Mapped[int] = mapped_column(
+        ForeignKey("recipes.id", ondelete="CASCADE"), primary_key=True
+    )
+    turned_down: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class MealRepeat(Base):
