@@ -13,7 +13,7 @@ export function EmptyState({
   role,
   children,
 }: {
-  glyph: string;
+  glyph: ReactNode;
   title: ReactNode;
   /** `alert` when this is standing in for content that failed to load. */
   role?: "alert";
