@@ -4,7 +4,9 @@
 #   recipes.sh search <dish>          search the curated sites; one draft per result
 #   recipes.sh read <url>             read any recipe page into a draft
 #   recipes.sh show <n>               a draft's ingredients and steps
-#   recipes.sh save <n> [tag ...]     save draft n with exactly these tags, plus its photo
+#   recipes.sh save <n> [tag ...]     save draft n with exactly these tags, plus its photo;
+#                                     a "meal:<breakfast|lunch|dinner|snack>" argument is a meal,
+#                                     and any given replace the draft's suggested meals
 #
 # Drafts are the importer's own output, kept as files and saved untouched, so
 # nothing is retyped between reading a recipe and saving it. A summary line is
@@ -49,7 +51,7 @@ summarize() {
     total_minutes: (if .prep_minutes == null and .cook_minutes == null then null
                     else ((.prep_minutes // 0) + (.cook_minutes // 0)) end),
     servings, ingredients: (.ingredients | length),
-    suggested_tags: .tags,
+    suggested_tags: .tags, suggested_meals: .meals,
     already_saved: (if .saved_recipe_id then "\($app)/recipes/\(.saved_recipe_id)" else null end)
   }' "$DRAFTS/$1.json"
 }
@@ -92,7 +94,11 @@ case "$cmd" in
       saved="$(post /import/recipe "$(jq -n --arg u "$url" '{url: $u}')" | jq -r '.saved_recipe_id // empty')"
       [[ -z "$saved" ]] || die "already in the recipe box: $APP/recipes/$saved"
     fi
-    body="$(jq '.tags = $ARGS.positional' "$file" --args "$@")"
+    # "meal:dinner" names a meal; anything else is a tag. Meals given replace
+    # the ones the page suggested; none given keeps the page's.
+    body="$(jq '($ARGS.positional | map(select(startswith("meal:")) | ltrimstr("meal:"))) as $meals
+      | .tags = ($ARGS.positional | map(select(startswith("meal:") | not)))
+      | if ($meals | length) > 0 then .meals = $meals else . end' "$file" --args "$@")"
     recipe="$(post /recipes "$body")"
     id="$(jq -r .id <<<"$recipe")"
     # A saved draft points at its recipe, so saving it twice is refused.
@@ -107,7 +113,7 @@ case "$cmd" in
       fi
     fi
     jq -c --arg link "$APP/recipes/$id" --arg photo "$photo" \
-      '{saved: .title, link: $link, tags, photo: $photo}' <<<"$recipe"
+      '{saved: .title, link: $link, tags, meals, photo: $photo}' <<<"$recipe"
     ;;
   *)
     sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
