@@ -5,10 +5,12 @@ import {
   api,
   imageUrl,
   type Ingredient,
+  type Meal,
   type RecipeDraft,
   type RecipeInput,
   type RecipePart,
 } from "../api";
+import { MEAL_LABELS, MEALS } from "../components/planner/plan";
 import { TagInput } from "../components/TagInput";
 import {
   Banner,
@@ -147,6 +149,7 @@ export default function RecipeFormPage() {
     setRowMoved(`${name} moved to ${to + 1} of ${rows.length}`);
   });
   const [tags, setTags] = useState<string[]>([]);
+  const [meals, setMeals] = useState<Meal[]>([]);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [existingImage, setExistingImage] = useState<string | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
@@ -187,6 +190,7 @@ export default function RecipeFormPage() {
         setCook(r.cook_minutes?.toString() ?? "");
         setServings(r.servings?.toString() ?? "");
         setTags(r.tags);
+        setMeals(r.meals);
         setExistingImage(r.image_filename);
         setRows(toRows(r.ingredients));
         setSourceUrl(r.source_url ?? "");
@@ -205,6 +209,7 @@ export default function RecipeFormPage() {
     // Suggestions from the page, shown as chips like any other tag: they
     // are the person's to drop, and nothing is tagged until they save.
     setTags(draft.tags);
+    setMeals(draft.meals);
     // A photo from an earlier draft was that recipe's, so it goes either way.
     // One chosen by hand goes only for a draft that brings its own: pasted
     // text never does, and reading it again must not take the choice away.
@@ -323,6 +328,7 @@ export default function RecipeFormPage() {
       servings: servings.trim() === "" ? null : Number(servings),
       ingredients,
       tags,
+      meals: MEALS.filter((meal) => meals.includes(meal)),
       // Like an ingredient's source line, sent only when there is one. A save
       // replaces the recipe, so an emptied field takes a stored link off.
       ...(source ? { source_url: source } : {}),
@@ -627,6 +633,27 @@ export default function RecipeFormPage() {
             + Add ingredient
           </Button>
         </Field>
+
+        <fieldset className="field meal-choices">
+          <legend>Meals</legend>
+          <span className="hint">Which meals this is for. Only dinners are suggested for the week.</span>
+          <div className="meal-choices-row">
+            {MEALS.map((meal) => (
+              <label key={meal}>
+                <input
+                  type="checkbox"
+                  checked={meals.includes(meal)}
+                  onChange={(e) =>
+                    setMeals((now) =>
+                      e.target.checked ? [...now, meal] : now.filter((m) => m !== meal),
+                    )
+                  }
+                />
+                {MEAL_LABELS[meal]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
 
         <Field
           label="Tags"

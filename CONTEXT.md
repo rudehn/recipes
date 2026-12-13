@@ -29,6 +29,14 @@ Avoid: single meal, standalone.
 **Skip**: a day a repeat does not happen on although its weekday says it would.
 Avoid: exception, removed day.
 
+**Meal (of a recipe)**: which of the Planner's slots a recipe is for (breakfast, lunch, dinner, snack), set by the owner on the recipe and stored apart from its tags.
+A recipe can be for several meals or none; only recipes for dinner are suggested for a week.
+Avoid: course, category, and tag, which is free text for search.
+
+**Suggestion**: a pick the app chose for a week's open night, open to replacement until it is on the plan.
+Picking it by hand makes it the owner's; turning it down keeps it out of that week's suggestions.
+Avoid: recommendation.
+
 **Label**: a marker the owner puts on planned meals ("Dad", "Kids", "Guests"), made and named by them.
 A meal carries any number of labels, and a repeat carries its labels to every day it falls on.
 Names are unique ignoring case.

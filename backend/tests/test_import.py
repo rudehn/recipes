@@ -6,6 +6,7 @@ from app.schemas import IngredientIn
 from app.services.lint import ingredient_issue
 from app.services.recipe_import import (
     RecipeNotFound,
+    meals_from_categories,
     parse_ingredient_line,
     parse_recipe_html,
 )
@@ -171,6 +172,24 @@ def _page_with(**fields: object) -> str:
 def test_category_and_cuisine_are_suggested_as_tags():
     html = _page_with(recipeCategory="Bread", recipeCuisine="American")
     assert parse_recipe_html(html, "https://x.test").tags == ["bread", "american"]
+
+
+def test_categories_map_to_meals():
+    assert meals_from_categories(["main course", "dinner", "appetizers", "dessert"]) == [
+        "dinner",
+        "snack",
+    ]
+    assert meals_from_categories(["brunch", "lunch", "entrée"]) == ["breakfast", "lunch", "dinner"]
+
+
+def test_a_page_category_becomes_the_drafts_meals():
+    draft = parse_recipe_html(_page_with(recipeCategory="Main Course "), "https://x.test")
+    assert draft.meals == ["dinner"]
+    assert draft.tags == ["main course"]
+
+
+def test_a_page_without_a_category_has_no_meals():
+    assert parse_recipe_html(SAMPLE_HTML, "https://x.test").meals == []
 
 
 def test_a_page_without_category_or_cuisine_suggests_no_tags():

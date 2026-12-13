@@ -5,6 +5,14 @@ import type { CellRef, Placing } from "./placing";
 
 export const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
 
+/** A meal's name as a heading or a choice shows it. */
+export const MEAL_LABELS: Record<Meal, string> = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+  dinner: "Dinner",
+  snack: "Snack",
+};
+
 /** The meals of one day's one meal slot, keyed by cellKey. */
 export type Cells = Map<string, PlannedMeal[]>;
 

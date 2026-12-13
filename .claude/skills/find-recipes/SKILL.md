@@ -17,6 +17,7 @@ $S search "<dish>"        # the curated sites: one summary line per draft
 $S read "<url>"           # any recipe page: one summary line
 $S show <n>               # a draft's ingredients and steps
 $S save <n> [tag ...]     # save draft n with exactly these tags; prints the app link
+                         # (meal:dinner etc. among them sets its meals)
 ```
 
 ## Steps
@@ -40,9 +41,10 @@ $S save <n> [tag ...]     # save draft n with exactly these tags; prints the app
 4. **Wait for the user to pick.**
    Save only the drafts the user names.
    For each, propose tags: start from its `suggested_tags`, which are already spelled the way the box spells them, and add a course or cuisine tag only when it is plainly missing.
-   Show the tags and let the user change them in the same reply they pick in; if they pick without commenting on tags, use the ones you proposed.
+   Propose its meals too (breakfast, lunch, dinner, snack): start from `suggested_meals`, and when that is empty pick the obvious one (a main is dinner); only dinners are suggested for the week.
+   Show the tags and meals and let the user change them in the same reply they pick in; if they pick without commenting, use the ones you proposed.
 
-5. **Save** each pick with `save <n> <tags...>`, and report the link it prints and whether the photo came with it.
+5. **Save** each pick with `save <n> <tags...> meal:<meal>...`, and report the link it prints and whether the photo came with it.
    A draft that is already in the box is refused by the script; give the user the link to their copy instead.
    Done when every pick is either saved with its link or reported with the reason it was not.
 

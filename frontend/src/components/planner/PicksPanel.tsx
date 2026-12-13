@@ -1,7 +1,20 @@
 import { useCallback, useId, useMemo, useState, type DragEvent } from "react";
 
-import { api, imageUrl, type PlanPick, type PlannedMeal, type RecipeSummary } from "../../api";
-import { EMPTY_SEARCH, isEmpty, toFilters, type Search } from "../../recipeSearch";
+import {
+  api,
+  imageUrl,
+  type PlanPick,
+  type PlannedMeal,
+  type RecipeSummary,
+  type SuggestionNote,
+} from "../../api";
+import { toISODate } from "../../dates";
+import {
+  EMPTY_SEARCH,
+  isEmpty,
+  toFilters,
+  type Search,
+} from "../../recipeSearch";
 import { useAction } from "../../useAction";
 import { useAppliedSearch } from "../../useAppliedSearch";
 import { useLoad } from "../../useLoad";
@@ -18,7 +31,8 @@ const RESULTS = 8;
 function Thumb({ recipe }: { recipe: RecipeSummary }) {
   const url = imageUrl(recipe.image_filename);
   // Not a drag of its own: the row it is in is what is dragged.
-  if (url) return <img className="pick-thumb" src={url} alt="" draggable={false} />;
+  if (url)
+    return <img className="pick-thumb" src={url} alt="" draggable={false} />;
   return (
     <span className="pick-thumb" aria-hidden="true">
       🍽️
@@ -32,16 +46,48 @@ function Thumb({ recipe }: { recipe: RecipeSummary }) {
  * drag of the row from a press on the button's own box, only from something
  * inside it.
  */
-function PickFace({ recipe, days = [] }: { recipe: RecipeSummary; days?: string[] }) {
+function PickFace({
+  recipe,
+  days = [],
+  note,
+}: {
+  recipe: RecipeSummary;
+  days?: string[];
+  /** Why a suggestion is in the week, and what it costs. */
+  note?: SuggestionNote;
+}) {
   return (
     <span className="pick-face">
       <Thumb recipe={recipe} />
       <span className="pick-text">
         <span className="pick-title">{recipe.title}</span>
-        {days.length > 0 && <span className="pick-days">{days.join(", ")}</span>}
+        {days.length > 0 && (
+          <span className="pick-days">{days.join(", ")}</span>
+        )}
+        {note && (note.cost !== null || note.reasons.length > 0) && (
+          <span className="pick-why">
+            {note.cost !== null && (
+              <span className="pick-cost">est. ${note.cost.toFixed(2)}</span>
+            )}
+            {note.reasons.map((r) => (
+              <span key={r.text}>{r.text}</span>
+            ))}
+          </span>
+        )}
       </span>
     </span>
   );
+}
+
+/** What the suggest button says, or nothing for a week already over. */
+function suggestLabel(
+  offered: boolean,
+  openNights: number,
+  hasSuggestions: boolean,
+) {
+  if (!offered) return null;
+  if (openNights === 0) return "Every night has a dinner";
+  return hasSuggestions ? "Suggest a different week" : "Suggest dinners";
 }
 
 /**
@@ -83,7 +129,9 @@ export function PicksPanel({
   const { data: found, error: searchError } = useLoad(
     useCallback(
       async () =>
-        isEmpty(applied) ? null : api.listRecipes({ ...toFilters(applied), per_page: RESULTS }),
+        isEmpty(applied)
+          ? null
+          : api.listRecipes({ ...toFilters(applied), per_page: RESULTS }),
       [applied],
     ),
   );
@@ -100,18 +148,63 @@ export function PicksPanel({
     () => loadedPicks?.filter((p) => p.week_start === week) ?? [],
     [loadedPicks, week],
   );
-  const picked = new Set(picks.map((p) => p.recipe.id));
+  // A suggestion is still offered with +: adding it makes it the owner's.
+  const picked = new Set(
+    picks.filter((p) => !p.suggested).map((p) => p.recipe.id),
+  );
+
+  // Asked again whenever the week's meals or picks change: placing a dinner
+  // closes a night, and the reasons read the week as it now stands.
+  const weekShape = meals
+    .map((m) => `${m.key}:${m.meal}:${m.recipe.id}`)
+    .join(",");
+  const pickShape = picks.map((p) => `${p.id}:${p.suggested}`).join(",");
+  const { data: suggestions } = useLoad(
+    useCallback(
+      () => api.weekSuggestions(week, toISODate(new Date())),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the shapes stand for meals and picks
+      [week, weekShape, pickShape],
+    ),
+  );
+  const [suggesting, setSuggesting] = useState(false);
+  // The open nights the last suggestion was asked to fill, to say so when the
+  // box had too few dinners for them. Only after a suggestion, never on load.
+  // Kept with the week's shape it was asked for in, so placing a dinner or
+  // turning to another week retires it.
+  const [shortOf, setShortOf] = useState<{
+    shape: string;
+    nights: number;
+  } | null>(null);
+  const openSuggestions = picks.filter(
+    (p) => p.suggested && placedDays(p.recipe.id, meals).length === 0,
+  ).length;
+  const short =
+    shortOf !== null &&
+    shortOf.shape === `${week}|${weekShape}` &&
+    openSuggestions < shortOf.nights;
+  const label =
+    suggestions &&
+    suggestLabel(
+      suggestions.offered,
+      suggestions.open_nights,
+      picks.some(
+        (p) => p.suggested && placedDays(p.recipe.id, meals).length === 0,
+      ),
+    );
 
   const action = useAction();
   const headingId = useId();
 
-  const choosing = (r: RecipeSummary) => placing?.kind === "recipe" && placing.recipe.id === r.id;
-  const press = (r: RecipeSummary) => onPlacing(choosing(r) ? null : { kind: "recipe", recipe: r });
+  const choosing = (r: RecipeSummary) =>
+    placing?.kind === "recipe" && placing.recipe.id === r.id;
+  const press = (r: RecipeSummary) =>
+    onPlacing(choosing(r) ? null : { kind: "recipe", recipe: r });
   // A row is dragged whole, from its picture, title or button alike.
   const dragRow = (r: RecipeSummary) =>
     onDrag && {
       draggable: true,
-      onDragStart: (event: DragEvent) => startDrag(event, { kind: "recipe", recipe: r }, onDrag),
+      onDragStart: (event: DragEvent) =>
+        startDrag(event, { kind: "recipe", recipe: r }, onDrag),
     };
 
   async function add(recipeId: number) {
@@ -122,8 +215,42 @@ export function PicksPanel({
     if (!ok || !saved) return;
     const pick = saved;
     if (loadedPicks === null) reloadPicks();
-    // Picking a recipe twice answers the pick it already has.
-    else setPicks((prev) => (prev && !prev.some((p) => p.id === pick.id) ? [...prev, pick] : prev));
+    // Picking a recipe twice answers the pick it already has, which is now
+    // the owner's if it was a suggestion.
+    else
+      setPicks((prev) =>
+        prev && prev.some((p) => p.id === pick.id)
+          ? prev.map((p) => (p.id === pick.id ? pick : p))
+          : prev && [...prev, pick],
+      );
+  }
+
+  async function suggest() {
+    setSuggesting(true);
+    let weekPicks: PlanPick[] | undefined;
+    await action.run(async () => {
+      weekPicks = await api.suggestDinners(week, toISODate(new Date()));
+    });
+    setSuggesting(false);
+    if (weekPicks) {
+      setPicks(weekPicks);
+      setShortOf(
+        suggestions
+          ? { shape: `${week}|${weekShape}`, nights: suggestions.open_nights }
+          : null,
+      );
+    }
+  }
+
+  function turnDown(pick: PlanPick) {
+    setShortOf(null);
+    const before = loadedPicks;
+    setPicks((prev) => prev && prev.filter((p) => p.id !== pick.id));
+    void action.run(
+      async () =>
+        setPicks(await api.turnDownPick(pick.id, toISODate(new Date()))),
+      () => setPicks(before),
+    );
   }
 
   function remove(pick: PlanPick) {
@@ -188,16 +315,30 @@ export function PicksPanel({
               </li>
             ))}
           </ul>
-          {found.items.length === 0 && <p className="picks-note">No recipes found.</p>}
+          {found.items.length === 0 && (
+            <p className="picks-note">No recipes found.</p>
+          )}
         </>
       )}
       {!isEmpty(applied) && searchError && (
-        <p className="picks-note">Could not search your recipes. {searchError}</p>
+        <p className="picks-note">
+          Could not search your recipes. {searchError}
+        </p>
       )}
 
       <h2 className="picks-heading" id={headingId}>
         This week's picks
       </h2>
+      {label && (
+        <button
+          type="button"
+          className="btn small picks-suggest"
+          disabled={suggesting || suggestions?.open_nights === 0}
+          onClick={suggest}
+        >
+          {suggesting ? "Suggesting…" : label}
+        </button>
+      )}
       {/* Always there, so a pick added to an empty week lands in the list a
           reader already found rather than one that appears around it. */}
       <ul className="pick-list" aria-labelledby={headingId}>
@@ -215,13 +356,29 @@ export function PicksPanel({
                 aria-pressed={choosing(p.recipe)}
                 onClick={() => press(p.recipe)}
               >
-                <PickFace recipe={p.recipe} days={days} />
+                <PickFace
+                  recipe={p.recipe}
+                  days={days}
+                  // Once placed, the choice is made: the plan shows its cost.
+                  note={
+                    p.suggested && days.length === 0
+                      ? suggestions?.notes[p.id]
+                      : undefined
+                  }
+                />
               </button>
               <button
                 type="button"
                 className="pick-act"
-                aria-label={`Remove ${p.recipe.title} from picks`}
-                onClick={() => remove(p)}
+                aria-label={
+                  p.suggested && days.length === 0
+                    ? `Not this week: ${p.recipe.title}`
+                    : `Remove ${p.recipe.title} from picks`
+                }
+                title={
+                  p.suggested && days.length === 0 ? "Not this week" : undefined
+                }
+                onClick={() => (p.suggested ? turnDown(p) : remove(p))}
               >
                 ✕
               </button>
@@ -229,12 +386,23 @@ export function PicksPanel({
           );
         })}
       </ul>
-      {loadedPicks !== null && picks.length === 0 && (
+      {short && (
         <p className="picks-note">
-          Search for a recipe and press + to pick it for this week, then press it to place it.
+          Only {openSuggestions} {openSuggestions === 1 ? "dinner" : "dinners"}{" "}
+          to suggest. Mark more recipes for Dinner to fill the rest.
         </p>
       )}
-      {picksError && <p className="picks-note">Could not load this week's picks. {picksError}</p>}
+      {loadedPicks !== null && picks.length === 0 && (
+        <p className="picks-note">
+          Search for a recipe and press + to pick it for this week, then press
+          it to place it.
+        </p>
+      )}
+      {picksError && (
+        <p className="picks-note">
+          Could not load this week's picks. {picksError}
+        </p>
+      )}
     </aside>
   );
 }

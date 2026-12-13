@@ -18,7 +18,9 @@ from ..models import (
     MealRepeatSkip,
     PlanPick,
     Recipe,
+    RecipeMeal,
     RecipeTag,
+    SuggestionShown,
 )
 from ..schemas import (
     MAX_TAG_FILTERS,
@@ -469,6 +471,7 @@ async def create_recipe(data: RecipeIn, session: AsyncSession = Depends(get_sess
             for pos, i in enumerate(data.ingredients)
         ],
         tag_rows=[RecipeTag(name=t) for t in data.normalized_tags()],
+        meal_rows=[RecipeMeal(meal=m) for m in data.normalized_meals()],
     )
     session.add(recipe)
     await session.commit()
@@ -502,6 +505,19 @@ def _sync_tags(recipe: Recipe, wanted: list[str]) -> None:
     for name in wanted:
         if name not in existing:
             recipe.tag_rows.append(RecipeTag(name=name))
+
+
+def _sync_meals(recipe: Recipe, wanted: list[str]) -> None:
+    """Reconcile a recipe's meal rows, touching only the difference, for the
+    reason `_sync_tags` gives: recipe_meals is unique on (recipe_id, meal)."""
+    keep = set(wanted)
+    for row in list(recipe.meal_rows):
+        if row.meal not in keep:
+            recipe.meal_rows.remove(row)
+    existing = {row.meal for row in recipe.meal_rows}
+    for meal in wanted:
+        if meal not in existing:
+            recipe.meal_rows.append(RecipeMeal(meal=meal))
 
 
 @router.get("/{recipe_id}/cost", response_model=RecipeCost | None)
@@ -546,6 +562,7 @@ async def update_recipe(
         for pos, i in enumerate(data.ingredients)
     ]
     _sync_tags(recipe, data.normalized_tags())
+    _sync_meals(recipe, data.normalized_meals())
     await session.commit()
     await session.refresh(recipe)
     return await recipe_out(session, recipe)
@@ -569,6 +586,7 @@ async def delete_recipe(recipe_id: int, session: AsyncSession = Depends(get_sess
     )
     await session.execute(delete(MealRepeat).where(MealRepeat.recipe_id == recipe_id))
     await session.execute(delete(PlanPick).where(PlanPick.recipe_id == recipe_id))
+    await session.execute(delete(SuggestionShown).where(SuggestionShown.recipe_id == recipe_id))
     await session.delete(recipe)
     await session.commit()
 

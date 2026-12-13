@@ -119,6 +119,15 @@ describe("RecipeDetailPage", () => {
     expect(screen.getByText("dinner")).toBeInTheDocument();
   });
 
+  it("shows the meals the recipe is for", async () => {
+    mockBackend({ "GET /api/recipes/:id": { ...curry, meals: ["lunch", "dinner"] } });
+    renderApp("/recipes/1");
+
+    await screen.findByRole("heading", { name: "Weeknight chicken curry" });
+    expect(screen.getByText("Lunch")).toBeInTheDocument();
+    expect(screen.getByText("Dinner")).toBeInTheDocument();
+  });
+
   it("shows a description written in paragraphs as paragraphs", async () => {
     mockBackend({
       "GET /api/recipes/:id": {

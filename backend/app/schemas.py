@@ -11,6 +11,7 @@ from pydantic import (
     model_validator,
 )
 
+from .models import MEAL_ORDER
 from .services.recipe_source import without_tracking
 from .services.repeats import from_mask
 
@@ -98,6 +99,8 @@ class RecipeIn(BaseModel):
     servings: int | None = Field(default=None, ge=1)
     ingredients: list[IngredientIn] = []
     tags: list[str] = []
+    # Which of the Planner's slots the recipe is for. Absent means none.
+    meals: list[Meal] = []
     # The page the recipe came from. Absent means none: this is a full
     # replacement, so an edit that leaves the field blank takes the link off.
     source_url: str | None = Field(default=None, max_length=2048)
@@ -129,6 +132,10 @@ class RecipeIn(BaseModel):
             raise ValueError("must be an http or https link") from None
         return without_tracking(value)
 
+    def normalized_meals(self) -> list[Meal]:
+        """The meals once each, in the Planner's order."""
+        return [meal for meal in MEAL_ORDER if meal in self.meals]
+
     def normalized_tags(self) -> list[str]:
         seen: dict[str, None] = {}
         for tag in self.tags:
@@ -157,6 +164,7 @@ class RecipeOut(BaseModel):
     updated_at: datetime
     ingredients: list[IngredientOut]
     tags: list[str]
+    meals: list[Meal]
 
 
 class RecipeSummary(BaseModel):
@@ -170,6 +178,7 @@ class RecipeSummary(BaseModel):
     cook_minutes: int | None
     servings: int | None
     tags: list[str] = []
+    meals: list[Meal] = []
     # Whole percent off at the chosen store, only on the recipe list and only
     # for a recipe that qualifies as on sale.
     sale_percent: int | None = None
@@ -967,6 +976,8 @@ class RecipeDraft(BaseModel):
     # recipe box already spells them. Only suggestions: the form shows them
     # for the person to keep or drop, and nothing is tagged until they save.
     tags: list[str] = []
+    # Suggested from the page's category the same way, and as provisional.
+    meals: list[Meal] = []
     image_url: str | None = None
     # The page the recipe came from. Absent only for pasted text that names
     # no link, which has no page.
@@ -1024,6 +1035,46 @@ class PickOut(BaseModel):
     id: int
     week_start: date
     recipe: RecipeSummary
+    # Chosen by the app's week of suggestions rather than by the owner.
+    suggested: bool = False
+
+
+class SuggestIn(BaseModel):
+    """A week to suggest dinners for, and the owner's today: the server's
+    clock may already be on tomorrow during a US evening."""
+
+    week_start: date
+    today: date
+
+
+class TurnDownIn(BaseModel):
+    today: date
+
+
+class SuggestionReason(BaseModel):
+    kind: Literal["share", "sale", "fresh"]
+    text: str
+
+
+class SuggestionNote(BaseModel):
+    """Why a suggestion is in the week, and its estimated cost at its own
+    servings, null when too little of it can be priced to say."""
+
+    cost: float | None = None
+    reasons: list[SuggestionReason] = []
+
+
+class SuggestionsOut(BaseModel):
+    """What the Picks panel needs to offer suggestions for a week.
+
+    `offered` is false for a week already over. `open_nights` is how many
+    nights the next suggestion would fill. `notes` explain each suggested
+    pick, by pick id, against the week as it stands.
+    """
+
+    offered: bool
+    open_nights: int
+    notes: dict[int, SuggestionNote] = {}
 
 
 # Which side of a merge keeps a thing both sides have: the name being merged

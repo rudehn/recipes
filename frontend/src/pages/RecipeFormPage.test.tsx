@@ -70,6 +70,7 @@ describe("RecipeFormPage: writing a recipe", () => {
       servings: 2,
       ingredients: [{ name: "salmon fillet", quantity: 1.5, unit: "lb" }],
       tags: ["quick", "fish"],
+      meals: [],
     });
     expect(await screen.findByRole("heading", { name: "Sheet pan salmon" })).toBeVisible();
   });
@@ -322,6 +323,26 @@ describe("RecipeFormPage: editing a recipe", () => {
     expect(screen.getByLabelText("Servings")).toHaveValue(4);
     expect(tagChips()).toEqual(["quick", "dinner"]);
     expect(screen.getByLabelText("Instructions")).toHaveValue("Season the chicken");
+  });
+
+  it("ticks the meals the recipe is for, and saves them as changed", async () => {
+    const withMeals = { ...stored, meals: ["dinner" as const] };
+    const backend = formBackend({
+      "GET /api/recipes/:id": withMeals,
+      "PUT /api/recipes/:id": withMeals,
+    });
+    const { user } = renderApp("/recipes/7/edit");
+    const meals = await screen.findByRole("group", { name: "Meals" });
+    await waitFor(() => expect(within(meals).getByLabelText("Dinner")).toBeChecked());
+    expect(within(meals).getByLabelText("Breakfast")).not.toBeChecked();
+    expect(within(meals).getByLabelText("Lunch")).not.toBeChecked();
+    expect(within(meals).getByLabelText("Snack")).not.toBeChecked();
+
+    await user.click(within(meals).getByLabelText("Lunch"));
+    await user.click(within(meals).getByLabelText("Dinner"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(savedPayload(backend, "PUT /api/recipes/:id").meals).toEqual(["lunch"]);
   });
 
   it("saves the tags as edited", async () => {
@@ -648,6 +669,18 @@ describe("RecipeFormPage: importing from a URL", () => {
     await user.click(screen.getByRole("button", { name: "Create recipe" }));
 
     expect(savedPayload(backend, "POST /api/recipes").tags).toEqual(["bread"]);
+  });
+
+  it("ticks the meals the page suggests, to keep or change before saving", async () => {
+    formBackend({ "POST /api/import/recipe": { ...draft, meals: ["breakfast"] } });
+    const { user } = renderApp("/recipes/new");
+
+    await user.type(screen.getByPlaceholderText(/paste a recipe url/i), "https://example.com/x");
+    await user.click(screen.getByRole("button", { name: "Import" }));
+
+    const meals = screen.getByRole("group", { name: "Meals" });
+    await waitFor(() => expect(within(meals).getByLabelText("Breakfast")).toBeChecked());
+    expect(within(meals).getByLabelText("Dinner")).not.toBeChecked();
   });
 
   it("shows why an import failed and leaves the form alone", async () => {

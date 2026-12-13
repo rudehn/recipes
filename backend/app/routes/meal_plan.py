@@ -21,9 +21,13 @@ from ..schemas import (
     RepeatOut,
     StartRepeat,
     StopRepeat,
+    SuggestIn,
+    SuggestionsOut,
+    TurnDownIn,
 )
 from ..services import labels, plan, repeats
 from ..services.kroger import costing
+from ..services.suggestions import service as suggestions
 
 router = APIRouter(prefix="/meal-plan", tags=["meal-plan"])
 
@@ -74,6 +78,12 @@ async def add_pick(
     )
     if existing is not None:
         response.status_code = 200
+        # Picking a suggestion by hand makes it the owner's: a different week
+        # of suggestions keeps it.
+        if existing.suggested:
+            existing.suggested = False
+            await session.commit()
+            await session.refresh(existing)
         return existing
     pick = PlanPick(week_start=data.week_start, recipe_id=data.recipe_id)
     session.add(pick)
@@ -89,6 +99,47 @@ async def delete_pick(pick_id: int, session: AsyncSession = Depends(get_session)
         raise HTTPException(status_code=404, detail="Pick not found")
     await session.delete(pick)
     await session.commit()
+
+
+async def _week_picks(session: AsyncSession, week: date) -> list[PlanPick]:
+    result = await session.execute(
+        select(PlanPick).where(PlanPick.week_start == week).order_by(PlanPick.id)
+    )
+    return list(result.scalars().all())
+
+
+@router.post("/suggestions", response_model=list[PickOut])
+async def suggest_dinners(data: SuggestIn, session: AsyncSession = Depends(get_session)):
+    """Suggest dinners for the week's open nights, in place of the open
+    suggestions it had. Answers with the week's picks."""
+    _require_monday(data.week_start)
+    await suggestions.suggest(session, data.week_start, data.today)
+    return await _week_picks(session, data.week_start)
+
+
+@router.get("/suggestions", response_model=SuggestionsOut)
+async def suggestion_notes(
+    week: date, today: date, session: AsyncSession = Depends(get_session)
+):
+    """Whether the week can be suggested for, its open nights, and why each
+    suggestion is in it."""
+    _require_monday(week)
+    return await suggestions.notes(session, week, today)
+
+
+@router.post("/picks/{pick_id}/turn-down", response_model=list[PickOut])
+async def turn_down_pick(
+    pick_id: int, data: TurnDownIn, session: AsyncSession = Depends(get_session)
+):
+    """Remove a pick; an open suggestion is turned down for its week and the
+    next best takes its place while a night is open. Answers with the week's
+    picks."""
+    pick = await session.get(PlanPick, pick_id)
+    if pick is None:
+        raise HTTPException(status_code=404, detail="Pick not found")
+    week = pick.week_start
+    await suggestions.turn_down(session, pick, data.today)
+    return await _week_picks(session, week)
 
 
 def _require_monday(week: date) -> None:

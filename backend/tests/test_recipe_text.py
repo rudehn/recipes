@@ -616,3 +616,8 @@ async def test_the_endpoint_refuses_text_too_long_to_be_a_recipe_with_a_reason(c
 
     assert resp.status_code == 422
     assert "too long" in resp.json()["detail"]
+
+
+def test_a_pasted_course_suggests_its_meal():
+    draft = read_recipe_text("Curry\nCourse: Main Course\n\nIngredients\n1 lb chicken")
+    assert draft.meals == ["dinner"]
