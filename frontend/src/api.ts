@@ -268,6 +268,31 @@ export interface PlanPick {
   id: number;
   week_start: string;
   recipe: RecipeSummary;
+  /** Chosen by the week's suggestions rather than by the owner. */
+  suggested: boolean;
+}
+
+/** One line of why a suggestion is in the week. */
+export interface SuggestionReason {
+  kind: "share" | "sale" | "fresh";
+  text: string;
+}
+
+/** A suggestion's estimated cost at its own servings, null when too little is priced. */
+export interface SuggestionNote {
+  cost: number | null;
+  reasons: SuggestionReason[];
+}
+
+/**
+ * What the Picks panel needs to offer suggestions: whether the week is still
+ * ahead, how many nights the next suggestion fills, and a note on each
+ * suggested pick, keyed by pick id.
+ */
+export interface WeekSuggestions {
+  offered: boolean;
+  open_nights: number;
+  notes: Record<string, SuggestionNote>;
 }
 
 export interface PantryItem {
@@ -281,7 +306,8 @@ export interface PantryItem {
  * "unseen": no list has priced it yet. "no_match": a search found nothing.
  * "not_priced": a person said not to price it, which is a decision, not a fault.
  */
-export type ProductStatus = "picked" | "auto" | "not_priced" | "no_match" | "unseen";
+export type ProductStatus =
+  "picked" | "auto" | "not_priced" | "no_match" | "unseen";
 /** Its code default, a person's pick, a person saying it does not count, or none. */
 export type FoodStatus = "default" | "picked" | "skipped" | "none";
 /** What the Needs a look view groups an ingredient under. */
@@ -541,11 +567,7 @@ export interface RecipeCost {
  * "unweighable" by either.
  */
 export type NutritionIssue =
-  | "amount_in_name"
-  | "check_line"
-  | "no_amount"
-  | "no_food"
-  | "unweighable";
+  "amount_in_name" | "check_line" | "no_amount" | "no_food" | "unweighable";
 
 /** Calories, the three macronutrients and sodium, for some amount of food. */
 export interface Nutrients {
@@ -904,7 +926,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let resp: Response;
   try {
     resp = await fetch(path, {
-      headers: init?.body instanceof FormData ? undefined : { "Content-Type": "application/json" },
+      headers:
+        init?.body instanceof FormData
+          ? undefined
+          : { "Content-Type": "application/json" },
       ...init,
     });
   } catch (cause) {
@@ -941,7 +966,9 @@ type QueryValue = string | number | null | undefined;
  * repeated as one param per value ("?tag=a&tag=b"), which is how the server
  * reads a list from a query string.
  */
-function queryString(params: Record<string, QueryValue | readonly string[]>): string {
+function queryString(
+  params: Record<string, QueryValue | readonly string[]>,
+): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
     for (const each of Array.isArray(value) ? value : [value]) {
@@ -956,7 +983,12 @@ function queryString(params: Record<string, QueryValue | readonly string[]>): st
 
 /** The query params every recipe search endpoint shares. */
 function filterParams({ q, tags, ingredients, onSale }: RecipeFilters) {
-  return { q, tag: tags, ingredient: ingredients, on_sale: onSale ? "true" : undefined };
+  return {
+    q,
+    tag: tags,
+    ingredient: ingredients,
+    on_sale: onSale ? "true" : undefined,
+  };
 }
 
 export const api = {
@@ -973,7 +1005,9 @@ export const api = {
       })}`,
     ),
   recipeFacets: (filters: RecipeFilters = {}) =>
-    request<RecipeFacets>(`/api/recipes/facets${queryString(filterParams(filters))}`),
+    request<RecipeFacets>(
+      `/api/recipes/facets${queryString(filterParams(filters))}`,
+    ),
   suggestRecipes: (text: string, filters: RecipeFilters = {}) =>
     request<SearchSuggestions>(
       `/api/recipes/suggest${queryString({ text, ...filterParams(filters) })}`,
@@ -981,22 +1015,36 @@ export const api = {
   recentSearches: (limit = 5) =>
     request<RecentSearch[]>(`/api/recipes/searches${queryString({ limit })}`),
   recordSearch: (search: SearchInput) =>
-    request<void>("/api/recipes/searches", { method: "POST", body: JSON.stringify(search) }),
+    request<void>("/api/recipes/searches", {
+      method: "POST",
+      body: JSON.stringify(search),
+    }),
   forgetSearch: (signature: string) =>
-    request<void>(`/api/recipes/searches${queryString({ signature })}`, { method: "DELETE" }),
+    request<void>(`/api/recipes/searches${queryString({ signature })}`, {
+      method: "DELETE",
+    }),
   listRecipeTags: ({ q, tags }: RecipeFilters = {}) =>
     request<TagCount[]>(`/api/recipes/tags${queryString({ q, tag: tags })}`),
   getRecipe: (id: number) => request<Recipe>(`/api/recipes/${id}`),
   createRecipe: (data: RecipeInput) =>
-    request<Recipe>("/api/recipes", { method: "POST", body: JSON.stringify(data) }),
+    request<Recipe>("/api/recipes", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   updateRecipe: (id: number, data: RecipeInput) =>
-    request<Recipe>(`/api/recipes/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    request<Recipe>(`/api/recipes/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
   deleteRecipe: (id: number) =>
     request<void>(`/api/recipes/${id}`, { method: "DELETE" }),
   uploadImage: (id: number, file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return request<Recipe>(`/api/recipes/${id}/image`, { method: "POST", body: form });
+    return request<Recipe>(`/api/recipes/${id}/image`, {
+      method: "POST",
+      body: form,
+    });
   },
   deleteImage: (id: number) =>
     request<Recipe>(`/api/recipes/${id}/image`, { method: "DELETE" }),
@@ -1038,7 +1086,12 @@ export const api = {
   /** Changes only what the patch names; a null count is the recipe's own. */
   updateMealPlanEntry: (
     id: number,
-    patch: { servings?: number | null; label_ids?: number[]; plan_date?: string; meal?: Meal },
+    patch: {
+      servings?: number | null;
+      label_ids?: number[];
+      plan_date?: string;
+      meal?: Meal;
+    },
   ) =>
     request<PlannedMeal>(`/api/meal-plan/${id}`, {
       method: "PATCH",
@@ -1064,47 +1117,100 @@ export const api = {
   changeRepeatDay: (
     repeatId: number,
     day: string,
-    change: { scope: Scope; servings?: number | null; label_ids?: number[]; weekdays?: number[] },
+    change: {
+      scope: Scope;
+      servings?: number | null;
+      label_ids?: number[];
+      weekdays?: number[];
+    },
     today: string,
   ) =>
     request<void>(`/api/meal-plan/repeats/${repeatId}/days/${day}`, {
       method: "PATCH",
       body: JSON.stringify({ ...change, today }),
     }),
-  removeRepeatDay: (repeatId: number, day: string, scope: Scope, today: string) =>
+  removeRepeatDay: (
+    repeatId: number,
+    day: string,
+    scope: Scope,
+    today: string,
+  ) =>
     request<void>(
       `/api/meal-plan/repeats/${repeatId}/days/${day}${queryString({ scope, today })}`,
       { method: "DELETE" },
     ),
   /** Ends a repeat after this day, which keeps its meal as a one-off. */
   stopRepeat: (repeatId: number, day: string, today: string) =>
-    request<PlannedMeal>(`/api/meal-plan/repeats/${repeatId}/days/${day}/stop`, {
-      method: "POST",
-      body: JSON.stringify({ today }),
-    }),
+    request<PlannedMeal>(
+      `/api/meal-plan/repeats/${repeatId}/days/${day}/stop`,
+      {
+        method: "POST",
+        body: JSON.stringify({ today }),
+      },
+    ),
   /** Moves one day of a repeat to another cell, where it is a one-off. */
-  moveRepeatDay: (repeatId: number, day: string, plan_date: string, meal: Meal) =>
-    request<PlannedMeal>(`/api/meal-plan/repeats/${repeatId}/days/${day}/move`, {
-      method: "POST",
-      body: JSON.stringify({ plan_date, meal }),
-    }),
+  moveRepeatDay: (
+    repeatId: number,
+    day: string,
+    plan_date: string,
+    meal: Meal,
+  ) =>
+    request<PlannedMeal>(
+      `/api/meal-plan/repeats/${repeatId}/days/${day}/move`,
+      {
+        method: "POST",
+        body: JSON.stringify({ plan_date, meal }),
+      },
+    ),
 
   /** A week's picks, in the order they were added; `week` is its Monday. */
-  listPicks: (week: string) => request<PlanPick[]>(`/api/meal-plan/picks${queryString({ week })}`),
+  listPicks: (week: string) =>
+    request<PlanPick[]>(`/api/meal-plan/picks${queryString({ week })}`),
   /** Picks a recipe for the week; picking it again answers the pick it already has. */
   addPick: (week: string, recipeId: number) =>
     request<PlanPick>("/api/meal-plan/picks", {
       method: "POST",
       body: JSON.stringify({ week_start: week, recipe_id: recipeId }),
     }),
-  removePick: (id: number) => request<void>(`/api/meal-plan/picks/${id}`, { method: "DELETE" }),
+  removePick: (id: number) =>
+    request<void>(`/api/meal-plan/picks/${id}`, { method: "DELETE" }),
+  /**
+   * Suggests dinners for the week's open nights in place of the open
+   * suggestions it had; answers the week's picks. `today` is the owner's.
+   */
+  suggestDinners: (week: string, today: string) =>
+    request<PlanPick[]>("/api/meal-plan/suggestions", {
+      method: "POST",
+      body: JSON.stringify({ week_start: week, today }),
+    }),
+  /** Whether the week can be suggested for, its open nights, and why each suggestion is in it. */
+  weekSuggestions: (week: string, today: string) =>
+    request<WeekSuggestions>(
+      `/api/meal-plan/suggestions${queryString({ week, today })}`,
+    ),
+  /**
+   * Removes a pick; a suggestion is turned down for its week and the next best
+   * takes its place. Answers the week's picks.
+   */
+  turnDownPick: (id: number, today: string) =>
+    request<PlanPick[]>(`/api/meal-plan/picks/${id}/turn-down`, {
+      method: "POST",
+      body: JSON.stringify({ today }),
+    }),
 
   listLabels: () => request<LabelUsage[]>("/api/labels"),
   createLabel: (name: string) =>
-    request<Label>("/api/labels", { method: "POST", body: JSON.stringify({ name }) }),
+    request<Label>("/api/labels", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
   renameLabel: (id: number, name: string) =>
-    request<Label>(`/api/labels/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
-  deleteLabel: (id: number) => request<void>(`/api/labels/${id}`, { method: "DELETE" }),
+    request<Label>(`/api/labels/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ name }),
+    }),
+  deleteLabel: (id: number) =>
+    request<void>(`/api/labels/${id}`, { method: "DELETE" }),
 
   listPantry: () => request<PantryItem[]>("/api/pantry"),
   addPantryItem: (name: string, in_stock: boolean) =>
@@ -1112,7 +1218,10 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ name, in_stock }),
     }),
-  updatePantryItem: (id: number, data: Partial<Pick<PantryItem, "name" | "in_stock">>) =>
+  updatePantryItem: (
+    id: number,
+    data: Partial<Pick<PantryItem, "name" | "in_stock">>,
+  ) =>
     request<PantryItem>(`/api/pantry/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
@@ -1145,7 +1254,9 @@ export const api = {
       body: JSON.stringify({ ids }),
     }),
   unmerge: (from_key: string) =>
-    request<void>(`/api/ingredients/merges/${encodeURIComponent(from_key)}`, { method: "DELETE" }),
+    request<void>(`/api/ingredients/merges/${encodeURIComponent(from_key)}`, {
+      method: "DELETE",
+    }),
   /** "Not the same": the pair is never suggested again. */
   dismissSuggestion: (key_a: string, key_b: string) =>
     request<void>("/api/ingredients/suggestions/dismiss", {
@@ -1166,7 +1277,9 @@ export const api = {
     request<GroceryList>(`/api/grocery-list?start=${start}&end=${end}`),
   /** The prices for the same list, fetched after it. Empty when pricing is off. */
   groceryPrices: (start: string, end: string) =>
-    request<GroceryPrices>(`/api/grocery-list/prices?start=${start}&end=${end}`),
+    request<GroceryPrices>(
+      `/api/grocery-list/prices?start=${start}&end=${end}`,
+    ),
   /** Say what a line is this trip. "to_buy" takes any mark off it. */
   markGroceryItem: (key: string, status: GroceryStatus) =>
     request<void>("/api/grocery-list/mark", {
@@ -1174,15 +1287,18 @@ export const api = {
       body: JSON.stringify({ key, status }),
     }),
   /** Clear every mark, bought and at-home alike. */
-  newGroceryTrip: () => request<void>("/api/grocery-list/new-trip", { method: "POST" }),
+  newGroceryTrip: () =>
+    request<void>("/api/grocery-list/new-trip", { method: "POST" }),
 
   pricingStatus: () => request<PricingStatus>("/api/pricing/status"),
   /** Recipes with ingredient rows that will price or shop wrongly, most first. */
   recipesAttention: () => request<RecipeAttention[]>("/api/recipes/attention"),
   /** What a recipe costs to cook. Null when there is nothing to price it with. */
-  recipeCost: (id: number) => request<RecipeCost | null>(`/api/recipes/${id}/cost`),
+  recipeCost: (id: number) =>
+    request<RecipeCost | null>(`/api/recipes/${id}/cost`),
   /** Nutrition per serving, and every ingredient's part in it. Always answered. */
-  recipeNutrition: (id: number) => request<RecipeNutrition>(`/api/recipes/${id}/nutrition`),
+  recipeNutrition: (id: number) =>
+    request<RecipeNutrition>(`/api/recipes/${id}/nutrition`),
   searchFoods: (q: string) =>
     request<FoodChoice[]>(`/api/nutrition/foods${queryString({ q })}`),
   /** Every recipe a food choice for this ingredient reaches, by title. */
@@ -1196,10 +1312,14 @@ export const api = {
     }),
   /** Back to the ingredient's default food, or to none. */
   forgetFood: (key: string) =>
-    request<void>(`/api/nutrition/match${queryString({ key })}`, { method: "DELETE" }),
+    request<void>(`/api/nutrition/match${queryString({ key })}`, {
+      method: "DELETE",
+    }),
   /** What the meals in a range cost to cook, day by day. Null when pricing is off. */
   planCost: (start: string, end: string) =>
-    request<PlanCost | null>(`/api/meal-plan/cost${queryString({ start, end })}`),
+    request<PlanCost | null>(
+      `/api/meal-plan/cost${queryString({ start, end })}`,
+    ),
   /** `q` searches words of the person's own instead of the ingredient's name. */
   matchAlternatives: (key: string, q?: string) =>
     request<ItemPrice[]>(`/api/pricing/alternatives${queryString({ key, q })}`),
@@ -1211,7 +1331,9 @@ export const api = {
     }),
   /** Drop a remembered pick, hand-made or not, so the matcher chooses again. */
   forgetMatch: (key: string) =>
-    request<void>(`/api/pricing/match?key=${encodeURIComponent(key)}`, { method: "DELETE" }),
+    request<void>(`/api/pricing/match?key=${encodeURIComponent(key)}`, {
+      method: "DELETE",
+    }),
   searchStores: (zip: string) =>
     request<Store[]>(`/api/pricing/stores?zip=${encodeURIComponent(zip)}`),
   selectStore: (location_id: string) =>
@@ -1224,7 +1346,8 @@ export const api = {
   cartStatus: () => request<CartStatus>("/api/cart/status"),
   /** Where to send the browser so Kroger can ask about granting cart access. */
   cartSignInUrl: () => request<{ url: string }>("/api/cart/sign-in"),
-  disconnectCart: () => request<void>("/api/cart/connection", { method: "DELETE" }),
+  disconnectCart: () =>
+    request<void>("/api/cart/connection", { method: "DELETE" }),
   /** What sending this range would order. A read: nothing reaches the cart. */
   cartPreview: (start: string, end: string) =>
     request<CartPlan>(`/api/cart/preview${queryString({ start, end })}`),

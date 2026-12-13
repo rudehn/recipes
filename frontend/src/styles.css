@@ -3042,6 +3042,24 @@ body.has-install-hint .page {
   color: var(--green-muted);
 }
 
+/* Why a suggestion is in the week: its cost, then a line for each reason. */
+.pick-why {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-2);
+  font-size: var(--text-2xs);
+  font-weight: normal;
+  line-height: var(--leading-snug);
+  color: var(--muted);
+}
+
+.pick-cost {
+  color: var(--green-muted);
+  font-weight: var(--weight-semibold);
+}
+
+.picks-suggest { align-self: stretch; }
+
 /* On the plan already: faded, so what is left to place stands out. Still
    placeable again, for leftovers or a double batch. */
 .pick-row.placed .pick-choose:not([aria-pressed="true"]) { opacity: 0.55; }
