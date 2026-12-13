@@ -243,13 +243,14 @@ def test_a_counted_ingredient_is_weighed_against_a_shelf_priced_by_weight():
     assert fit(pound, amount(1, None), "jalapeno").cost(1.99) == pytest.approx(1.99)
 
 
-def test_a_shelf_count_is_never_weighed():
-    """Only the recipe's side is weighed. A "1 ct" of garlic is a bulb, and
-    weighing it as a clove would make a pound of garlic a hundred and fifty
-    bulbs."""
-    bulb = fit(shelf("1 ct"), amount(1, "lb"), "garlic")
-    assert bulb.packages == 1
-    assert bulb.share(0.79) is None
+def test_a_shelf_count_is_never_weighed_as_the_recipes_piece():
+    """A "1 ct" of garlic is a bulb, and weighing it as a clove would make a
+    pound of garlic a hundred and fifty bulbs. It is weighed as a bulb, so a
+    pound is ten. A count nothing knows the shop's piece of stays unweighed."""
+    assert fit(shelf("1 ct"), amount(1, "lb"), "garlic").packages == 10
+    jar = fit(shelf("1 ct"), amount(1, "lb"), "garlic-powder")
+    assert jar.packages == 1
+    assert jar.share(0.79) is None
 
 
 def test_a_count_with_no_known_piece_weight_stays_unrelated():
@@ -355,11 +356,11 @@ def test_a_compound_weight_nothing_can_settle_is_not_used():
 def test_a_produce_piece_is_weighed_when_it_is_the_recipes_whole_piece():
     """A cup of diced mango against mangoes sold one at a time: USDA weighs
     a mango at 336 g and a cup of it at 165 g, so the cup is half a mango.
-    A garlic bulb is still never weighed as a clove."""
+    A garlic bulb is still never weighed as a clove, but as a bulb."""
     mango = shelf("1 ct", produce=True)
     assert fit(mango, amount(1, "cup"), "mango").share(1.69) == pytest.approx(1.69 * 165 / 336)
     bulb = shelf("1 ct", produce=True)
-    assert not fit(bulb, amount(1, "tbsp"), "garlic").sized
+    assert fit(bulb, amount(1, "tbsp"), "garlic").share(1.0) == pytest.approx(8.5 / 50)
 
 
 @pytest.mark.parametrize(
@@ -382,3 +383,59 @@ def test_a_recipe_piece_is_read_as_a_dimension_of_its_own(quantity, unit, dimens
 def test_a_container_is_still_not_an_amount():
     assert measure_of(2, "cans") is None
     assert measure_of(None, "stick") is None
+
+
+# ------------------------------------------- the amount a recipe really uses ---
+
+
+def test_a_spoon_of_a_seasoning_blend_is_weighed_against_its_jar():
+    """Two teaspoons of burger seasoning were costed as the whole 6 oz jar,
+    $5.48, because nothing said what a teaspoon of a blend weighs. Blends
+    have no USDA food, so the kitchen table answers by family."""
+    jar = shelf("6 oz")
+    two_tsp = amount(2, "tsp")
+    share = fit(jar, two_tsp, "burger-seasoning").share(5.48)
+    assert share == pytest.approx(5.48 * 2 * 140 / 48 / 170.1, rel=0.02)
+    assert fit(shelf("2 oz"), two_tsp, "italian-seasoning").sized
+    assert fit(shelf("5 oz"), amount(0.5, "tsp"), "tajin").share(3.79) < 0.1
+    assert fit(shelf("17.63 oz"), amount(2, "tbsp"), "gochujang").share(5.99) < 0.7
+    assert fit(shelf("1 oz"), amount(3, "tbsp"), "ranch-seasoning-mix").sized
+
+
+def test_an_egg_white_is_one_egg_of_the_carton():
+    assert fit(shelf("18 ct"), amount(1, None), "egg-white").share(2.98) == (
+        pytest.approx(2.98 / 18)
+    )
+    assert fit(shelf("12 ct"), amount(3, None), "egg-yolk").packages == 1
+
+
+@pytest.mark.parametrize(
+    ("key", "need", "shop", "fraction"),
+    [
+        # Two cloves of a bulb of some ten.
+        ("garlic", measure_of(2, "cloves"), "1 ct", 6 / 50),
+        ("garlic-clove", amount(2, None), "1 ct", 6 / 50),
+        # Minced garlic by the spoon is weighed and set against the bulb.
+        ("garlic", amount(2, "tsp"), "1 ct", 136 * 2 / 48 / 50),
+        # A quarter cup of chopped cilantro out of a bunch.
+        ("cilantro", amount(0.25, "cup"), "1 ct", 4 / 70),
+        # Sliced green onions out of a bunch sold as "1 each".
+        ("green-onion", amount(0.25, "cup"), "1 each", 25 / 100),
+        # The zest of two thirds of a lemon.
+        ("lemon-zest", amount(2, "tsp"), "1 each", 4 / 6),
+    ],
+)
+def test_a_part_of_what_the_shop_sells_whole_is_a_share_of_it(key, need, shop, fraction):
+    """A bulb of garlic, a bunch of herbs, the zest of a lemon: the shop
+    counts the whole and the recipe measures a part. What the shop's piece
+    gives of the ingredient relates the two, so two cloves cost a share of
+    the bulb instead of the bulb."""
+    costed = fit(shelf(shop, produce=True), need, key)
+    assert costed.share(1.0) == pytest.approx(fraction, rel=0.1)
+    assert costed.packages == 1
+
+
+def test_a_count_of_packs_is_settled_by_what_the_shops_piece_weighs():
+    """"6 ct / 3 oz" ramen is six three-ounce blocks: nine ounces is half."""
+    ramen = shelf("6 ct / 3 oz")
+    assert fit(ramen, amount(9, "oz"), "ramen-noodle").share(3.19) == pytest.approx(3.19 / 2)

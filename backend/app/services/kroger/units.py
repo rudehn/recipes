@@ -36,7 +36,7 @@ from .. import amount as amounts
 from .. import weights
 from ..amount import COUNT, VOLUME, WEIGHT, Measure, amount
 from ..canonical import _singularize
-from .density import SOLD_BY_THE_PIECE, SUB_PIECE_KEYS, SUB_PIECE_WORDS
+from .density import SHOP_PIECE_GRAMS, SOLD_BY_THE_PIECE, SUB_PIECE_KEYS, SUB_PIECE_WORDS
 
 if TYPE_CHECKING:
     from .products import Product
@@ -76,6 +76,15 @@ def sold_by_the_piece(canonical_key: str) -> bool:
     The walk finds the family: "large-brown-egg" finds "egg".
     """
     return any(name in SOLD_BY_THE_PIECE for name in _walk(canonical_key))
+
+
+def shop_piece_grams(key: str) -> float | None:
+    """What one of the shop's pieces gives of the ingredient `key`, or None.
+
+    A bulb of garlic, not a clove; a bunch of cilantro; the zest one lemon
+    gives. The walk finds the family: "fresh-cilantro" finds "cilantro".
+    """
+    return next((SHOP_PIECE_GRAMS[n] for n in _walk(key) if n in SHOP_PIECE_GRAMS), None)
 
 
 def measure_of(quantity: float | None, unit: str | None) -> Measure | None:
@@ -159,7 +168,7 @@ class Size:
         measure = next(p for p in self.parts if p.dimension in _MEASURED)
         keep = tuple(p for p in self.parts if p is not measure)
         known = (
-            ingredient.per_piece()
+            shop_piece_grams(ingredient.key) or ingredient.per_piece()
             if pieces.dimension == COUNT
             else ingredient.per(pieces.dimension)
         )
@@ -316,8 +325,13 @@ def _weighed_size(size: Size, ingredient: weights.Weights, vouched: bool) -> flo
     if pieces.dimension != COUNT:
         per = ingredient.per(pieces.dimension)
         return pieces.base * per if per is not None else None
-    # The shop's own count, weighed only where it is the recipe's whole
-    # piece: a mango is a mango, and garlic's piece is a clove, not a bulb.
+    # What the shop's piece is known to give: a bulb of garlic, a bunch of
+    # cilantro. It is the shop's piece by definition, so it needs no voucher.
+    shop_piece = shop_piece_grams(ingredient.key)
+    if shop_piece is not None:
+        return pieces.base * shop_piece
+    # Otherwise the shop's own count is weighed only where it is the recipe's
+    # whole piece: a mango is a mango, and garlic's piece is a clove, not a bulb.
     if not vouched or _counts_in_parts(ingredient):
         return None
     per_piece = ingredient.per_piece()
