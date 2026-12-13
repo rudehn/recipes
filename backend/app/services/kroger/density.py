@@ -154,6 +154,19 @@ GRAMS_PER_CUP: dict[str, float] = {
     "baking-soda": 220.0,
     "baking-powder": 192.0,
     "vanilla-extract": 208.0,
+    # Spice blends and seasonings with no USDA food of their own. The salty
+    # ones - burger, taco, cajun, steak - are near 3 g a teaspoon; blends of
+    # dried leaves are a third of that. Without these, two teaspoons of
+    # burger seasoning were costed as the whole 6 oz jar.
+    "seasoning": 140.0,
+    "seasoning-mix": 150.0,
+    "italian-seasoning": 58.0,
+    "poultry-seasoning": 72.0,
+    "herbes-de-provence": 58.0,
+    "tajin": 135.0,
+    # Pastes, thick and heavier than water
+    "gochujang": 290.0,
+    "miso": 275.0,
 }
 
 
@@ -176,6 +189,9 @@ SOLD_BY_THE_PIECE: frozenset[str] = frozenset({
     "croissant",
     "hot-dog",
     "sausage-link",
+    # One of each to an egg, so a white is a share of the carton.
+    "egg-white",
+    "egg-yolk",
 })
 
 
@@ -203,3 +219,27 @@ SUB_PIECE_KEYS: frozenset[str] = frozenset({
     "asparagus-spear",
     "radish",
 })
+
+
+# What one of the shop's pieces gives of an ingredient, in grams, where the
+# shop counts a whole the recipe measures part of: a bulb of garlic and its
+# cloves, a bunch of cilantro and a quarter cup of it, a lemon and its zest.
+# Without a figure the two cannot be related and the recipe is charged the
+# whole bulb for two cloves. Also what one block of a multipack weighs, so
+# "6 ct / 3 oz" ramen reads as six three-ounce blocks. Read by walking the
+# name down, like the tables above; rounded typical figures, since a bunch
+# of herbs is not a standard weight and only the share depends on it.
+SHOP_PIECE_GRAMS: dict[str, float] = {
+    "garlic": 50.0,
+    "garlic-clove": 50.0,
+    "cilantro": 70.0,
+    "parsley": 60.0,
+    "green-onion": 100.0,
+    "scallion": 100.0,
+    "spring-onion": 100.0,
+    "celery": 450.0,
+    "lemon-zest": 6.0,
+    "lime-zest": 2.0,
+    "orange-zest": 10.0,
+    "ramen-noodle": 85.0,
+}
