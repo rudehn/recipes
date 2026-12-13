@@ -34,6 +34,7 @@ from ..schemas import PastedRecipeDraft, RecipePart
 from .list_marks import read_list_marks
 from .recipe_import import (
     UNICODE_FRACTIONS,
+    meals_from_categories,
     parse_ingredient_line,
     parse_servings,
     suggest_tags,
@@ -352,6 +353,7 @@ def read_recipe_text(text: str, known_tags: Collection[str] = ()) -> PastedRecip
         servings=details.servings,
         ingredients=parsed,
         tags=suggest_tags(details.described, details.keywords, known_tags),
+        meals=meals_from_categories(details.described),
         source_url=details.source,
         missing=missing,
     )

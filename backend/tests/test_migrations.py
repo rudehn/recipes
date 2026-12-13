@@ -240,7 +240,8 @@ async def test_meals_are_read_from_tags(db_url):
     def seed(conn: Connection) -> None:
         conn.execute(
             text(
-                "INSERT INTO recipes (id, title, description, instructions, created_at, updated_at) "
+                "INSERT INTO recipes "
+                "(id, title, description, instructions, created_at, updated_at) "
                 "VALUES (1, 'Curry', '', '', '2026-09-01', '2026-09-01'), "
                 "(2, 'Oats', '', '', '2026-09-01', '2026-09-01'), "
                 "(3, 'Larb', '', '', '2026-09-01', '2026-09-01')"

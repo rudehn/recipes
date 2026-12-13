@@ -11,8 +11,8 @@ from pydantic import (
     model_validator,
 )
 
-from .services.recipe_source import without_tracking
 from .models import MEAL_ORDER
+from .services.recipe_source import without_tracking
 from .services.repeats import from_mask
 
 Meal = Literal["breakfast", "lunch", "dinner", "snack"]

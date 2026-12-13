@@ -11,7 +11,8 @@ from collections.abc import Collection, Iterable
 
 from bs4 import BeautifulSoup
 
-from ..schemas import MAX_TAG_LENGTH, IngredientIn, RecipeDraft
+from ..models import MEAL_ORDER
+from ..schemas import MAX_TAG_LENGTH, IngredientIn, Meal, RecipeDraft
 from .amount import COUNT, amount, is_container, is_unit
 from .amount import unit as canonical_unit
 
@@ -208,6 +209,33 @@ def _meta_description(soup: BeautifulSoup) -> str:
         if isinstance(content, str) and content.strip():
             return _strip_html(content)
     return ""
+
+
+# What a page's category says about which meal a recipe is for. Only
+# suggestions: the form shows them for the person to keep or change.
+_MEAL_OF_CATEGORY: dict[str, Meal] = {
+    "breakfast": "breakfast",
+    "brunch": "breakfast",
+    "lunch": "lunch",
+    "dinner": "dinner",
+    "main course": "dinner",
+    "main dish": "dinner",
+    "entree": "dinner",
+    "entrée": "dinner",
+    "snack": "snack",
+    "snacks": "snack",
+    "appetizer": "snack",
+    "appetizers": "snack",
+}
+
+
+def meals_from_categories(names: list[str]) -> list[Meal]:
+    """The meals a page's category names, once each, in the Planner's order.
+
+    `names` are as `tag_names` gives them: lower case, trimmed.
+    """
+    found = {_MEAL_OF_CATEGORY[name] for name in names if name in _MEAL_OF_CATEGORY}
+    return [meal for meal in MEAL_ORDER if meal in found]
 
 
 def tag_names(value: object) -> list[str]:
@@ -836,6 +864,7 @@ def parse_recipe_html(
             tag_names(recipe.get("keywords")),
             known_tags,
         ),
+        meals=meals_from_categories(tag_names(recipe.get("recipeCategory"))),
         image_url=_parse_image(recipe.get("image")),
         source_url=source_url,
     )
