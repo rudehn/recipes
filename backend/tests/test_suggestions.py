@@ -265,10 +265,34 @@ async def test_notes_explain_each_suggestion(client, catalog):  # noqa: F811
     [cake_pick] = [p for p in week if p["recipe"]["id"] == cake]
     note = body["notes"][str(cake_pick["id"])]
     assert note["cost"] == pytest.approx(0.55, abs=0.01)
+    assert (note["priced"], note["total_lines"]) == (2, 2)
     assert {"kind": "sale", "text": "sugar 25% off"} in note["reasons"]
     assert note["reasons"][-1] == {"kind": "fresh", "text": "not planned before"}
     hand = next(p for p in week if p["recipe"]["id"] == mine)
     assert str(hand["id"]) not in body["notes"]
+
+
+async def test_a_partly_priced_suggestion_still_shows_what_is_priced(client, catalog):  # noqa: F811
+    # As the planner does: the priced part is an estimate to build on, marked
+    # as partial, rather than nothing at all.
+    await seed(["flour", "saffron"])
+    await fetch(client)
+    bread = await recipe(
+        client,
+        "Saffron bread",
+        ingredients=[
+            {"name": "flour", "quantity": 2, "unit": "cup"},
+            {"name": "saffron", "quantity": 1, "unit": "pinch"},
+        ],
+    )
+
+    week = await suggest(client)
+    body = await notes(client)
+
+    [bread_pick] = [p for p in week if p["recipe"]["id"] == bread]
+    note = body["notes"][str(bread_pick["id"])]
+    assert note["cost"] == pytest.approx(0.29, abs=0.01)
+    assert (note["priced"], note["total_lines"]) == (1, 2)
 
 
 async def test_a_recent_dinner_is_suggested_last(client):

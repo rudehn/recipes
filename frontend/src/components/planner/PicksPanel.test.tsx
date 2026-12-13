@@ -356,6 +356,8 @@ describe("placedDays", () => {
         "GET /api/meal-plan/suggestions": notes(5, {
           [salmon.id + 100]: {
             cost: 8.94,
+            priced: 6,
+            total_lines: 6,
             reasons: [
               { kind: "share", text: "green onion, also in Beef Ramen" },
               { kind: "fresh", text: "not planned before" },
@@ -385,6 +387,8 @@ describe("placedDays", () => {
         "GET /api/meal-plan/suggestions": notes(7, {
           [salmon.id + 100]: {
             cost: 8.94,
+            priced: 6,
+            total_lines: 6,
             reasons: [{ kind: "fresh", text: "not planned before" }],
           },
         }),
@@ -453,6 +457,8 @@ describe("placedDays", () => {
         "GET /api/meal-plan/suggestions": notes(6, {
           [salmon.id + 100]: {
             cost: 8.94,
+            priced: 6,
+            total_lines: 6,
             reasons: [{ kind: "fresh", text: "not planned before" }],
           },
         }),
@@ -470,6 +476,27 @@ describe("placedDays", () => {
           name: "Remove Miso salmon from picks",
         }),
       ).toBeVisible();
+    });
+
+    it("marks a partly priced suggestion's cost as a floor, as the planner does", async () => {
+      mockBackend({
+        "GET /api/meal-plan/picks": [pick(salmon, true)],
+        "GET /api/meal-plan/suggestions": notes(6, {
+          [salmon.id + 100]: {
+            cost: 8.49,
+            priced: 10,
+            total_lines: 15,
+            reasons: [],
+          },
+        }),
+      });
+      renderPanel();
+
+      const figure = await within(picks()).findByText("est. $8.49+");
+      expect(figure).toHaveAttribute(
+        "title",
+        "at least $8.49, 10 of 15 ingredients priced",
+      );
     });
 
     it("turns a suggestion down, and still removes a pick of your own", async () => {

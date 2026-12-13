@@ -1057,10 +1057,13 @@ class SuggestionReason(BaseModel):
 
 
 class SuggestionNote(BaseModel):
-    """Why a suggestion is in the week, and its estimated cost at its own
-    servings, null when too little of it can be priced to say."""
+    """Why a suggestion is in the week, and its estimated cost: what its
+    priced ingredients come to, null when none could be priced. Fewer
+    `priced` than `total_lines` makes the cost a floor, as on the planner."""
 
     cost: float | None = None
+    priced: int = 0
+    total_lines: int = 0
     reasons: list[SuggestionReason] = []
 
 

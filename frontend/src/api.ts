@@ -278,9 +278,12 @@ export interface SuggestionReason {
   text: string;
 }
 
-/** A suggestion's estimated cost at its own servings, null when too little is priced. */
+/** A suggestion's estimated cost, null when none of it is priced. */
 export interface SuggestionNote {
   cost: number | null;
+  /** Of its ingredient lines, how many are priced; fewer than all makes `cost` a floor. */
+  priced: number;
+  total_lines: number;
   reasons: SuggestionReason[];
 }
 
