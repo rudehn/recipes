@@ -431,9 +431,10 @@ describe("remembered picks", () => {
     price: { ...onion.price!, description: "Jumbo Yellow Onions", product_id: "0002" },
   });
 
-  it("says when the product was the shopper's own choice", async () => {
+  it("says when the product was the shopper's own choice, and that nothing is left to do", async () => {
     // The choice is remembered either way. A remembered choice nobody can
-    // see is indistinguishable from a guess.
+    // see is indistinguishable from a guess - and a "your pick" tag read as
+    // a job still to do in the Kroger app, so the mark explains itself.
     pricedBackend({
       "GET /api/pricing/status": { enabled: true, store: STORE },
       "GET /api/grocery-list": groceryList({
@@ -442,12 +443,17 @@ describe("remembered picks", () => {
       }),
     });
 
-    renderApp(WEEK);
+    const { user } = renderApp(WEEK);
+    await screen.findByText("onion");
 
-    const onionRow = (await screen.findByText("onion")).closest(".grocery-item")!;
-    expect(within(onionRow as HTMLElement).getByText("your pick")).toBeInTheDocument();
-    const flourRow = screen.getByText("flour").closest(".grocery-item")!;
-    expect(within(flourRow as HTMLElement).queryByText("your pick")).not.toBeInTheDocument();
+    expect(screen.queryByText("your pick")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "flour: about your choice" }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "onion: about your choice" }));
+    expect(screen.getByRole("note")).toHaveTextContent(
+      /You chose this product.*nothing to change in the Kroger app/,
+    );
   });
 
   it("tells a line left unpriced on purpose apart from a miss", async () => {
@@ -462,13 +468,37 @@ describe("remembered picks", () => {
       }),
     });
 
-    renderApp(WEEK);
+    const { user } = renderApp(WEEK);
 
     const saffronRow = (await screen.findByText("saffron")).closest(".grocery-item")!;
     expect(within(saffronRow as HTMLElement).getByText("not priced")).toBeInTheDocument();
-    expect(within(saffronRow as HTMLElement).getByText("your pick")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "saffron: about your choice" }));
+    expect(screen.getByRole("note")).toHaveTextContent(/You chose not to price this/);
     const bayRow = screen.getByText("bay leaf").closest(".grocery-item")!;
     expect(within(bayRow as HTMLElement).getByText("no match")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "bay leaf: about your choice" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("goes back to the automatic pick from the mark", async () => {
+    const backend = pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({
+        items: [handPicked],
+        pricing: { store: STORE, total: 1.19, saved: 0, priced: 1, total_lines: 1 },
+      }),
+      "DELETE /api/pricing/match": undefined,
+    });
+
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "onion: about your choice" }));
+    await user.click(
+      within(screen.getByRole("note")).getByRole("button", { name: "Back to the automatic pick" }),
+    );
+
+    await waitFor(() => expect(backend.requestsTo("DELETE /api/pricing/match")).toHaveLength(1));
+    expect(backend.requestsTo("DELETE /api/pricing/match")[0].searchParams.get("key")).toBe("onion");
   });
 
   it("offers a way back to the automatic pick, and only on a hand-picked line", async () => {
@@ -709,5 +739,95 @@ describe("walking the store", () => {
 
     const row = (await screen.findByText("lettuce")).closest(".grocery-item")!;
     expect(within(row as HTMLElement).getByText("no amount")).toBeInTheDocument();
+  });
+});
+
+describe("a cheaper product", () => {
+  const cheaperFlour = {
+    key: "all-purpose-flour",
+    saves: 0.9,
+    product: {
+      product_id: "0009",
+      description: "Gold Medal All Purpose Flour",
+      size: "5 lb",
+      regular: 1.69,
+      promo: null,
+      aisle: "AISLE 18",
+      in_stock: true,
+      estimated: 1.69,
+      image: "https://img.test/0009",
+    },
+  };
+
+  it("is marked on the line, and switched to with a tap", async () => {
+    const backend = pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({
+        items: [flour, sugar],
+        pricing: { store: STORE, total: 5.58, saved: 1, priced: 2, total_lines: 2 },
+      }),
+      "GET /api/grocery-list/cheaper": [cheaperFlour],
+      "PUT /api/pricing/match": undefined,
+    });
+
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "flour: $0.90 cheaper" }));
+
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("Gold Medal All Purpose Flour · 5 lb");
+    expect(note).toHaveTextContent("$1.69, saves $0.90");
+    expect(note.querySelector("img")).toHaveAttribute("src", "https://img.test/0009");
+    expect(screen.queryByRole("button", { name: /sugar: .* cheaper/ })).not.toBeInTheDocument();
+
+    await user.click(within(note).getByRole("button", { name: "Switch to it" }));
+
+    await waitFor(() => expect(backend.requestsTo("PUT /api/pricing/match")).toHaveLength(1));
+    expect(backend.requestsTo("PUT /api/pricing/match")[0].body).toEqual({
+      canonical_key: "all-purpose-flour",
+      product_id: "0009",
+    });
+  });
+
+  it("is not offered on a line already at home", async () => {
+    pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({
+        items: [{ ...flour, status: "have" }],
+        pricing: { store: STORE, total: 0, saved: 0, priced: 0, total_lines: 0 },
+      }),
+      "GET /api/grocery-list/cheaper": [cheaperFlour],
+    });
+
+    renderApp(WEEK);
+    await screen.findByText("flour");
+
+    expect(screen.queryByRole("button", { name: /cheaper/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("product pictures", () => {
+  it("shows the package beside the price", async () => {
+    pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({
+        items: [
+          { ...flour, price: { ...flour.price!, image: "https://img.test/0001" } },
+          sugar,
+        ],
+        pricing: { store: STORE, total: 5.58, saved: 1, priced: 2, total_lines: 2 },
+      }),
+    });
+
+    renderApp(WEEK);
+    await screen.findByText("flour");
+
+    const flourRow = screen.getByText("flour").closest<HTMLElement>(".grocery-item")!;
+    expect(flourRow.querySelector("img.product-image")).toHaveAttribute(
+      "src",
+      "https://img.test/0001",
+    );
+    // No picture is no frame at all, not a broken one.
+    const sugarRow = screen.getByText("sugar").closest<HTMLElement>(".grocery-item")!;
+    expect(sugarRow.querySelector("img")).toBeNull();
   });
 });

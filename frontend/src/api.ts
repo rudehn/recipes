@@ -508,6 +508,8 @@ export interface ItemPrice {
    * be bought more than once. `regular` stays Kroger's untouched.
    */
   estimated: number | null;
+  /** Kroger's small picture of the package, or "" when it has none. */
+  image?: string;
 }
 
 /**
@@ -697,12 +699,10 @@ export interface RecipeAttention {
 /**
  * What the shopper has said about a line this trip.
  *
- * "to_buy" is the default. "bought" is the tick: in the trolley, still paid
- * for. "have" is the other answer a shopper gives a list - there is already
- * enough at home - and takes the line out of the estimate and the cart
- * without striking it through as bought.
+ * "to_buy" is the default. "have" is the one mark - enough at home already,
+ * or no longer needed - and takes the line out of the estimate and the cart.
  */
-export type GroceryStatus = "to_buy" | "bought" | "have";
+export type GroceryStatus = "to_buy" | "have";
 
 export interface GroceryItem {
   key: string;
@@ -746,6 +746,17 @@ export interface LinePricing {
 export interface GroceryPrices {
   pricing: GroceryPricing | null;
   lines: LinePricing[];
+}
+
+/**
+ * The same thing as a line's product, for less this trip: another brand or
+ * size, never another cut. `product.estimated` is what it would cost to cover
+ * the week's amount, and `saves` is the difference from the line's own.
+ */
+export interface CheaperOption {
+  key: string;
+  product: ItemPrice;
+  saves: number;
 }
 
 export interface GroceryList {
@@ -807,6 +818,8 @@ export interface CartLine {
   amounts: string[];
   /** Why the count is one by default rather than worked out, when it is. */
   issue: LineIssue | null;
+  /** Kroger's small picture of the package, or "" when it has none. */
+  image?: string;
 }
 
 /**
@@ -1289,7 +1302,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ key, status }),
     }),
-  /** Clear every mark, bought and at-home alike. */
+  /**
+   * Cheaper products for the same lines, fetched after the prices: it costs
+   * a search a line. Empty whenever it cannot be answered.
+   */
+  groceryCheaper: (start: string, end: string) =>
+    request<CheaperOption[]>(`/api/grocery-list/cheaper?start=${start}&end=${end}`),
+  /** Clear every "have it" mark. */
   newGroceryTrip: () =>
     request<void>("/api/grocery-list/new-trip", { method: "POST" }),
 

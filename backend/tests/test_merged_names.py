@@ -76,12 +76,12 @@ async def test_a_staple_covers_a_name_merged_into_it(client):
     assert [i["key"] for i in listing["in_pantry"]] == ["cumin"]
 
 
-async def test_a_tick_on_the_merged_line_restocks_the_staple(client):
+async def test_a_mark_on_the_merged_line_restocks_the_staple(client):
     await plan(client, "Chili", "ground cumin", 2, "tsp")
     staple = (await client.post("/api/pantry", json={"name": "Cumin", "in_stock": False})).json()
     await merge(("ground-cumin", "cumin"))
 
-    resp = await client.post("/api/grocery-list/mark", json={"key": "cumin", "status": "bought"})
+    resp = await client.post("/api/grocery-list/mark", json={"key": "cumin", "status": "have"})
     assert resp.status_code == 204
 
     stock = {i["id"]: i["in_stock"] for i in (await client.get("/api/pantry")).json()}

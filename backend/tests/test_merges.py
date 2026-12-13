@@ -145,7 +145,7 @@ async def test_one_staple_is_left_alone_and_now_covers_both(client):
 async def test_ticks_and_cart_lines_follow_mid_trip(client):
     await recipe(client, "ground cumin", "cumin")
     await add(
-        GroceryCheck(key="ground-cumin", status="bought"),
+        GroceryCheck(key="ground-cumin", status="have"),
         GroceryCheck(key="cumin", status="have"),
         CartSentLine(key="ground-cumin", upc="0001", description="Ground Cumin", quantity=1),
     )

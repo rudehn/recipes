@@ -10,9 +10,9 @@ out-of-stock pantry items are added, so a single list covers the whole
 shopping trip.
 
 Each line carries the mark the shopper has put on it this trip, if any:
-bought, or already at home. Neither moves the line. A row that vanishes the
-moment it is tapped cannot be checked against the trolley or un-tapped, so
-both marks are rendered in place and cleared together when the trip is over.
+"have it", already at home. It does not move the line. A row that vanishes
+the moment it is tapped cannot be un-tapped, so the mark is rendered in place
+and cleared when the trip is over.
 """
 
 import re
@@ -72,7 +72,7 @@ def _needs_buying(pantry: PantryItem | None, status: GroceryStatus) -> bool:
     marking an item is itself what restocks it (routes.grocery.mark_item flips
     in_stock), so treating every in-stock staple as set aside would move the
     row out from under the user the instant they tapped it - mid-trip, with
-    no way to confirm it was bought and no way to untap it. A marked staple
+    no way to untap it. A marked staple
     therefore stays in "to buy" and renders as marked, until the trip's marks
     are cleared.
     """

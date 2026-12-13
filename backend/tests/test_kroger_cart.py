@@ -61,8 +61,27 @@ def catalog_entry(
     }
 
 
+FLOUR_PICTURE = "https://www.kroger.com/product/images/thumbnail/front/0001111000001"
+
 CATALOG = {
-    "flour": catalog_entry("0001", "Kroger® All Purpose Flour"),
+    # With pictures as Kroger sends them: perspectives, each in sizes.
+    "flour": {
+        **catalog_entry("0001", "Kroger® All Purpose Flour"),
+        "images": [
+            {
+                "perspective": "back",
+                "sizes": [{"size": "thumbnail", "url": "https://example.test/back"}],
+            },
+            {
+                "perspective": "front",
+                "featured": True,
+                "sizes": [
+                    {"size": "xlarge", "url": "https://example.test/xlarge"},
+                    {"size": "thumbnail", "url": FLOUR_PICTURE},
+                ],
+            },
+        ],
+    },
     "sugar": catalog_entry("0002", "Kroger® Granulated Sugar", size="4 lb"),
     # No UPC at all. It prices, and it still cannot be ordered.
     "yeast": {**catalog_entry("0003", "Kroger® Active Dry Yeast"), "upc": ""},
@@ -352,21 +371,7 @@ async def test_a_modality_kroger_does_not_have_is_refused(client, fake):
     assert fake.carts == []
 
 
-async def test_ticked_off_lines_are_not_ordered(client, fake):
-    """A tick means it is already in a trolley. This runs before the trip,
-    and ordering it again is exactly what cannot be undone."""
-    await seed(["flour", "sugar"])
-    async with session_factory() as session:
-        session.add(GroceryCheck(key="flour", status="bought"))
-        await session.commit()
-
-    resp = await send(client)
-
-    assert resp.json()["added"] == 1
-    assert [i["upc"] for i in fake.carts[0]["items"]] == ["000111100002"]
-
-
-async def test_lines_already_at_home_are_not_ordered_either(client, fake):
+async def test_lines_already_at_home_are_not_ordered(client, fake):
     """The whole reason the mark exists: three avocados on the counter must
     not become six."""
     await seed(["flour", "sugar"])
@@ -529,6 +534,9 @@ async def test_the_preview_says_what_would_be_sent_without_sending_it(client, fa
             # against "12 lb" rather than trusted.
             "amounts": ["12 lb"],
             "issue": None,
+            # The package's front, small, so the review can be checked at a
+            # glance as well as read.
+            "image": FLOUR_PICTURE,
         }
     ]
 

@@ -441,11 +441,9 @@ class IngredientNote(Base):
     )
 
 
-# The two things a shopper can say about a grocery line during a trip. A line
-# with no row is simply to buy. "bought" is the tick: it is in the trolley, and
-# the trip still pays for it. "have" is the other answer to a line, that there
-# is already enough at home - not bought, not paid for, and not ordered.
-GROCERY_BOUGHT = "bought"
+# What a shopper can say about a grocery line during a trip. A line with no
+# row is simply to buy. "have" says there is already enough at home, or that
+# it is no longer needed - not paid for, and not ordered. ADR 14.
 GROCERY_HAVE = "have"
 
 
@@ -453,11 +451,10 @@ class GroceryCheck(Base):
     """A mark against a generated grocery line, for the length of one trip.
 
     Keyed by the normalized item key so a mark survives regenerating the
-    list. Both marks live in one row because they are two answers to the
-    same question - "does this still need buying?" - and one row cannot hold
-    both at once. A line in the pantry is not marked here: the pantry's own
-    stock flag is what sets it aside, and a "have" mark on a pantry-tracked
-    line restocks it instead.
+    list. A status rather than a flag, as it was when there were two marks
+    (ADR 5); there is one now, "have" (ADR 14). A line in the pantry is not
+    marked here: the pantry's own stock flag is what sets it aside, and a
+    "have" mark on a pantry-tracked line restocks it instead.
     """
 
     __tablename__ = "grocery_checks"

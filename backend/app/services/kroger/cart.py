@@ -227,12 +227,10 @@ async def _token(session: AsyncSession, stale: str | None = None) -> str:
 def _sendable(grocery_list: GroceryList) -> list[GroceryItem]:
     """The lines worth ordering.
 
-    Marked lines are left out. A tick means the thing is already in a real
-    trolley, and "have" means it is already at home; this runs before a trip
-    rather than during one, so ordering either again is the one mistake the
-    cart cannot be asked to undo.
+    Lines marked "have it" are left out: the thing is already at home, and
+    ordering it again is the one mistake the cart cannot be asked to undo.
     """
-    return [line for line in pricing.to_buy(grocery_list) if line.status == "to_buy"]
+    return pricing.to_buy(grocery_list)
 
 
 async def sent_lines(session: AsyncSession) -> dict[str, CartSentLine]:
@@ -442,6 +440,7 @@ async def _order(
             quantity=overrides.get(item.key, worked_out),
             amounts=list(item.amounts),
             issue="unsized" if unsized else item.issue,
+            image=product.image,
         )
         ordered.append(Ordered(item, choice, line, None))
     return ordered

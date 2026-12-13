@@ -1,6 +1,7 @@
 # 5. A grocery mark is one of two things, and only for a trip
 
 Accepted, September 2026.
+The tick was later dropped, leaving `have` as the only mark: see ADR 14.
 
 ## Context
 

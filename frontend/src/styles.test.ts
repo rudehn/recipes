@@ -530,13 +530,6 @@ describe("a checkbox on the planner", () => {
 });
 
 describe("a note mark", () => {
-  it("leaves a grocery row without one its whole width to tick", () => {
-    // The name line wraps the label so a mark can sit beside it; without a
-    // mark the label must still fill the row, or the space after the name
-    // stops ticking the item.
-    expect(css).toMatch(/\.grocery-name-line\s*>\s*\.grocery-check:only-child\s*\{[^}]*flex:\s*1/);
-  });
-
   it("lines up with the name on a phone's cook checklist", () => {
     const phone = mediaBlock("(max-width: 720px)");
     expect(phone).toMatch(/\.cook-checklist label,\s*\.cook-checklist \.note-mark-wrap\s*\{[^}]*padding-block:\s*var\(--space-12\)/);

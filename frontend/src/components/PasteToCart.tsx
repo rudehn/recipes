@@ -10,6 +10,7 @@ import {
 import { CART_PROBLEM_LABELS, unsizedLabel } from "../issues";
 import { errorMessage } from "../useLoad";
 import { CartStepper } from "./CartStepper";
+import { ProductImage } from "./ProductImage";
 import { ProductPickerModal } from "./ProductPicker";
 import { Banner, Button, IconButton } from "./ui";
 
@@ -68,7 +69,8 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
   // one is dropped, so an untouched line sends exactly what the server plans.
   const [quantities, setQuantities] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const [modality, setModality] = useState<Modality>("PICKUP");
+  // Delivery first, because it is how this household orders.
+  const [modality, setModality] = useState<Modality>("DELIVERY");
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState<PastedLine | null>(null);
 
@@ -242,8 +244,8 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
         <label>
           Collect by{" "}
           <select value={modality} onChange={(e) => setModality(e.target.value as Modality)}>
-            <option value="PICKUP">Pickup</option>
             <option value="DELIVERY">Delivery</option>
+            <option value="PICKUP">Pickup</option>
           </select>
         </label>
         <Button
@@ -337,33 +339,36 @@ function PasteRow({
           </>
         ) : (
           <>
-            {product && (
-              <>
-                {product.description}
-                {product.size && ` · ${product.size}`}
-                {" · "}
-                <span className="price">{money(product.promo ?? product.regular)}</span>
-              </>
-            )}
-            {line.problem && (
-              <span className="why">
-                {product ? " · " : ""}
-                {CART_PROBLEM_LABELS[line.problem]}
-              </span>
-            )}
-            {line.issue === "unsized" && line.amount && (
-              <span className="why"> · {unsizedLabel(line.amount, product?.size)}</span>
-            )}{" "}
-            <button
-              type="button"
-              className="change"
-              // The visible words, then which line: "Change" alone says
-              // nothing to someone who cannot see where it sits.
-              aria-label={`${product ? "Change the product" : "Choose a product"} for ${line.name}`}
-              onClick={onChoose}
-            >
-              {product ? "Change" : "Choose a product"}
-            </button>
+            {product && <ProductImage src={product.image} />}
+            <span className="product-text">
+              {product && (
+                <>
+                  {product.description}
+                  {product.size && ` · ${product.size}`}
+                  {" · "}
+                  <span className="price">{money(product.promo ?? product.regular)}</span>
+                </>
+              )}
+              {line.problem && (
+                <span className="why">
+                  {product ? " · " : ""}
+                  {CART_PROBLEM_LABELS[line.problem]}
+                </span>
+              )}
+              {line.issue === "unsized" && line.amount && (
+                <span className="why"> · {unsizedLabel(line.amount, product?.size)}</span>
+              )}{" "}
+              <button
+                type="button"
+                className="change"
+                // The visible words, then which line: "Change" alone says
+                // nothing to someone who cannot see where it sits.
+                aria-label={`${product ? "Change the product" : "Choose a product"} for ${line.name}`}
+                onClick={onChoose}
+              >
+                {product ? "Change" : "Choose a product"}
+              </button>
+            </span>
           </>
         )}
       </span>

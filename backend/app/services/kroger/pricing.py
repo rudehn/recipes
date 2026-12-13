@@ -57,6 +57,7 @@ def as_item_price(product: Product) -> ItemPrice:
         promo=product.promo if product.on_sale else None,
         aisle=product.aisle,
         in_stock=product.in_stock,
+        image=product.image,
     )
 
 
@@ -119,8 +120,7 @@ def to_buy(grocery_list: GroceryList) -> list[GroceryItem]:
     In-pantry items are left out: they are set aside precisely because they
     are not being bought, and pricing them would inflate a total meant to say
     what the trip costs. So are lines marked as already at home, for the
-    same reason. A ticked line stays: it is in the trolley, and the till will
-    charge for it.
+    same reason.
     """
     return [
         line
