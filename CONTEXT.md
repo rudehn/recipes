@@ -1,4 +1,4 @@
-# Mise
+# Rude Food
 
 The words this codebase uses for its domain, and what they mean here.
 

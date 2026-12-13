@@ -129,7 +129,7 @@ function Shell() {
         <div className="topbar-inner">
           <NavLink to="/recipes" className="brand">
             <span className="mark">🍳</span>
-            <span className="word">Mise</span>
+            <span className="word">Rude Food</span>
           </NavLink>
           {!phone && <Nav className="nav" sections={SECTIONS} />}
         </div>

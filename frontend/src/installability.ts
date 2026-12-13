@@ -59,7 +59,7 @@ export function canOfferInstall(): boolean {
   );
 }
 
-const DISMISSED_KEY = "mise:install-hint-dismissed";
+const DISMISSED_KEY = "rude-food:install-hint-dismissed";
 
 /*
  * Safari throws on storage access rather than returning null - private

@@ -10,7 +10,7 @@ import { USER_AGENTS as UA, pretendToBe, restoreRealAgent } from "../test/agents
  * What is left for the component is what it says, and that it says it once.
  */
 
-const HEADLINE = "Add Mise to your Home Screen";
+const HEADLINE = "Add Rude Food to your Home Screen";
 
 afterEach(restoreRealAgent);
 

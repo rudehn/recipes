@@ -1,6 +1,6 @@
 ---
 name: find-recipes
-description: Find recipes on the web and add the ones the user picks to their Mise recipe box. Use when asked to find, look up, or suggest recipes for a dish, or to add a recipe or a recipe link to the box.
+description: Find recipes on the web and add the ones the user picks to their Rude Food recipe box. Use when asked to find, look up, or suggest recipes for a dish, or to add a recipe or a recipe link to the box.
 ---
 
 # Find recipes

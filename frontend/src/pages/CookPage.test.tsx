@@ -103,7 +103,7 @@ describe("CookPage", () => {
     await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Deviled Eggs" })).toBeVisible();
     expect(screen.getByRole("navigation", { name: "Sections" })).toBeInTheDocument();
-    expect(localStorage.getItem("mise:cook:11")).toBeNull();
+    expect(localStorage.getItem("rude-food:cook:11")).toBeNull();
   });
 
   it("follows the arrow keys", async () => {
@@ -136,7 +136,7 @@ describe("CookPage", () => {
 
   it("forgets progress from a day ago", async () => {
     localStorage.setItem(
-      "mise:cook:11",
+      "rude-food:cook:11",
       JSON.stringify({ step: 2, checked: [1], timers: [], savedAt: Date.now() - 24 * 3600_000 }),
     );
     backend();
@@ -148,7 +148,7 @@ describe("CookPage", () => {
 
   it("lands on the last step when the recipe has since lost some", async () => {
     localStorage.setItem(
-      "mise:cook:11",
+      "rude-food:cook:11",
       JSON.stringify({ step: 7, checked: [], timers: [], savedAt: Date.now() }),
     );
     backend();

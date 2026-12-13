@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Find recipes, read one, and save a draft to the Mise recipe box through its API.
+# Find recipes, read one, and save a draft to the Rude Food recipe box through its API.
 #
 #   recipes.sh search <dish>          search the curated sites; one draft per result
 #   recipes.sh read <url>             read any recipe page into a draft
@@ -15,7 +15,7 @@ set -euo pipefail
 
 API="${MISE_API:-https://recipes.werewolf-orfe.ts.net/api}"
 APP="${API%/api}"
-DRAFTS="${TMPDIR:-/tmp}/mise-recipe-drafts"
+DRAFTS="${TMPDIR:-/tmp}/rude-food-recipe-drafts"
 mkdir -p "$DRAFTS"
 
 die() { echo "error: $*" >&2; exit 1; }

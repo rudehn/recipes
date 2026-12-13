@@ -1,4 +1,4 @@
-# Mise - recipes & meal planning
+# Rude Food - recipes & meal planning
 
 A self-hosted recipe manager that keeps the whole food loop in one place: save recipes, plan the week on a calendar, and get one grocery list that already knows what's in your pantry.
 
