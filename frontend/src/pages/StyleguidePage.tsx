@@ -253,7 +253,7 @@ export default function StyleguidePage() {
 
       <Section title="Empty state">
         <div className="sg-frame">
-          <EmptyState glyph="🍳" title="Your recipe box is empty">
+          <EmptyState glyph={<img src="/icons/pot.svg" alt="" />} title="Your recipe box is empty">
             <p>Search for a dish to fill one in for you, or write your own.</p>
             <Toolbar center>
               <LinkButton to="/styleguide" variant="primary">

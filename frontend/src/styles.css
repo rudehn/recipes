@@ -30,6 +30,9 @@
   --bg: #f7f2ea;
   --surface: #fffdf9;
   --surface-2: #f3ebdf;
+  /* The app icon's cream ground. Not --bg: it stays cream in the dark theme
+     too, so the header's mark is the same tile as the home-screen icon. */
+  --icon-ground: #f7f2ea;
   /* A surface carrying a hint of warmth, for "this one is today". */
   --surface-tint: #fffaf3;
   /* A raised element sitting on a coloured track, e.g. a switch knob. */
@@ -425,13 +428,16 @@ input:focus, select:focus, textarea:focus {
   gap: var(--space-10);
 }
 
-/* The app icon itself. Its cream ground is the light page's colour, so a
-   hairline ring keeps the tile's edge visible there. */
+/* The app icon's pot on its cream tile. The tile is the light page's colour,
+   so a hairline ring keeps its edge visible there. */
 .brand .mark {
   display: block;
+  box-sizing: border-box;
   width: 34px;
   height: 34px;
+  padding: var(--space-2);
   border-radius: var(--radius-sm);
+  background: var(--icon-ground);
   box-shadow: 0 0 0 1px var(--line), var(--shadow);
 }
 
@@ -4979,6 +4985,9 @@ body.has-install-hint .page {
 
 /* Decorative, like .photo-placeholder: an illustration, not text. */
 .empty-state .glyph { font-size: 3rem; margin-bottom: var(--space-12); }
+
+/* A drawn glyph, such as the app's pot, sized to sit where an emoji would. */
+.empty-state .glyph img { display: block; width: 4.5rem; height: 4.5rem; margin-inline: auto; }
 
 .empty-state h2 { color: var(--ink-soft); margin-bottom: var(--space-6); }
 
