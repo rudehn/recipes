@@ -58,7 +58,15 @@ _KEEPS = re.compile(
 # Checked in this order, so "chicken sausage" is chicken and not sausage.
 _PROTEINS = ("salmon", "shrimp", "fish", "turkey", "beef", "pork", "chicken", "tofu", "lentil")
 _CUISINES = (
-    "thai", "greek", "japanese", "korean", "chinese", "mexican", "indian", "american", "asian",
+    "thai",
+    "greek",
+    "japanese",
+    "korean",
+    "chinese",
+    "mexican",
+    "indian",
+    "american",
+    "asian",
 )
 _LEADING = re.compile(
     r"^(?:(?:easy|quick|healthy|simple|homemade|slow cooker|instant pot|blackstone|"
@@ -215,9 +223,11 @@ def reasons(dish: Dish, week: Sequence[Dish], week_start: date) -> list[Reason]:
             continue
         seen.add(use.key)
         partner = next(
-            (other for other in week if other is not dish and any(
-                u.key == use.key for u in other.uses
-            )),
+            (
+                other
+                for other in week
+                if other is not dish and any(u.key == use.key for u in other.uses)
+            ),
             None,
         )
         if partner is None or _left_over(totals[use.key]) >= SHARED_LEFTOVER:

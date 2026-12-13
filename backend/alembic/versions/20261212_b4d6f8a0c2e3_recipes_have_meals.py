@@ -47,9 +47,7 @@ def upgrade() -> None:
     meals = sa.table("recipe_meals", sa.column("recipe_id"), sa.column("meal"))
     for meal, names in FROM_TAGS.items():
         tagged = (
-            sa.select(tags.c.recipe_id, sa.literal(meal))
-            .where(tags.c.name.in_(names))
-            .distinct()
+            sa.select(tags.c.recipe_id, sa.literal(meal)).where(tags.c.name.in_(names)).distinct()
         )
         op.execute(meals.insert().from_select(["recipe_id", "meal"], tagged))
 
