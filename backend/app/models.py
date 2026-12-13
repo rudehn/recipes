@@ -27,6 +27,9 @@ def utcnow() -> datetime:
 SETTINGS_ID = 1
 
 
+# The Planner's slots, in the order it shows them.
+MEAL_ORDER = ("breakfast", "lunch", "dinner", "snack")
+
 class AppSettings(Base):
     """Application-wide settings, of which there is exactly one row.
 
@@ -119,9 +122,20 @@ class Recipe(Base):
         lazy="selectin",
     )
 
+    meal_rows: Mapped[list["RecipeMeal"]] = relationship(
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
     @property
     def tags(self) -> list[str]:
         return [t.name for t in self.tag_rows]
+
+    @property
+    def meals(self) -> list[str]:
+        """The Planner slots this recipe is for, in the Planner's order."""
+        have = {row.meal for row in self.meal_rows}
+        return [meal for meal in MEAL_ORDER if meal in have]
 
     @property
     def source_label(self) -> str | None:
@@ -146,6 +160,25 @@ class RecipeTag(Base):
         ForeignKey("recipes.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(50), index=True)
+
+
+class RecipeMeal(Base):
+    """A meal a recipe is for: one of the Planner's slots, set by the owner.
+
+    Apart from tags on purpose. A tag is free text for search; the planner
+    relies on this the way it relies on servings, and a deleted or mistyped
+    tag would silently drop a dinner from the week's suggestions.
+    """
+
+    __tablename__ = "recipe_meals"
+    __table_args__ = (UniqueConstraint("recipe_id", "meal"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    recipe_id: Mapped[int] = mapped_column(
+        ForeignKey("recipes.id", ondelete="CASCADE"), index=True
+    )
+    # breakfast | lunch | dinner | snack
+    meal: Mapped[str] = mapped_column(String(20))
 
 
 class Ingredient(Base):

@@ -230,3 +230,35 @@ async def test_misparsed_ingredients_are_re_read_and_their_keys_moved(db_url):
         assert conn.execute(text("SELECT key FROM grocery_checks")).scalars().all() == ["avocado"]
 
     await run(db_url, check)
+
+
+async def test_meals_are_read_from_tags(db_url):
+    """A recipe tagged for a meal is marked for it once, however many of its
+    tags say so; a tag that names no meal marks nothing."""
+    await run(db_url, upgrade_to("a8c3e5f7b9d1"))
+
+    def seed(conn: Connection) -> None:
+        conn.execute(
+            text(
+                "INSERT INTO recipes (id, title, description, instructions, created_at, updated_at) "
+                "VALUES (1, 'Curry', '', '', '2026-09-01', '2026-09-01'), "
+                "(2, 'Oats', '', '', '2026-09-01', '2026-09-01'), "
+                "(3, 'Larb', '', '', '2026-09-01', '2026-09-01')"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO recipe_tags (recipe_id, name) VALUES "
+                "(1, 'dinner'), (1, 'main course'), (1, 'thai'), (2, 'breakfast'), (3, 'thai')"
+            )
+        )
+
+    await run(db_url, seed)
+    await run(db_url, upgrade_to("head"))
+
+    def check(conn: Connection) -> None:
+        rows = conn.execute(text("SELECT recipe_id, meal FROM recipe_meals")).all()
+        assert set(rows) == {(1, "dinner"), (2, "breakfast")}
+        assert len(rows) == 2
+
+    await run(db_url, check)

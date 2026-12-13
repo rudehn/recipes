@@ -12,6 +12,7 @@ from pydantic import (
 )
 
 from .services.recipe_source import without_tracking
+from .models import MEAL_ORDER
 from .services.repeats import from_mask
 
 Meal = Literal["breakfast", "lunch", "dinner", "snack"]
@@ -98,6 +99,8 @@ class RecipeIn(BaseModel):
     servings: int | None = Field(default=None, ge=1)
     ingredients: list[IngredientIn] = []
     tags: list[str] = []
+    # Which of the Planner's slots the recipe is for. Absent means none.
+    meals: list[Meal] = []
     # The page the recipe came from. Absent means none: this is a full
     # replacement, so an edit that leaves the field blank takes the link off.
     source_url: str | None = Field(default=None, max_length=2048)
@@ -129,6 +132,10 @@ class RecipeIn(BaseModel):
             raise ValueError("must be an http or https link") from None
         return without_tracking(value)
 
+    def normalized_meals(self) -> list[Meal]:
+        """The meals once each, in the Planner's order."""
+        return [meal for meal in MEAL_ORDER if meal in self.meals]
+
     def normalized_tags(self) -> list[str]:
         seen: dict[str, None] = {}
         for tag in self.tags:
@@ -157,6 +164,7 @@ class RecipeOut(BaseModel):
     updated_at: datetime
     ingredients: list[IngredientOut]
     tags: list[str]
+    meals: list[Meal]
 
 
 class RecipeSummary(BaseModel):
@@ -170,6 +178,7 @@ class RecipeSummary(BaseModel):
     cook_minutes: int | None
     servings: int | None
     tags: list[str] = []
+    meals: list[Meal] = []
     # Whole percent off at the chosen store, only on the recipe list and only
     # for a recipe that qualifies as on sale.
     sale_percent: int | None = None
@@ -967,6 +976,8 @@ class RecipeDraft(BaseModel):
     # recipe box already spells them. Only suggestions: the form shows them
     # for the person to keep or drop, and nothing is tagged until they save.
     tags: list[str] = []
+    # Suggested from the page's category the same way, and as provisional.
+    meals: list[Meal] = []
     image_url: str | None = None
     # The page the recipe came from. Absent only for pasted text that names
     # no link, which has no page.
