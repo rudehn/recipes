@@ -52,6 +52,7 @@ export function recipeSummary(overrides: Partial<RecipeSummary> = {}): RecipeSum
     cook_minutes: 20,
     servings: 4,
     tags: [],
+    meals: [],
     sale_percent: null,
     ...overrides,
   };
@@ -95,6 +96,7 @@ export function recipeDraft(overrides: Partial<RecipeDraft> = {}): RecipeDraft {
     servings: 8,
     ingredients: [{ name: "bananas", quantity: 3, unit: null }],
     tags: [],
+    meals: [],
     image_url: null,
     source_url: "https://www.budgetbytes.com/banana-bread/",
     saved_recipe_id: null,

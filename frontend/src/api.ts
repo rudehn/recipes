@@ -69,6 +69,8 @@ export interface RecipeSummary {
   cook_minutes: number | null;
   servings: number | null;
   tags: string[];
+  /** Which of the Planner's slots it is for, in the Planner's order. Apart from tags. */
+  meals: Meal[];
   /** How far below regular price its ingredients are right now, whole percent. Null unless it is on sale. */
   sale_percent: number | null;
 }
@@ -177,6 +179,7 @@ export interface RecipeInput {
   servings: number | null;
   ingredients: Omit<Ingredient, "id">[];
   tags: string[];
+  meals: Meal[];
   /** Sent only when there is one. A save replaces the recipe, so leaving it out clears it. */
   source_url?: string;
 }
@@ -195,6 +198,8 @@ export interface RecipeDraft {
    * saved until the person saves the recipe.
    */
   tags: string[];
+  /** Suggested from the page's category, as provisional as its tags. */
+  meals: Meal[];
   image_url: string | null;
   /** The page it came from. Null only for pasted text that named no link. */
   source_url: string | null;

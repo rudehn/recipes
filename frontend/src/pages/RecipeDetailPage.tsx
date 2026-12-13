@@ -5,6 +5,7 @@ import { api, type CostLine, type FoodChoice, type NutritionLine } from "../api"
 import { FoodPickerModal, NutritionBreakdown, NutritionStatus } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { NoteMark } from "../components/NoteMark";
+import { MEAL_LABELS } from "../components/planner/plan";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
 import {
   Banner,
@@ -230,6 +231,9 @@ export default function RecipeDetailPage() {
               <Chip tone="accent">Cook {recipe.cook_minutes} min</Chip>
             )}
             {recipe.servings != null && <Chip>Serves {recipe.servings}</Chip>}
+            {recipe.meals.map((meal) => (
+              <Chip key={meal}>{MEAL_LABELS[meal]}</Chip>
+            ))}
             {recipe.tags.map((tag) => (
               <Chip key={tag} tone="green">
                 {tag}

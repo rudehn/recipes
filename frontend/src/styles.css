@@ -1677,6 +1677,40 @@ button.cook-duration:hover {
   font-size: var(--text-sm);
 }
 
+/* A field of several choices: a fieldset reading as one .field, its legend as
+   a field's label. */
+fieldset.field {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+fieldset.field > legend {
+  padding: 0;
+  margin-bottom: var(--space-6);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-md);
+}
+
+.meal-choices-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-16);
+}
+
+/* A choice, not a field's name: .field label would make it a heading. */
+.field .meal-choices-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  font-weight: normal;
+  cursor: pointer;
+}
+
+/* The app's green, as every other checkbox in it is. */
+.meal-choices-row input[type="checkbox"] { accent-color: var(--green); }
+
 .field-row {
   display: flex;
   gap: var(--space-16);
@@ -5388,7 +5422,8 @@ body.has-install-hint .page {
   .meal-popover [role="menuitem"],
   .repeat-choice,
   .scope-choice,
-  .label-checklist li label { min-height: var(--tap); }
+  .label-checklist li label,
+  .field .meal-choices-row label { min-height: var(--tap); }
 
   .repeat-weekdays button,
   .scope-cancel { min-height: var(--tap); }
