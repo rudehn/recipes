@@ -84,9 +84,9 @@ So ✕ on an open suggestion brings a replacement only while open nights outnumb
 For a week, the **fixed** dinners are:
 
 - every meal in the dinner slot on the plan in that week, one-off or repeat, at its planned servings, whatever recipe it is;
-- every pick Nate added himself that is not on the plan anywhere that week and would itself be a candidate (not tagged breakfast, side, bread or condiments), at its own servings.
+- every pick Nate added himself that is not on the plan anywhere that week and is marked for Dinner, at its own servings.
 
-A hand pick of a side or a breakfast recipe is not a dinner: it neither fills a night nor enters the score.
+A hand pick of a recipe not marked for Dinner (a side, a breakfast) is not a dinner: it neither fills a night nor enters the score.
 A pick placed in another slot (a suggestion put at lunch, say) is not a dinner either; it is simply placed.
 Meals in other slots are not part of the score.
 
@@ -101,8 +101,28 @@ It avoids the recipes just replaced where the box allows, so the new set differs
 
 ### Which recipes are candidates
 
-Any recipe not tagged breakfast, side, bread or condiments, and not already fixed in that week.
+Any recipe marked for **Dinner** (see "A recipe's meals" below) and not already fixed in that week.
+A recipe with no meals marked is never suggested.
 A recipe planned within 14 days either side of the week (outside it) is not excluded but is scored down hard (see freshness), so it only appears when nothing else is left.
+
+## A recipe's meals
+
+Nate chose a dedicated field over reusing search tags.
+The `dinner` tag exists but is free text, on only 18 of about 40 dinners, and one deleted or mistyped tag would silently drop a recipe from suggestions; the planner depends on meals the way it depends on servings, so they are data, not a tag.
+
+- Each recipe carries a set of **meals**: any of Breakfast, Lunch, Dinner, Snack, the Planner's four slots.
+  A recipe can have several (a soup for lunch and dinner) or none.
+- Stored apart from tags (a table of recipe and meal, like `recipe_tags`), returned on the recipe and its summary, and written with the recipe.
+- The recipe form has a Meals row of four checkboxes; the recipe page shows the marked meals near its servings and times.
+- Tags are left exactly as they are: they still drive search.
+- The migration fills meals from existing tags: `breakfast` gives Breakfast; `dinner` and `main course` give Dinner; `lunch` gives Lunch; `snack` gives Snack.
+- The importer fills meals the same way from the source's `recipeCategory` (Dinner, Main Course, Main Dish, Entree give Dinner; Breakfast and Brunch give Breakfast; Lunch gives Lunch; Snack and Appetizer give Snack), alongside the tags it already makes from it.
+  The form shows them before saving, so Nate can correct them.
+- The find-recipes skill's `save` sets meals the same way.
+- After deploy, the recipes left with no meal are listed for Nate with a proposed meal for each, and set through the API once he confirms.
+
+Not in this project: filtering the Recipes page by meal, and ordering the Planner's "+ Add" picker by the slot it was opened from.
+Both are natural follow-ups.
 
 ## The score
 
@@ -169,7 +189,7 @@ Pricing reads must use stored product picks only (`resolve=False` in `services.k
 ## Docs
 
 - An ADR recording that dinners are suggested as a week, with the waste term kept internal, and why the score-and-swap search was chosen.
-- `CONTEXT.md` gains **Suggestion**: a pick the app chose, open to replacement until it is placed.
+- `CONTEXT.md` gains **Suggestion**: a pick the app chose, open to replacement until it is placed; and **Meal (of a recipe)**: which of the Planner's slots a recipe is for, set by the owner, distinct from a tag and from a planned meal's slot.
 
 ## Left to the builder
 
