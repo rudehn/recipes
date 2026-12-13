@@ -18,6 +18,7 @@ import {
   Toolbar,
 } from "../components/ui";
 import tokenGroups, { type Token, type TokenGroup } from "virtual:design-tokens";
+import pot from "../assets/pot.svg";
 
 /**
  * Where the design system is visible.
@@ -253,7 +254,7 @@ export default function StyleguidePage() {
 
       <Section title="Empty state">
         <div className="sg-frame">
-          <EmptyState glyph={<img src="/icons/pot.svg" alt="" />} title="Your recipe box is empty">
+          <EmptyState glyph={<img src={pot} alt="" />} title="Your recipe box is empty">
             <p>Search for a dish to fill one in for you, or write your own.</p>
             <Toolbar center>
               <LinkButton to="/styleguide" variant="primary">

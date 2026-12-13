@@ -78,3 +78,15 @@ describe("what the browser is allowed to keep", () => {
     expect(location("/")).toMatch(/try_files\s+\$uri\s+\/index\.html\s*;/);
   });
 });
+
+describe("what a missing file comes back as", () => {
+  /**
+   * The SPA fallback answers any path it does not know with index.html and a
+   * 200, which is right for a client-side route and wrong for a file. A
+   * missing icon came back as the app's HTML labelled with the icon's name,
+   * so the browser got a page where it asked for a picture and said nothing.
+   */
+  it.each(["/icons/", "= /favicon.ico"])("gives %s a real 404", (match) => {
+    expect(location(match)).toMatch(/try_files\s+\$uri\s+=404\s*;/);
+  });
+});

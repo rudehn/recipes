@@ -4,14 +4,18 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vitest/config";
 
+import { versionIconLinks, versionedIcon } from "./iconUrls";
+
 const resolve = (relative: string) =>
   fileURLToPath(new URL(relative, import.meta.url));
 
 const TOKENS = resolve("./src/styles.css");
+const PUBLIC_DIR = resolve("./public");
 const MANIFEST_SOURCE = resolve("./manifest.source.json");
 const MANIFEST_PATH = "manifest.webmanifest";
 
 const stylesheet = () => readFileSync(TOKENS, "utf8");
+
 
 /**
  * The one colour the browser chrome sees, read from the stylesheet that
@@ -52,28 +56,35 @@ function darkThemeColor(): string {
 }
 
 /**
- * Writes the theme colour into index.html and emits the web manifest.
+ * Writes the theme colour into index.html and emits the web manifest, with
+ * the icons in both fingerprinted.
  *
  * The manifest deliberately does not live in public/, which Vite copies
  * verbatim: a copied file could not pick the colour up.
  */
 function brandMetadata(): Plugin {
-  const manifest = () =>
-    JSON.stringify(
+  const manifest = () => {
+    const source = JSON.parse(readFileSync(MANIFEST_SOURCE, "utf8"));
+    return JSON.stringify(
       {
-        ...JSON.parse(readFileSync(MANIFEST_SOURCE, "utf8")),
+        ...source,
+        icons: source.icons.map((icon: { src: string }) => ({
+          ...icon,
+          src: versionedIcon(PUBLIC_DIR, icon.src),
+        })),
         theme_color: themeColor(),
         background_color: themeColor(),
       },
       null,
       2,
     );
+  };
 
   return {
     name: "brand-metadata",
 
     transformIndexHtml(html) {
-      return html
+      return versionIconLinks(PUBLIC_DIR, html)
         .replace(
           /(<meta name="theme-color" content=")[^"]*(")/,
           `$1${themeColor()}$2`,

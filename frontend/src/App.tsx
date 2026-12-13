@@ -14,6 +14,7 @@ import RecipeSearchPage from "./pages/RecipeSearchPage";
 import RecipesPage from "./pages/RecipesPage";
 import SettingsPage from "./pages/SettingsPage";
 import { useMediaQuery } from "./useMediaQuery";
+import pot from "./assets/pot.svg";
 
 /**
  * A development tool that still ships, so the system can be checked on the
@@ -128,7 +129,7 @@ function Shell() {
       <header className="topbar">
         <div className="topbar-inner">
           <NavLink to="/recipes" className="brand">
-            <img className="mark" src="/icons/pot.svg" alt="" />
+            <img className="mark" src={pot} alt="" />
             <span className="word">Rude Food</span>
           </NavLink>
           {!phone && <Nav className="nav" sections={SECTIONS} />}
