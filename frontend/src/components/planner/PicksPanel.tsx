@@ -148,7 +148,10 @@ export function PicksPanel({
     () => loadedPicks?.filter((p) => p.week_start === week) ?? [],
     [loadedPicks, week],
   );
-  const picked = new Set(picks.map((p) => p.recipe.id));
+  // A suggestion is still offered with +: adding it makes it the owner's.
+  const picked = new Set(
+    picks.filter((p) => !p.suggested).map((p) => p.recipe.id),
+  );
 
   // Asked again whenever the week's meals or picks change: placing a dinner
   // closes a night, and the reasons read the week as it now stands.
@@ -164,6 +167,21 @@ export function PicksPanel({
     ),
   );
   const [suggesting, setSuggesting] = useState(false);
+  // The open nights the last suggestion was asked to fill, to say so when the
+  // box had too few dinners for them. Only after a suggestion, never on load.
+  // Kept with the week's shape it was asked for in, so placing a dinner or
+  // turning to another week retires it.
+  const [shortOf, setShortOf] = useState<{
+    shape: string;
+    nights: number;
+  } | null>(null);
+  const openSuggestions = picks.filter(
+    (p) => p.suggested && placedDays(p.recipe.id, meals).length === 0,
+  ).length;
+  const short =
+    shortOf !== null &&
+    shortOf.shape === `${week}|${weekShape}` &&
+    openSuggestions < shortOf.nights;
   const label =
     suggestions &&
     suggestLabel(
@@ -197,10 +215,13 @@ export function PicksPanel({
     if (!ok || !saved) return;
     const pick = saved;
     if (loadedPicks === null) reloadPicks();
-    // Picking a recipe twice answers the pick it already has.
+    // Picking a recipe twice answers the pick it already has, which is now
+    // the owner's if it was a suggestion.
     else
       setPicks((prev) =>
-        prev && !prev.some((p) => p.id === pick.id) ? [...prev, pick] : prev,
+        prev && prev.some((p) => p.id === pick.id)
+          ? prev.map((p) => (p.id === pick.id ? pick : p))
+          : prev && [...prev, pick],
       );
   }
 
@@ -211,10 +232,18 @@ export function PicksPanel({
       weekPicks = await api.suggestDinners(week, toISODate(new Date()));
     });
     setSuggesting(false);
-    if (weekPicks) setPicks(weekPicks);
+    if (weekPicks) {
+      setPicks(weekPicks);
+      setShortOf(
+        suggestions
+          ? { shape: `${week}|${weekShape}`, nights: suggestions.open_nights }
+          : null,
+      );
+    }
   }
 
   function turnDown(pick: PlanPick) {
+    setShortOf(null);
     const before = loadedPicks;
     setPicks((prev) => prev && prev.filter((p) => p.id !== pick.id));
     void action.run(
@@ -357,6 +386,12 @@ export function PicksPanel({
           );
         })}
       </ul>
+      {short && (
+        <p className="picks-note">
+          Only {openSuggestions} {openSuggestions === 1 ? "dinner" : "dinners"}{" "}
+          to suggest. Mark more recipes for Dinner to fill the rest.
+        </p>
+      )}
       {loadedPicks !== null && picks.length === 0 && (
         <p className="picks-note">
           Search for a recipe and press + to pick it for this week, then press

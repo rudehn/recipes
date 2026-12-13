@@ -15,8 +15,10 @@ ribbon does), so a slow Kroger never holds suggesting up: without prices the
 week is chosen on freshness and variety.
 """
 
+import asyncio
 import random
 import statistics
+from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 
@@ -33,6 +35,12 @@ from .search import fill
 from .week import NEAR_DAYS, Dish, Use, cost, cuisine_of, protein_of, reasons
 
 DAYS = 7
+
+# A week's suggestions are read, chosen and written as one step: two at once
+# (✕ pressed on two suggestions in quick succession) would each see the same
+# open night and fill it with the same dinner. The app runs as one process,
+# so a lock per week in memory is enough to take them in turn.
+_week_locks: defaultdict[date, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 @dataclass
@@ -190,6 +198,13 @@ async def suggest(
 ) -> None:
     """Suggest dinners for the week's open nights, in place of the open
     suggestions it had, avoiding those where the box allows."""
+    async with _week_locks[week_start]:
+        await _suggest(session, week_start, today, rng)
+
+
+async def _suggest(
+    session: AsyncSession, week_start: date, today: date, rng: random.Random | None
+) -> None:
     week = await _gather(session, week_start, today)
     if not week.offered:
         return
@@ -217,6 +232,13 @@ async def turn_down(
 ) -> None:
     """Remove a pick. An open suggestion is turned down for its week, and the
     next best takes its place while there is a night for it."""
+    async with _week_locks[pick.week_start]:
+        await _turn_down(session, pick, today, rng)
+
+
+async def _turn_down(
+    session: AsyncSession, pick: PlanPick, today: date, rng: random.Random | None
+) -> None:
     week = await _gather(session, pick.week_start, today)
     is_open = pick.suggested and pick.recipe_id not in week.planned
     await session.delete(pick)

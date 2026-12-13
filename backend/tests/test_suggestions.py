@@ -1,5 +1,6 @@
 """A week of dinners suggested into the Picks tray, around what is planned."""
 
+import asyncio
 from datetime import date, timedelta
 
 import pytest
@@ -287,3 +288,19 @@ async def test_deleting_a_suggested_recipe_takes_its_pick_and_history(client):
 
     assert (await client.delete(f"/api/recipes/{gone}")).status_code == 204
     assert gone not in ids(await picks(client, MONDAY))
+
+
+async def test_turning_down_two_at_once_turns_both_down(client):
+    await dinners(client, 12)
+    first = await suggest(client)
+
+    a, b = await asyncio.gather(
+        client.post(f"/api/meal-plan/picks/{first[0]['id']}/turn-down", json={"today": BEFORE}),
+        client.post(f"/api/meal-plan/picks/{first[1]['id']}/turn-down", json={"today": BEFORE}),
+    )
+
+    assert (a.status_code, b.status_code) == (200, 200), (a.text, b.text)
+    week = await suggest(client)
+    gone = {first[0]["recipe"]["id"], first[1]["recipe"]["id"]}
+    assert not ids(week) & gone
+    assert len(week) == 7

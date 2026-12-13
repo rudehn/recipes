@@ -379,6 +379,74 @@ describe("placedDays", () => {
       expect(within(mine).queryByText(/est\./)).toBeNull();
     });
 
+    it("makes a suggestion yours when it is added from the search", async () => {
+      const backend = mockBackend({
+        "GET /api/meal-plan/picks": [pick(salmon, true)],
+        "GET /api/meal-plan/suggestions": notes(7, {
+          [salmon.id + 100]: {
+            cost: 8.94,
+            reasons: [{ kind: "fresh", text: "not planned before" }],
+          },
+        }),
+        "GET /api/recipes": page([salmon]),
+        "POST /api/meal-plan/picks": pick(salmon, false),
+      });
+      const { user } = renderPanel();
+      await within(picks()).findByText("not planned before");
+
+      await user.type(searchBox(), "salmon");
+      const results = await screen.findByRole("list", {
+        name: "Search results",
+      });
+      await user.click(
+        await within(results).findByRole("button", {
+          name: "Add Miso salmon to picks",
+        }),
+      );
+
+      expect(
+        await within(picks()).findByRole("button", {
+          name: "Remove Miso salmon from picks",
+        }),
+      ).toBeVisible();
+      expect(within(picks()).queryByText("not planned before")).toBeNull();
+      expect(backend.requestsTo("POST /api/meal-plan/picks")).toHaveLength(1);
+    });
+
+    it("says so when there were too few dinners to fill the week", async () => {
+      mockBackend({
+        "GET /api/meal-plan/picks": [],
+        "GET /api/meal-plan/suggestions": notes(3),
+        "POST /api/meal-plan/suggestions": [pick(salmon, true)],
+      });
+      const { user } = renderPanel();
+
+      await user.click(
+        await screen.findByRole("button", { name: "Suggest dinners" }),
+      );
+
+      expect(await screen.findByText(/Only 1 dinner to suggest/)).toBeVisible();
+    });
+
+    it("does not say the box ran short when the week was filled", async () => {
+      mockBackend({
+        "GET /api/meal-plan/picks": [],
+        "GET /api/meal-plan/suggestions": notes(2),
+        "POST /api/meal-plan/suggestions": [
+          pick(salmon, true),
+          pick(bread, true),
+        ],
+      });
+      const { user } = renderPanel();
+
+      await user.click(
+        await screen.findByRole("button", { name: "Suggest dinners" }),
+      );
+
+      await within(picks()).findByText("Miso salmon");
+      expect(screen.queryByText(/dinners? to suggest/)).toBeNull();
+    });
+
     it("keeps a placed suggestion's reasons out of the way", async () => {
       mockBackend({
         "GET /api/meal-plan/picks": [pick(salmon, true)],
