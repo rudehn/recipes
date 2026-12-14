@@ -6,7 +6,7 @@ WORKDIR /app
 # The @rudehn/* packages come from GitHub Packages; the token is a build
 # secret, exposed to this one step only and never written to a layer.
 COPY package.json package-lock.json .npmrc ./
-RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN npm ci
+RUN --mount=type=secret,id=github_token,env=GITHUB_TOKEN,required=true npm ci
 COPY . .
 RUN npm run build
 
