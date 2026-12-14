@@ -9,7 +9,11 @@ name: recipes-dev
 
 services:
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      # Needs GITHUB_TOKEN (read:packages) in the shell, see the README.
+      secrets:
+        - github_token
     ports:
       - "8085:8080"
     depends_on:
@@ -49,6 +53,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+secrets:
+  github_token:
+    environment: GITHUB_TOKEN
 
 volumes:
   postgres_data:

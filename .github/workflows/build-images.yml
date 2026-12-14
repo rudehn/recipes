@@ -24,6 +24,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@v7
 
@@ -48,6 +51,8 @@ jobs:
 
       - name: Install frontend dependencies
         working-directory: frontend
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm ci
 
       - name: Frontend lint
@@ -61,6 +66,31 @@ jobs:
       - name: Frontend typecheck & build
         working-directory: frontend
         run: npm run build
+
+  # Pull requests do not push images, so prove the frontend image still builds
+  # (the design system install needs the token secret). amd64 only: arm64 is
+  # covered on main by `build`, and the cache scope is separate from it.
+  frontend-image:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          push: false
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
+          cache-from: type=gha,scope=frontend-image-pr
+          cache-to: type=gha,mode=max,scope=frontend-image-pr
 
   build:
     # Push images only from main, never from PRs.
@@ -124,6 +154,8 @@ jobs:
           # Provenance/SBOM attestations would nest extra manifests under each
           # per-arch digest; keep the merged manifest list flat.
           provenance: false
+          secrets: |
+            github_token=${{ secrets.GITHUB_TOKEN }}
           cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.platform }}
 

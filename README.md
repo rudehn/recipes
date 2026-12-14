@@ -136,7 +136,10 @@ docker compose -f compose.dev.yaml up --build
 # app on http://localhost:8085
 ```
 
-Hot-reload loop:
+Hot-reload loop.
+The frontend installs the private `@rudehn/*` design system packages from GitHub Packages.
+That needs `GITHUB_TOKEN` with `read:packages` in the shell: run `gh auth refresh -s read:packages`, then `export GITHUB_TOKEN=$(gh auth token)`.
+`docker compose -f compose.dev.yaml build` reads the same variable.
 
 ```sh
 cd backend && uv sync && uv run uvicorn app.main:app --reload   # API on :8000
