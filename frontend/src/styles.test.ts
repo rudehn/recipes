@@ -49,15 +49,15 @@ function token(name: string): number {
 
 describe("form controls on a touch screen", () => {
   it("sets them at or above the size iOS zooms below", () => {
-    expect(token("--text-control")).toBeGreaterThanOrEqual(IOS_ZOOM_FLOOR);
+    expect(token("--legacy-text-control")).toBeGreaterThanOrEqual(IOS_ZOOM_FLOOR);
   });
 
   it("reaches for that size rather than inheriting the body's", () => {
-    // --text-body is deliberately under the floor - it is what the page reads
+    // --legacy-text-body is deliberately under the floor - it is what the page reads
     // at - which is exactly why a field on a touch screen cannot inherit it.
-    expect(token("--text-body")).toBeLessThan(IOS_ZOOM_FLOOR);
+    expect(token("--legacy-text-body")).toBeLessThan(IOS_ZOOM_FLOOR);
     expect(mediaBlock(TOUCH)).toMatch(
-      /input,\s*select,\s*textarea\s*\{\s*font-size:\s*var\(--text-control\);\s*\}/,
+      /input,\s*select,\s*textarea\s*\{\s*font-size:\s*var\(--legacy-text-control\);\s*\}/,
     );
   });
 
@@ -163,10 +163,10 @@ describe("the quick row", () => {
   });
 
   it("gives its chips a full tap's height on a phone", () => {
-    // Standalone controls take the whole --tap; the row's smaller type had
+    // Standalone controls take the whole --legacy-tap; the row's smaller type had
     // left its chips 39px tall.
     expect(rule(mediaBlock(below(PHONE)), ".quick-row .tag-pill")).toMatch(
-      /min-height:\s*var\(--tap\)/,
+      /min-height:\s*var\(--legacy-tap\)/,
     );
   });
 
@@ -246,11 +246,11 @@ describe("the phone's edges", () => {
   });
 
   it("leaves the page room to scroll clear of the tab bar", () => {
-    // Both read --tabbar, so the bar's height and the room left for it cannot
+    // Both read --legacy-tabbar, so the bar's height and the room left for it cannot
     // be changed apart.
-    expect(css).toMatch(/\.tabbar a\s*\{[^}]*min-height:\s*var\(--tabbar\)/);
+    expect(css).toMatch(/\.tabbar a\s*\{[^}]*min-height:\s*var\(--legacy-tabbar\)/);
     expect(mediaBlock(below(PHONE))).toMatch(
-      /\.page\s*\{[^}]*padding-bottom:[^;]*var\(--tabbar\)/,
+      /\.page\s*\{[^}]*padding-bottom:[^;]*var\(--legacy-tabbar\)/,
     );
   });
 
@@ -377,8 +377,8 @@ describe("a dialog's own words", () => {
   const body = /\.modal \.modal-body\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 
   it("sit on the header's edges", () => {
-    expect(css).toMatch(/\.modal header\s*\{[^}]*padding:[^;]*var\(--space-20\)/);
-    expect(body).toMatch(/padding:\s*0 var\(--space-20\)/);
+    expect(css).toMatch(/\.modal header\s*\{[^}]*padding:[^;]*var\(--legacy-space-20\)/);
+    expect(body).toMatch(/padding:\s*0 var\(--legacy-space-20\)/);
   });
 
   it("keep their answers clear of the home indicator", () => {
@@ -414,7 +414,7 @@ describe("an ingredient's panels", () => {
   it("say a line read again is unchanged more quietly than the line that changed", () => {
     // Written as a bare "muted" class, which is only styled inside a panel's
     // facts, it came out in full ink beside the muted line it was about.
-    expect(css).toMatch(/\.reread-list \.unchanged\s*\{[^}]*color:\s*var\(--muted\)/);
+    expect(css).toMatch(/\.reread-list \.unchanged\s*\{[^}]*color:\s*var\(--legacy-muted\)/);
   });
 
   it("underline each recipe line, which opens the recipe at it", () => {
@@ -440,7 +440,7 @@ describe("an ingredient's panels", () => {
  */
 describe("the settings page", () => {
   it("keeps its panels apart", () => {
-    expect(css).toMatch(/\.settings-layout \.panel \+ \.panel\s*\{[^}]*margin-top:\s*var\(--space-/);
+    expect(css).toMatch(/\.settings-layout \.panel \+ \.panel\s*\{[^}]*margin-top:\s*var\(--legacy-space-/);
   });
 });
 
@@ -483,17 +483,17 @@ describe("a disabled button", () => {
  */
 describe("the topbar's clearance", () => {
   it("is written down once, as a token", () => {
-    expect(css.match(/--topbar-clearance:\s*88px;/g)).toHaveLength(1);
+    expect(css.match(/--legacy-topbar-clearance:\s*88px;/g)).toHaveLength(1);
     expect(css.match(/\b88px\b/g)).toHaveLength(1);
   });
 
   it("is what everything kept clear of the topbar uses", () => {
     for (const selector of [
-      /\.nutrition-lines li\.highlighted\s*\{[^}]*scroll-margin-top:\s*var\(--topbar-clearance\)/,
-      /\.nutrition-section\s*\{[^}]*scroll-margin-top:\s*var\(--topbar-clearance\)/,
-      /\.agenda-day\s*\{[^}]*scroll-margin-top:\s*var\(--topbar-clearance\)/,
-      /\.picks-collapsed \.picks-dock\s*\{[^}]*top:\s*var\(--topbar-clearance\)/,
-      /\.picks-collapsed \.picks-sheet\s*\{[^}]*max-height:\s*calc\(100vh - var\(--topbar-clearance\)/,
+      /\.nutrition-lines li\.highlighted\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
+      /\.nutrition-section\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
+      /\.agenda-day\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
+      /\.picks-collapsed \.picks-dock\s*\{[^}]*top:\s*var\(--legacy-topbar-clearance\)/,
+      /\.picks-collapsed \.picks-sheet\s*\{[^}]*max-height:\s*calc\(100vh - var\(--legacy-topbar-clearance\)/,
     ]) {
       expect(css).toMatch(selector);
     }
@@ -523,7 +523,7 @@ describe("a checkbox on the planner", () => {
   it("is the app's green", () => {
     for (const owner of ["label-checklist", "label-filter-unlabelled"]) {
       expect(css).toMatch(
-        new RegExp(`\\.${owner} input\\[type="checkbox"\\][^{]*\\{[^}]*accent-color:\\s*var\\(--green\\)`),
+        new RegExp(`\\.${owner} input\\[type="checkbox"\\][^{]*\\{[^}]*accent-color:\\s*var\\(--legacy-green\\)`),
       );
     }
   });
@@ -532,10 +532,18 @@ describe("a checkbox on the planner", () => {
 describe("a note mark", () => {
   it("lines up with the name on a phone's cook checklist", () => {
     const phone = mediaBlock("(max-width: 720px)");
-    expect(phone).toMatch(/\.cook-checklist label,\s*\.cook-checklist \.note-mark-wrap\s*\{[^}]*padding-block:\s*var\(--space-12\)/);
+    expect(phone).toMatch(/\.cook-checklist label,\s*\.cook-checklist \.note-mark-wrap\s*\{[^}]*padding-block:\s*var\(--legacy-space-12\)/);
   });
 
   it("draws above the tab bar", () => {
-    expect(css).toMatch(/\.note-popover\s*\{[^}]*z-index:\s*var\(--z-hint\)/);
+    expect(css).toMatch(/\.note-popover\s*\{[^}]*z-index:\s*var\(--legacy-z-hint\)/);
+  });
+});
+
+describe("the old stylesheet's custom properties", () => {
+  it("are all named --legacy-, so none can collide with the design system's", () => {
+    const declared = [...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]);
+    const used = [...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]);
+    expect([...declared, ...used].filter((name) => !name.startsWith("--legacy-"))).toEqual([]);
   });
 });

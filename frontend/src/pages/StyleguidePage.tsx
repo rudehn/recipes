@@ -38,30 +38,33 @@ const isColour = (value: string) =>
  * color-mix() values, which have no meaning as raw text.
  */
 function Preview({ name, value }: Token) {
-  if (name.startsWith("--space-")) {
+  // The old stylesheet's names are all --legacy-<name>; the preview kind
+  // follows the unprefixed name, while var() needs the real one.
+  const kind = name.replace(/^--legacy-/, "--");
+  if (kind.startsWith("--space-")) {
     return <span className="sg-bar" style={{ width: `var(${name})` }} />;
   }
-  if (name.startsWith("--radius-")) {
+  if (kind.startsWith("--radius-")) {
     return <span className="sg-radius" style={{ borderRadius: `var(${name})` }} />;
   }
-  if (/^--(shadow|ring)/.test(name) && value.includes("px")) {
+  if (/^--(shadow|ring)/.test(kind) && value.includes("px")) {
     return <span className="sg-shadow" style={{ boxShadow: `var(${name})` }} />;
   }
-  if (name.startsWith("--font-")) {
+  if (kind.startsWith("--font-")) {
     return (
       <span className="sg-sample" style={{ fontFamily: `var(${name})` }}>
         Ag
       </span>
     );
   }
-  if (name.startsWith("--text-")) {
+  if (kind.startsWith("--text-")) {
     return (
       <span className="sg-sample" style={{ fontSize: `var(${name})` }}>
         Ag
       </span>
     );
   }
-  if (name.startsWith("--weight-")) {
+  if (kind.startsWith("--weight-")) {
     return (
       <span className="sg-sample" style={{ fontWeight: `var(${name})` }}>
         Ag

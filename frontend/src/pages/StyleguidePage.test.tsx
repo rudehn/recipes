@@ -10,9 +10,9 @@ describe("StyleguidePage", () => {
     // it. If the token block is ever restructured, this is what notices.
     renderInRouter(<StyleguidePage />);
 
-    expect(screen.getByText("--accent")).toBeInTheDocument();
-    expect(screen.getByText("--space-16")).toBeInTheDocument();
-    expect(screen.getByText("--danger-soft")).toBeInTheDocument();
+    expect(screen.getByText("--legacy-accent")).toBeInTheDocument();
+    expect(screen.getByText("--legacy-space-16")).toBeInTheDocument();
+    expect(screen.getByText("--legacy-danger-soft")).toBeInTheDocument();
   });
 
   it("groups them under the headings the stylesheet gives them", () => {
