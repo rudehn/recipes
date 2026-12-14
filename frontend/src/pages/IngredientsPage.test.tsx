@@ -16,11 +16,6 @@ import { renderApp } from "../test/render";
 /** The list as the server sends it: already in name order. */
 const list = (...ingredients: IngredientSummary[]) => ({ ingredients, suggestions: [] });
 
-/** The row for a staple, whichever way it is stocked. */
-function row(name: string): HTMLElement {
-  return screen.getByRole("link", { name }).closest<HTMLElement>(".pantry-item")!;
-}
-
 describe("IngredientsPage: staples", () => {
   it("puts staples to restock first, then those in stock", async () => {
     mockBackend({
@@ -99,9 +94,9 @@ describe("IngredientsPage: staples", () => {
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
-    await user.click(within(row("rice")).getByRole("button", { name: /in stock/i }));
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
 
-    expect(within(row("rice")).getByRole("button", { name: /out of stock/i })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "rice in stock" })).not.toBeChecked();
     // The row moves to the staples to restock at once, not after the save.
     expect(
       within(screen.getByRole("region", { name: "To restock" })).getByRole("link", { name: "rice" }),
@@ -121,13 +116,10 @@ describe("IngredientsPage: staples", () => {
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
-    await user.click(within(row("rice")).getByRole("button", { name: /in stock/i }));
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
 
     expect(await screen.findByText("Database is down")).toBeInTheDocument();
-    expect(within(row("rice")).getByRole("button", { name: /in stock/i })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.getByRole("switch", { name: "rice in stock" })).toBeChecked();
   });
 
   it("reports a failed load instead of claiming there are no staples", async () => {
@@ -164,7 +156,8 @@ describe("IngredientsPage: staples", () => {
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
-    await user.click(within(row("rice")).getByRole("button", { name: /out of stock/i }));
+    expect(screen.getByRole("switch", { name: "rice in stock" })).not.toBeChecked();
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
 
     await waitFor(() =>
       expect(backend.requestsTo("PUT /api/pantry/:id")[0].body).toEqual({ in_stock: true }),
@@ -196,7 +189,7 @@ describe("IngredientsPage: staples", () => {
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
-    await user.click(within(row("rice")).getByRole("button", { name: /in stock/i }));
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
 
     expect(await screen.findByText(/Showing the last version that loaded/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "rice" })).toBeInTheDocument();

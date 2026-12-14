@@ -96,6 +96,22 @@ describe("IngredientPage", () => {
     expect(backend.requestsTo("POST /api/pantry")[0].body).toEqual({ name: "cumin", in_stock: true });
   });
 
+  it("marks a staple out of stock", async () => {
+    const stocked = { ...cumin, staple: { id: 7, name: "Cumin", in_stock: true } };
+    const backend = mockBackend({
+      "GET /api/ingredients/:key": stocked,
+      "PUT /api/pantry/:id": { ...stocked.staple, in_stock: false },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { name: "cumin" });
+    expect(screen.getByRole("switch", { name: "In stock" })).toBeChecked();
+
+    await user.click(screen.getByRole("switch", { name: "In stock" }));
+
+    await waitFor(() => expect(backend.requestsTo("PUT /api/pantry/:id")).toHaveLength(1));
+    expect(backend.requestsTo("PUT /api/pantry/:id")[0].body).toEqual({ in_stock: false });
+  });
+
   it("stops keeping a staple stocked", async () => {
     const stocked = { ...cumin, staple: { id: 7, name: "Cumin", in_stock: true } };
     const backend = mockBackend({

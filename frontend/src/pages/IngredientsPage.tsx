@@ -7,7 +7,8 @@ import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, EmptyState, PageHead, Switch } from "../components/ui";
+import { Switch } from "@rudehn/ui";
+import { Banner, EmptyState, PageHead } from "../components/ui";
 import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, summaryLine } from "../ingredients";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
@@ -289,9 +290,12 @@ function StapleGroup({
             <Link className="name" to={`/ingredients/${item.key}`}>
               {kept.name}
             </Link>
-            <Switch on={kept.in_stock} onToggle={() => onToggle(item, !kept.in_stock)}>
-              {kept.in_stock ? "In stock" : "Out of stock"}
-            </Switch>
+            <Switch
+              label="In stock"
+              aria-label={`${kept.name} in stock`}
+              checked={kept.in_stock}
+              onCheckedChange={(checked) => onToggle(item, checked)}
+            />
           </div>
         );
       })}

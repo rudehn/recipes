@@ -11,7 +11,6 @@ import {
   FieldRow,
   Modal,
   PageHead,
-  Switch,
   Toolbar,
 } from "../components/ui";
 import tokenGroups, { type Token, type TokenGroup } from "virtual:design-tokens";
@@ -117,7 +116,6 @@ function Section({
 export default function StyleguidePage() {
   const groups = tokenGroups;
   const [modalOpen, setModalOpen] = useState(false);
-  const [stocked, setStocked] = useState(true);
 
   return (
     <>
@@ -170,14 +168,6 @@ export default function StyleguidePage() {
               <input id="sg-cook" type="number" />
             </Field>
           </FieldRow>
-        </div>
-      </Section>
-
-      <Section title="Switch">
-        <div className="sg-row">
-          <Switch on={stocked} onToggle={() => setStocked((v) => !v)}>
-            {stocked ? "In stock" : "Out of stock"}
-          </Switch>
         </div>
       </Section>
 

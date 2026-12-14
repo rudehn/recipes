@@ -1,4 +1,4 @@
-import { Button, Card, CardHeader } from "@rudehn/ui";
+import { Button, Card, CardHeader, Switch } from "@rudehn/ui";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -17,7 +17,7 @@ import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, EmptyState, Modal, PageHead, Switch } from "../components/ui";
+import { Banner, EmptyState, Modal, PageHead } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
@@ -225,11 +225,10 @@ export default function IngredientPage() {
           )}
           {staple && (
             <Switch
-              on={staple.in_stock}
-              onToggle={() => change(() => api.updatePantryItem(staple.id, { in_stock: !staple.in_stock }))}
-            >
-              {staple.in_stock ? "In stock" : "Out of stock"}
-            </Switch>
+              label="In stock"
+              checked={staple.in_stock}
+              onCheckedChange={(checked) => change(() => api.updatePantryItem(staple.id, { in_stock: checked }))}
+            />
           )}
           {staple && (
             <Button size="sm" variant="destructive" onClick={() => stopStocking(staple.id)}>
