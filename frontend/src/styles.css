@@ -1754,13 +1754,6 @@ fieldset.field > legend {
   min-width: 0;
 }
 
-/* The photo's picker: a label drawn as a button, around a clipped file input.
-   The input is what takes focus, so the ring is drawn on the label for it -
-   only for a keyboard, the way a real button's would be. */
-.file-pick { cursor: pointer; }
-
-.file-pick:has(input:focus-visible) { box-shadow: var(--legacy-ring); }
-
 /* A button in a field column sizes to its label rather than stretching the
    full width the way an input should. */
 .field > :is(button, a) {

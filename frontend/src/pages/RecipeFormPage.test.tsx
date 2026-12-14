@@ -1210,6 +1210,19 @@ describe("RecipeFormPage: photos", () => {
     expect(screen.queryByText(/no file chosen/i)).not.toBeInTheDocument();
   });
 
+  it("rings the photo button when the keyboard reaches its file input", async () => {
+    // The clipped input takes the focus, so the ring is drawn on the label
+    // around it, as the design system's Button draws its own.
+    formBackend({});
+    renderApp("/recipes/new");
+
+    expect(photoInput().closest("label")).toHaveClass(
+      "has-[input:focus-visible]:outline-2",
+      "has-[input:focus-visible]:outline-offset-2",
+      "has-[input:focus-visible]:outline-ring",
+    );
+  });
+
   it("previews a chosen file and offers to remove it", async () => {
     formBackend({});
     const { user } = renderApp("/recipes/new");

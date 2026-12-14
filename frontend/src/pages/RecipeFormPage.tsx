@@ -513,8 +513,14 @@ export default function RecipeFormPage() {
                   chosen" in its own type, so it is kept for its picker and
                   reached through a label drawn as one of the app's buttons.
                   Clipped rather than hidden, the input still takes focus and
-                  carries the label's words as its name. */}
-              <Button size="sm" variant="outline" render={<label />} className="file-pick">
+                  carries the label's words as its name; the label draws the
+                  Button's own keyboard ring for it. */}
+              <Button
+                size="sm"
+                variant="outline"
+                render={<label />}
+                className="file-pick has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring"
+              >
                 <input
                   type="file"
                   className="visually-hidden"

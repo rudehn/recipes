@@ -318,14 +318,17 @@ describe("CookPage", () => {
     // Read from arm's length with flour on the hands, so its controls are the
     // roomy ones whatever the screen.
     backend();
-    const { container, unmount } = await cook();
-    expect(container.querySelector(".cook")).toHaveAttribute("data-density", "comfortable");
+    const { unmount } = await cook();
+    expect(screen.getByRole("button", { name: /Next step/ }).closest("[data-density]")).toHaveAttribute(
+      "data-density",
+      "comfortable",
+    );
     unmount();
 
     mockBackend({ "GET /api/recipes/:id": new HttpError(500, "boom") });
-    const failed = renderApp("/recipes/11/cook");
-    expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
-    expect(failed.container.querySelector(".cook")).toHaveAttribute("data-density", "comfortable");
+    renderApp("/recipes/11/cook");
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(retry.closest("[data-density]")).toHaveAttribute("data-density", "comfortable");
   });
 
   it("says a recipe with no steps has none", async () => {
