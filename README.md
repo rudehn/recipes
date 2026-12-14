@@ -107,7 +107,7 @@ Prices are read with the server's own API key; a cart belongs to a person, so or
 Two things have to line up, and Kroger compares them character for character.
 
 1. Register a redirect URI on your app at [developer.kroger.com](https://developer.kroger.com).
-   It is this app's callback path on the address you actually reach it at - `https://recipes.<tailnet>.ts.net/api/cart/callback` in production, or `http://localhost:8085/api/cart/callback` for the dev stack.
+   It is this app's callback path on the address you actually reach it at - `https://meals.<tailnet>.ts.net/api/cart/callback` in production, or `http://localhost:8085/api/cart/callback` for the dev stack.
 2. Set the same value as `KROGER_REDIRECT_URI`, then restart.
 
 Then open **Settings** and connect your Kroger account.
@@ -171,12 +171,12 @@ Rather than rebuild them, startup stamps them at the revision whose schema they 
 ## Deployment
 
 Pushes to `main` (and `v*` tags) run tests, then build and push multi-arch images to GHCR via `.github/workflows/build-images.yml`.
-The home server deploys them with the stack in the sister repo: `home-server/stacks/recipes/compose.yaml`, reachable over the tailnet at `https://recipes.<tailnet>.ts.net`.
+The home server deploys them with the stack in the sister repo: `home-server/stacks/recipes/compose.yaml`, reachable over the tailnet at `https://meals.<tailnet>.ts.net`.
 
 `KROGER_CLIENT_ID` and `KROGER_CLIENT_SECRET` have to reach the backend service in that stack for pricing to appear in production.
 Absent, the deploy is healthy and pricing is simply switched off, which is the same state the app shipped in before it existed - so a missing key is a quiet outcome rather than a loud one, and worth checking for deliberately.
 
 `KROGER_REDIRECT_URI` is the third, and only sending a list to a Kroger cart needs it.
-In production it is `https://recipes.<tailnet>.ts.net/api/cart/callback`, and the same string has to be registered on the Kroger app.
+In production it is `https://meals.<tailnet>.ts.net/api/cart/callback`, and the same string has to be registered on the Kroger app.
 It cannot be derived from the request: nginx and TSDProxy both sit in front of the backend, so the host it sees is not the host Kroger was told about.
 Absent, the sign-in is switched off and pricing carries on as usual - quiet in the same way, and worth the same deliberate check.

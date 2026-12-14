@@ -33,7 +33,7 @@ KROGER_CLIENT_SECRET = os.environ.get("KROGER_CLIENT_SECRET", "")
 # switches itself off the way pricing does without credentials.
 #
 # The path is this app's callback route: e.g.
-# https://recipes.your-tailnet.ts.net/api/cart/callback
+# https://meals.your-tailnet.ts.net/api/cart/callback
 KROGER_REDIRECT_URI = os.environ.get("KROGER_REDIRECT_URI", "")
 
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
