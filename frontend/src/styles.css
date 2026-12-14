@@ -399,6 +399,14 @@ input:focus, select:focus, textarea:focus {
    tracking-tight is the class every one of those titles renders. */
 :where(h1, h2, h3).tracking-tight { font-family: inherit; }
 
+/* A paragraph with no margins but its component's. Preflight would zero the
+   browser's 1em above and below every p; without it an EmptyState's
+   description sat a line away from its title and its actions, where the
+   component spaces them with a gap. text-muted-foreground is the class every
+   design-system paragraph renders. :where() keeps this at element weight, so
+   a design-system margin utility (a hint's -mt-1) still wins. */
+p:where(.text-muted-foreground) { margin: 0; }
+
 /* ---------- Screen-reader text ---------- */
 
 /* Read out, never drawn: for words a screen reader needs and a sighted
@@ -4033,6 +4041,19 @@ body.has-install-hint .page {
   margin-top: var(--legacy-space-12);
 }
 
+/* The address as the cart-off empty state's action. The row's gap already
+   spaces it from the sentence above. The row is as wide as its widest item,
+   and an address that never wraps would make it wider than the card, so the
+   address is held to the empty state's own width (its container) and
+   scrolls inside that instead. */
+.cart-off { container-type: inline-size; }
+
+.callback-address-action {
+  margin-top: 0;
+  min-width: 0;
+  max-width: 100cqi;
+}
+
 .callback-address .section-note {
   margin-bottom: var(--legacy-space-8);
 }
@@ -4893,20 +4914,6 @@ body.has-install-hint .page {
 
 /* ---------- Misc ---------- */
 
-.empty-state {
-  text-align: center;
-  padding: var(--legacy-space-64) var(--legacy-space-24);
-  color: var(--legacy-muted);
-}
-
-/* Decorative, like .photo-placeholder: an illustration, not text. */
-.empty-state .glyph { font-size: 3rem; margin-bottom: var(--legacy-space-12); }
-
-/* A drawn glyph, such as the app's pot, sized to sit where an emoji would. */
-.empty-state .glyph img { display: block; width: 4.5rem; height: 4.5rem; margin-inline: auto; }
-
-.empty-state h2 { color: var(--legacy-ink-soft); margin-bottom: var(--legacy-space-6); }
-
 .searchbar {
   /* Wide enough for the placeholder, which was clipping mid-word at 240px. */
   min-width: 280px;
@@ -4919,7 +4926,6 @@ body.has-install-hint .page {
   flex-wrap: wrap;
 }
 
-.toolbar.center { justify-content: center; }
 
 /* What a panel or list says when it has nothing to list. */
 .empty-note {
@@ -5736,8 +5742,6 @@ body.has-install-hint .page {
   .paste-lines li > .remove-slot { margin-left: auto; }
 
   .paste-lines .item-name { max-width: none; flex: 1; }
-
-  .empty-state { padding: var(--legacy-space-32) var(--legacy-space-16); }
 }
 
 /* ---------- Styleguide ---------- */

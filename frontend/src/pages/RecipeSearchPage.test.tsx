@@ -89,7 +89,7 @@ describe("RecipeSearchPage", () => {
 
     await search(user, "banana bread");
 
-    expect(screen.getByText("Gathering recipes…")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Gathering recipes…" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Searching…" })).toBeDisabled();
 
     release([budgetBytes]);
@@ -275,11 +275,15 @@ describe("RecipeSearchPage", () => {
     const { user } = renderApp("/recipes/search");
 
     await search(user, "kohlrabi gratin");
-    expect(await screen.findByText(/No recipes for “kohlrabi gratin”/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /No recipes for “kohlrabi gratin”/ }),
+    ).toBeInTheDocument();
 
     await user.clear(screen.getByPlaceholderText(/what do you want to cook/i));
     await user.type(screen.getByPlaceholderText(/what do you want to cook/i), "something else");
-    expect(screen.getByText(/No recipes for “kohlrabi gratin”/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /No recipes for “kohlrabi gratin”/ }),
+    ).toBeInTheDocument();
   });
 
   it("offers writing the recipe by hand when the search comes back empty", async () => {

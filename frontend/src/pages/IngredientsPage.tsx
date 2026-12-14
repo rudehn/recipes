@@ -1,4 +1,5 @@
-import { Button, ToggleGroup } from "@rudehn/ui";
+import { Button, EmptyState, Switch, ToggleGroup } from "@rudehn/ui";
+import { CircleCheck, Package } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -7,8 +8,7 @@ import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Switch } from "@rudehn/ui";
-import { Banner, EmptyState, PageHead } from "../components/ui";
+import { Banner, PageHead } from "../components/ui";
 import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, summaryLine } from "../ingredients";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
@@ -251,9 +251,11 @@ function StaplesView({
       </form>
 
       {staples.length === 0 && !query && (
-        <EmptyState glyph="🫙" title="No staples yet">
-          <p>Add the basics you always keep around, like salt, rice, or coffee.</p>
-        </EmptyState>
+        <EmptyState
+          icon={<Package aria-hidden="true" />}
+          title="No staples yet"
+          description="Add the basics you always keep around, like salt, rice, or coffee."
+        />
       )}
 
       <StapleGroup
@@ -348,9 +350,11 @@ function LookView({
     // With a search on, the page already says nothing matched; this would be false.
     if (query.trim()) return null;
     return (
-      <EmptyState glyph="✅" title="Nothing needs a look">
-        <p>Every ingredient has a product, a food and a recipe line that reads right.</p>
-      </EmptyState>
+      <EmptyState
+        icon={<CircleCheck aria-hidden="true" />}
+        title="Nothing needs a look"
+        description="Every ingredient has a product, a food and a recipe line that reads right."
+      />
     );
   }
   return (
@@ -413,9 +417,11 @@ function LookByRecipe({ query }: { query: string }) {
   if (shown.length === 0) {
     if (query.trim()) return <p className="list-status">No recipes match “{query.trim()}”.</p>;
     return (
-      <EmptyState glyph="✅" title="Nothing needs a look">
-        <p>Every recipe&apos;s lines read right.</p>
-      </EmptyState>
+      <EmptyState
+        icon={<CircleCheck aria-hidden="true" />}
+        title="Nothing needs a look"
+        description="Every recipe's lines read right."
+      />
     );
   }
   return <RecipeAttentionList entries={shown} />;

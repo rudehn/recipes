@@ -1,4 +1,5 @@
-import { Button } from "@rudehn/ui";
+import { Button, EmptyState } from "@rudehn/ui";
+import { ShoppingBasket } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -23,7 +24,7 @@ import { InfoMark, NoteMark } from "../components/NoteMark";
 import { LoadFailure } from "../components/LoadError";
 import { PasteToCart } from "../components/PasteToCart";
 import { ProductImage } from "../components/ProductImage";
-import { Banner, EmptyState, PageHead } from "../components/ui";
+import { Banner, PageHead } from "../components/ui";
 import { addDays, formatWhen, fromISODate, startOfWeek, toISODate } from "../dates";
 import { CART_PROBLEM_LABELS, ISSUE_LABELS, unsizedLabel } from "../issues";
 import { recipeIngredientPath } from "../recipeLink";
@@ -386,15 +387,17 @@ export default function GroceryPage() {
       {list && <SendToCart start={start} end={end} list={list} empty={Boolean(empty)} />}
 
       {!error && empty && (
-        <EmptyState glyph="🧺" title="Nothing to buy">
-          <p>
-            Plan some meals for this date range, or mark a staple out of stock under{" "}
-            <Link className="inline-link" to="/ingredients?view=staples">
-              Ingredients
-            </Link>
-            , and what you need will show up here.
-          </p>
-        </EmptyState>
+        <EmptyState
+          icon={<ShoppingBasket aria-hidden="true" />}
+          title="Nothing to buy"
+          description={
+            <>
+              Plan some meals for this date range, or mark a staple out of stock under{" "}
+              <Link to="/ingredients?view=staples">Ingredients</Link>, and what you need will
+              show up here.
+            </>
+          }
+        />
       )}
 
       {list && list.items.length > 0 && (

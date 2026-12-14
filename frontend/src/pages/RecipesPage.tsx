@@ -1,4 +1,5 @@
-import { Button } from "@rudehn/ui";
+import { Button, EmptyState } from "@rudehn/ui";
+import { CookingPot } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -15,7 +16,7 @@ import { NoMatches } from "../components/NoMatches";
 import { QuickRow, QuickRowPlaceholder } from "../components/QuickRow";
 import { RecipePhoto, TagChips, TimeChips } from "../components/RecipeBits";
 import { RecipeSearchBox } from "../components/RecipeSearchBox";
-import { EmptyState, PageHead, Toolbar } from "../components/ui";
+import { PageHead, Toolbar } from "../components/ui";
 import {
   describe,
   isEmpty,
@@ -28,7 +29,6 @@ import {
 } from "../recipeSearch";
 import { useAppliedSearch } from "../useAppliedSearch";
 import { useLoad } from "../useLoad";
-import pot from "../assets/pot.svg";
 
 const PER_PAGE = 24;
 
@@ -306,15 +306,21 @@ export default function RecipesPage() {
       {!blank && !listing && loading && <p className="list-status">Loading recipes…</p>}
 
       {!blank && emptyBox && (
-        <EmptyState glyph={<img src={pot} alt="" />} title="Your recipe box is empty">
-          <p>Search for a dish to fill one in for you, or write your own.</p>
-          <Toolbar center>
-            <Button variant="primary" render={<Link to="/recipes/search" />}>
-              🔍 Find a recipe online
-            </Button>
-            <Button variant="outline" render={<Link to="/recipes/new" />}>+ New recipe</Button>
-          </Toolbar>
-        </EmptyState>
+        <EmptyState
+          icon={<CookingPot aria-hidden="true" />}
+          title="Your recipe box is empty"
+          description="Search for a dish to fill one in for you, or write your own."
+          actions={
+            <>
+              <Button variant="primary" render={<Link to="/recipes/search" />}>
+                🔍 Find a recipe online
+              </Button>
+              <Button variant="outline" render={<Link to="/recipes/new" />}>
+                + New recipe
+              </Button>
+            </>
+          }
+        />
       )}
 
       {!blank && listing && answered && shown > 0 && (

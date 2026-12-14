@@ -1,10 +1,11 @@
-import { Button, Card, CardHeader } from "@rudehn/ui";
+import { Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { SearchX, Soup } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api, type RecipeDraft } from "../api";
 import { DescriptionParagraphs } from "../components/RecipeBits";
-import { Banner, Chip, EmptyState, PageHead } from "../components/ui";
+import { Banner, Chip, PageHead } from "../components/ui";
 import { formatQuantity } from "../quantity";
 import { useScrollEdges } from "../useScrollEdges";
 
@@ -129,9 +130,11 @@ export default function RecipeSearchPage() {
       </div>
 
       {searching && (
-        <EmptyState glyph="🥣" title="Gathering recipes…">
-          <p>Reading a few cooking sites at once.</p>
-        </EmptyState>
+        <EmptyState
+          icon={<Soup aria-hidden="true" />}
+          title="Gathering recipes…"
+          description="Reading a few cooking sites at once."
+        />
       )}
 
       {drafts && drafts.length > 0 && current && (
@@ -264,15 +267,16 @@ export default function RecipeSearchPage() {
       )}
 
       {drafts && drafts.length === 0 && (
-        <EmptyState glyph="🔍" title={`No recipes for “${searched}”`}>
-          <p>
-            Try the dish name on its own, or{" "}
-            <Link to="/recipes/new" className="inline-link">
-              write the recipe yourself
-            </Link>
-            .
-          </p>
-        </EmptyState>
+        <EmptyState
+          icon={<SearchX aria-hidden="true" />}
+          title={`No recipes for “${searched}”`}
+          description={
+            <>
+              Try the dish name on its own, or{" "}
+              <Link to="/recipes/new">write the recipe yourself</Link>.
+            </>
+          }
+        />
       )}
     </>
   );

@@ -1,4 +1,5 @@
-import { Button, Card, CardHeader, Switch } from "@rudehn/ui";
+import { Button, Card, CardHeader, EmptyState, Switch } from "@rudehn/ui";
+import { Carrot } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -17,7 +18,7 @@ import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, EmptyState, Modal, PageHead } from "../components/ui";
+import { Banner, Modal, PageHead } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
@@ -136,15 +137,16 @@ export default function IngredientPage() {
 
   if (missing) {
     return (
-      <EmptyState glyph="🥕" title="No ingredient called that">
-        <p>No recipe or staple uses it any more.</p>
-        <Button
-          variant="outline"
-          render={<Link to="/ingredients?view=all" />}
-        >
-          All ingredients
-        </Button>
-      </EmptyState>
+      <EmptyState
+        icon={<Carrot aria-hidden="true" />}
+        title="No ingredient called that"
+        description="No recipe or staple uses it any more."
+        actions={
+          <Button variant="outline" render={<Link to="/ingredients?view=all" />}>
+            All ingredients
+          </Button>
+        }
+      />
     );
   }
   if (error && !data) {

@@ -30,17 +30,6 @@ export function PageHead({
 }
 
 /** A row of controls that wraps rather than overflowing. */
-export function Toolbar({
-  center,
-  children,
-}: {
-  /** Centre the row, for a toolbar standing alone inside an empty state. */
-  center?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div className={["toolbar", center && "center"].filter(Boolean).join(" ")}>
-      {children}
-    </div>
-  );
+export function Toolbar({ children }: { children: ReactNode }) {
+  return <div className="toolbar">{children}</div>;
 }

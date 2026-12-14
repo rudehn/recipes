@@ -1,6 +1,16 @@
-import { Button } from "@rudehn/ui";
+import { Button, EmptyState } from "@rudehn/ui";
+import { WifiOff } from "lucide-react";
 
-import { Banner, EmptyState } from "./ui";
+import { Banner } from "./ui";
+
+/**
+ * The server's message as the first of the description's two sentences. A
+ * message is often a bare phrase ("Database is down"), which run straight
+ * into the next sentence would read as one.
+ */
+function asSentence(message: string): string {
+  return /[.!?…]$/.test(message) ? message : `${message}.`;
+}
 
 /**
  * What a page shows when it could not load its data.
@@ -44,16 +54,18 @@ export function LoadFailure({
   }
 
   return (
-    <EmptyState glyph="📡" title={`Couldn't load ${what}`} role="alert">
-      <p>{message}</p>
-      <p className="hint">
-        Nothing has been lost - the app could not reach the server.
-      </p>
-      <p>
+    <EmptyState
+      icon={<WifiOff aria-hidden="true" />}
+      title={`Couldn't load ${what}`}
+      description={
+        `${asSentence(message)} Nothing has been lost - the app could not reach the server.`
+      }
+      actions={
         <Button variant="primary" onClick={onRetry}>
           Try again
         </Button>
-      </p>
-    </EmptyState>
+      }
+      role="alert"
+    />
   );
 }

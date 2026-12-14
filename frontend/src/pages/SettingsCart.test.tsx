@@ -44,7 +44,9 @@ describe("connecting a Kroger cart", () => {
 
     renderApp("/settings");
 
-    expect(await screen.findByText("Sending to a cart is switched off")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Sending to a cart is switched off" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("KROGER_REDIRECT_URI")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /connect kroger account/i }),
@@ -225,7 +227,7 @@ describe("connecting a Kroger cart", () => {
 
     // Ordering needs everything pricing needs and a sign-in on top, so
     // offering it first would be a dead end.
-    await screen.findByText("Pricing is switched off");
+    await screen.findByRole("heading", { name: "Pricing is switched off" });
     expect(screen.queryByText("Kroger cart")).not.toBeInTheDocument();
   });
 });

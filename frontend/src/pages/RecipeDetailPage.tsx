@@ -1,4 +1,5 @@
-import { Button, Card, CardHeader } from "@rudehn/ui";
+import { Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -8,7 +9,7 @@ import { ProductPickerModal } from "../components/ProductPicker";
 import { NoteMark } from "../components/NoteMark";
 import { MEAL_LABELS } from "../components/planner/plan";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
-import { Banner, Chip, Chips, EmptyState, PageHead, Toolbar } from "../components/ui";
+import { Banner, Chip, Chips, PageHead, Toolbar } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
@@ -105,14 +106,21 @@ export default function RecipeDetailPage() {
   // them apart from it.
   if (error && !recipe) {
     return (
-      <EmptyState glyph="🤷" title={error} role="alert">
-        <Toolbar center>
-          <Button variant="primary" onClick={reload}>
-            Try again
-          </Button>
-          <Button variant="outline" render={<Link to="/recipes" />}>Back to recipes</Button>
-        </Toolbar>
-      </EmptyState>
+      <EmptyState
+        icon={<CircleAlert aria-hidden="true" />}
+        title={error}
+        actions={
+          <>
+            <Button variant="primary" onClick={reload}>
+              Try again
+            </Button>
+            <Button variant="outline" render={<Link to="/recipes" />}>
+              Back to recipes
+            </Button>
+          </>
+        }
+        role="alert"
+      />
     );
   }
   if (!recipe) return null;

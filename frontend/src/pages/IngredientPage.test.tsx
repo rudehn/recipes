@@ -79,7 +79,9 @@ describe("IngredientPage", () => {
     renderApp("/ingredients/cumin");
     await screen.findByRole("heading", { name: "cumin" });
 
-    expect(screen.getByText("Matched automatically; its price could not be fetched")).toBeInTheDocument();
+    expect(
+      screen.getByText("Matched automatically; its price could not be fetched"),
+    ).toBeInTheDocument();
   });
 
   it("keeps an ingredient stocked, and stops", async () => {
@@ -330,7 +332,9 @@ describe("IngredientPage", () => {
     mockBackend({ "GET /api/ingredients/:key": new HttpError(404, "No ingredient called that.") });
     renderApp("/ingredients/saffron");
 
-    expect(await screen.findByText("No ingredient called that")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "No ingredient called that" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "All ingredients" })).toHaveAttribute("href", "/ingredients?view=all");
   });
 
@@ -338,7 +342,9 @@ describe("IngredientPage", () => {
     mockBackend({ "GET /api/ingredients/:key": new HttpError(500, "Database is down") });
     renderApp("/ingredients/cumin");
 
-    expect(await screen.findByText("Database is down")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/^Database is down\. Nothing has been lost/),
+    ).toBeInTheDocument();
   });
 });
 
@@ -503,7 +509,9 @@ describe("IngredientPage: fixing lines", () => {
     await user.type(qty, "abc");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Quantities are numbers or fractions like 1 1/2.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Quantities are numbers or fractions like 1 1/2."),
+    ).toBeInTheDocument();
     expect(backend.requestsTo("PATCH /api/recipe-ingredients")).toHaveLength(0);
   });
 

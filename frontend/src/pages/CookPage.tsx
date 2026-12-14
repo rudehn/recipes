@@ -1,12 +1,11 @@
-import { Button } from "@rudehn/ui";
-import { X } from "lucide-react";
+import { Button, EmptyState } from "@rudehn/ui";
+import { CircleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { primeAlarm, ringAlarm } from "../alarm";
 import { api, type Recipe } from "../api";
 import { NoteMark } from "../components/NoteMark";
-import { EmptyState, Toolbar } from "../components/ui";
 import {
   clearProgress,
   freshProgress,
@@ -86,19 +85,21 @@ function Cooking({ recipeId }: { recipeId: number }) {
   if (error && !recipe) {
     return (
       <div className="cook cook-failed" data-density="comfortable">
-        <EmptyState glyph="🤷" title={error} role="alert">
-          <Toolbar center>
-            <Button variant="primary" onClick={reload}>
-              Try again
-            </Button>
-            <Button
-              variant="outline"
-              render={<Link to={`/recipes/${recipeId}`} />}
-            >
-              Back to the recipe
-            </Button>
-          </Toolbar>
-        </EmptyState>
+        <EmptyState
+          icon={<CircleAlert aria-hidden="true" />}
+          title={error}
+          actions={
+            <>
+              <Button variant="primary" onClick={reload}>
+                Try again
+              </Button>
+              <Button variant="outline" render={<Link to={`/recipes/${recipeId}`} />}>
+                Back to the recipe
+              </Button>
+            </>
+          }
+          role="alert"
+        />
       </div>
     );
   }

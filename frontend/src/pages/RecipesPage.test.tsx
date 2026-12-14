@@ -172,18 +172,17 @@ describe("RecipesPage", () => {
     recipesBackend(page([]), { ...FACETS, tags: [] });
     renderApp("/recipes");
 
-    expect(await screen.findByText("Your recipe box is empty")).toBeInTheDocument();
-    const empty = screen
-      .getByText("Your recipe box is empty")
-      .closest<HTMLElement>(".empty-state")!;
-    expect(within(empty).getByRole("link", { name: /find a recipe online/i })).toHaveAttribute(
+    expect(
+      await screen.findByRole("heading", { name: "Your recipe box is empty" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /find a recipe online/i })).toHaveAttribute(
       "href",
       "/recipes/search",
     );
-    expect(within(empty).getByRole("link", { name: /new recipe/i })).toHaveAttribute(
-      "href",
-      "/recipes/new",
-    );
+    // One in the page head, and one beside the search in the empty state.
+    const write = screen.getAllByRole("link", { name: /new recipe/i });
+    expect(write).toHaveLength(2);
+    for (const link of write) expect(link).toHaveAttribute("href", "/recipes/new");
     // Nothing to search or sort: the box and the menu would only be in the way.
     expect(screen.queryByRole("combobox", { name: "Search recipes" })).toBeNull();
     expect(screen.queryByLabelText("Sort")).toBeNull();
@@ -394,7 +393,9 @@ describe("RecipesPage", () => {
     });
     renderApp("/recipes?ing=chicken-thigh");
 
-    expect(await screen.findByRole("button", { name: "Remove chicken thighs" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Remove chicken thighs" }),
+    ).toBeInTheDocument();
     expect(lastListRequest(backend).searchParams.getAll("ingredient")).toEqual(["chicken-thigh"]);
     await waitFor(() => expect(resultLine()).toBe("1 recipe · 🥕 chicken thighs"));
   });
@@ -491,7 +492,9 @@ describe("RecipesPage", () => {
 
       await user.click(screen.getByRole("heading", { name: curry.title }));
 
-      expect(await screen.findByRole("heading", { level: 1, name: curry.title })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("heading", { level: 1, name: curry.title }),
+      ).toBeInTheDocument();
       expect(backend.requestsTo("POST /api/recipes/searches")).toHaveLength(1);
       expect(screen.queryByText("History is down")).not.toBeInTheDocument();
     });
@@ -734,8 +737,10 @@ describe("RecipesPage", () => {
     recipesBackend(new HttpError(500, "Database is down"));
     renderApp("/recipes");
 
-    expect(await screen.findByText(/Couldn't load your recipes/)).toBeInTheDocument();
-    expect(screen.getByText("Database is down")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Couldn't load your recipes/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Database is down\. Nothing has been lost/)).toBeInTheDocument();
     expect(screen.queryByText("Your recipe box is empty")).not.toBeInTheDocument();
   });
 
@@ -745,7 +750,7 @@ describe("RecipesPage", () => {
       ++attempt === 1 ? new HttpError(503, "Server is restarting") : page([curry]),
     );
     const { user } = renderApp("/recipes");
-    await screen.findByText(/Couldn't load your recipes/);
+    await screen.findByRole("heading", { name: /Couldn't load your recipes/ });
 
     await user.click(screen.getByRole("button", { name: /try again/i }));
 

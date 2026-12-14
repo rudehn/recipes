@@ -579,6 +579,20 @@ describe("design-system markup beside the old element rules", () => {
   it("keeps the old heading font off design-system titles", () => {
     expect(css).toMatch(/:where\(h1, h2, h3\)\.tracking-tight\s*\{[^}]*font-family:\s*inherit/);
   });
+
+  it("takes the browser's margins off design-system paragraphs", () => {
+    expect(css).toMatch(/p:where\(\.text-muted-foreground\)\s*\{[^}]*margin:\s*0/);
+  });
+});
+
+/**
+ * The design system's EmptyState draws every empty state now, its icon
+ * included; a rule left on the old classes would match nothing.
+ */
+describe("the old empty state", () => {
+  it("has no rule left for the old empty state", () => {
+    expect(css).not.toMatch(/\.empty-state(?![\w-])/);
+  });
 });
 
 /**

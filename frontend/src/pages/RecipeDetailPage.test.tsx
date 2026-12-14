@@ -250,7 +250,9 @@ describe("RecipeDetailPage", () => {
       "Delete “Weeknight chicken curry”? This also removes it from your meal plan.",
     );
     expect(backend.requestsTo("DELETE /api/recipes/:id")).toHaveLength(1);
-    expect(await screen.findByText("Your recipe box is empty")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Your recipe box is empty" }),
+    ).toBeInTheDocument();
   });
 
   it("says so when the delete did not happen, rather than nothing at all", async () => {
@@ -303,7 +305,7 @@ describe("RecipeDetailPage", () => {
     mockBackend({ "GET /api/recipes/:id": new HttpError(404, "Recipe not found") });
     renderApp("/recipes/999");
 
-    expect(await screen.findByText("Recipe not found")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Recipe not found" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to recipes" })).toHaveAttribute(
       "href",
       "/recipes",

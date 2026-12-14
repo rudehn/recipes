@@ -446,7 +446,7 @@ describe("GroceryPage", () => {
     mockBackend({ "GET /api/grocery-list": groceryList() });
     renderApp(WEEK);
 
-    expect(await screen.findByText("Nothing to buy")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Nothing to buy" })).toBeInTheDocument();
     // Staples are marked out of stock under Ingredients now, not in a pantry.
     const note = screen.getByText(/mark a staple out of stock under/);
     expect(within(note).getByRole("link", { name: "Ingredients" })).toHaveAttribute(
@@ -459,8 +459,10 @@ describe("GroceryPage", () => {
     mockBackend({ "GET /api/grocery-list": new HttpError(500, "Database is down") });
     renderApp(WEEK);
 
-    expect(await screen.findByText(/Couldn't load your grocery list/)).toBeInTheDocument();
-    expect(screen.getByText("Database is down")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Couldn't load your grocery list/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Database is down\. Nothing has been lost/)).toBeInTheDocument();
     expect(screen.queryByText("Nothing to buy")).not.toBeInTheDocument();
   });
 
@@ -473,7 +475,7 @@ describe("GroceryPage", () => {
           : groceryList({ items: [groceryItem({ name: "chicken thighs" })] }),
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText(/Couldn't load your grocery list/);
+    await screen.findByRole("heading", { name: /Couldn't load your grocery list/ });
 
     await user.click(screen.getByRole("button", { name: /try again/i }));
 

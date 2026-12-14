@@ -6,15 +6,12 @@ import {
   Banner,
   Chip,
   Chips,
-  EmptyState,
   Field,
   FieldRow,
   Modal,
   PageHead,
-  Toolbar,
 } from "../components/ui";
 import tokenGroups, { type Token, type TokenGroup } from "virtual:design-tokens";
-import pot from "../assets/pot.svg";
 
 /**
  * Where the design system is visible.
@@ -190,22 +187,6 @@ export default function StyleguidePage() {
             </div>
           </Modal>
         )}
-      </Section>
-
-      <Section title="Empty state">
-        <div className="sg-frame">
-          <EmptyState glyph={<img src={pot} alt="" />} title="Your recipe box is empty">
-            <p>Search for a dish to fill one in for you, or write your own.</p>
-            <Toolbar center>
-              <Button variant="primary" render={<Link to="/styleguide" />}>
-                A primary action
-              </Button>
-              <Button variant="outline" render={<Link to="/styleguide" />}>
-                A secondary one
-              </Button>
-            </Toolbar>
-          </EmptyState>
-        </div>
       </Section>
 
       {groups.map((group) => (

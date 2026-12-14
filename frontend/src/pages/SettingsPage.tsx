@@ -1,11 +1,12 @@
-import { Button, Card, CardHeader } from "@rudehn/ui";
+import { Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { ShoppingCart, Tag } from "lucide-react";
 import { Fragment, useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
 import { LoadFailure } from "../components/LoadError";
 import type { BannerTone } from "../components/ui/Banner";
-import { Banner, EmptyState, Field, PageHead } from "../components/ui";
+import { Banner, Field, PageHead } from "../components/ui";
 import { formatWhen } from "../dates";
 import { useAction } from "../useAction";
 import { errorMessage, useLoad } from "../useLoad";
@@ -75,13 +76,18 @@ export default function SettingsPage() {
       {status && !status.enabled && (
         <Card as="section" className="settings-card">
           <CardHeader title="Grocery pricing" />
-          <EmptyState glyph="🏷️" title="Pricing is switched off">
-            <p>
-              Prices come from Kroger, which needs an API key. Set{" "}
-              <code>KROGER_CLIENT_ID</code> and <code>KROGER_CLIENT_SECRET</code>, then
-              restart. Everything else works without one.
-            </p>
-          </EmptyState>
+          <EmptyState
+            as="h3"
+            icon={<Tag aria-hidden="true" />}
+            title="Pricing is switched off"
+            description={
+              <>
+                Prices come from Kroger, which needs an API key. Set{" "}
+                <code>KROGER_CLIENT_ID</code> and <code>KROGER_CLIENT_SECRET</code>, then
+                restart. Everything else works without one.
+              </>
+            }
+          />
         </Card>
       )}
 
@@ -351,10 +357,18 @@ const SIGN_IN_OUTCOME: Record<string, { tone: BannerTone; text: string }> = {
  * a hostname that is nearly right. So it gets its own line, in monospace, with
  * nothing wrapped around it that could be mistaken for part of the string.
  */
-function CallbackAddress({ uri, lede }: { uri: string; lede?: string }) {
+function CallbackAddress({
+  uri,
+  lede,
+  className,
+}: {
+  uri: string;
+  lede?: string;
+  className?: string;
+}) {
   if (!uri) return null;
   return (
-    <div className="callback-address">
+    <div className={["callback-address", className].filter(Boolean).join(" ")}>
       {lede && <p className="section-note">{lede}</p>}
       <code>{uri}</code>
     </div>
@@ -433,16 +447,27 @@ function CartPanel() {
       )}
 
       {!cart.configured && (
-        <EmptyState glyph="🛒" title="Sending to a cart is switched off">
-          <p>
-            Prices work, but ordering needs one more setting. Set{" "}
-            <code>KROGER_REDIRECT_URI</code> to this app&rsquo;s callback address, and
-            register the same address on your Kroger app, then restart.
-          </p>
-          {/* Guessed from the address bar here, because the server has no
-              value to report - that is what "not configured" means. */}
-          <CallbackAddress uri={`${window.location.origin}/api/cart/callback`} />
-        </EmptyState>
+        <EmptyState
+          as="h3"
+          className="cart-off"
+          icon={<ShoppingCart aria-hidden="true" />}
+          title="Sending to a cart is switched off"
+          description={
+            <>
+              Prices work, but ordering needs one more setting. Set{" "}
+              <code>KROGER_REDIRECT_URI</code> to this app&rsquo;s callback address, and
+              register the same address on your Kroger app, then restart.
+            </>
+          }
+          // Guessed from the address bar here, because the server has no
+          // value to report - that is what "not configured" means.
+          actions={
+            <CallbackAddress
+              className="callback-address-action"
+              uri={`${window.location.origin}/api/cart/callback`}
+            />
+          }
+        />
       )}
 
       {cart.configured && !cart.connected && (

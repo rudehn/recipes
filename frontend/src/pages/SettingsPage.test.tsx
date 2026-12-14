@@ -35,7 +35,9 @@ describe("SettingsPage", () => {
 
     renderApp("/settings");
 
-    expect(await screen.findByText("Pricing is switched off")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Pricing is switched off" }),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText("ZIP code")).not.toBeInTheDocument();
   });
 
@@ -208,7 +210,7 @@ describe("SettingsPage", () => {
       // With pricing off, the labels are the one thing here to change.
       backendWithLabels();
       const { unmount } = renderApp("/settings");
-      await screen.findByText("Pricing is switched off");
+      await screen.findByRole("heading", { name: "Pricing is switched off" });
       /** Whether the panel headed `first` comes before the one headed `then`. */
       const before = (first: string, then: string) =>
         Boolean(

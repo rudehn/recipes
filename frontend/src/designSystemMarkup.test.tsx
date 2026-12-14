@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-import { Button, Card, CardHeader } from "@rudehn/ui";
+import { Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -32,6 +32,14 @@ describe("a design-system title", () => {
       </Card>,
     );
     expect(screen.getByRole("heading", { name: "Pantry" })).toHaveClass("tracking-tight");
+  });
+});
+
+describe("an empty state", () => {
+  it("writes its description in a paragraph with the class the paragraph rule keys on", () => {
+    render(<EmptyState title="Nothing to buy" description="Plan some meals." />);
+    expect(screen.getByText("Plan some meals.").tagName).toBe("P");
+    expect(screen.getByText("Plan some meals.")).toHaveClass("text-muted-foreground");
   });
 });
 
