@@ -387,11 +387,6 @@ input:focus, select:focus, textarea:focus {
   opacity: 0.72;
 }
 
-/* A label kept on one line. The design system's Button is a fixed height
-   and lets its label wrap, so in a row too narrow for it "Start cooking" broke
-   onto two lines inside a one-line button; the old button never wrapped. */
-.active\:translate-y-px { white-space: nowrap; }
-
 /* A title in the design system's type. The old h1-h3 rule sets the display
    serif on every heading; a design-system title (Card, Dialog, EmptyState,
    PageHeader) sets its own size, weight and tracking in utilities, which

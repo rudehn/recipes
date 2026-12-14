@@ -22,6 +22,11 @@ describe("a design-system Button", () => {
     render(<Button>Save</Button>);
     expect(screen.getByRole("button", { name: "Save" })).toHaveClass("active:translate-y-px");
   });
+
+  it("keeps its label on one line, as the old button did", () => {
+    render(<Button>Start cooking</Button>);
+    expect(screen.getByRole("button", { name: "Start cooking" })).toHaveClass("whitespace-nowrap");
+  });
 });
 
 describe("a design-system title", () => {

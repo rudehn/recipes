@@ -572,10 +572,6 @@ describe("design-system markup beside the old element rules", () => {
     );
   });
 
-  it("keeps a design-system Button's label on one line, as the old button did", () => {
-    expect(css).toMatch(/(?:^|\n)\.active\\:translate-y-px\s*\{[^}]*white-space:\s*nowrap/);
-  });
-
   it("keeps the old heading font off design-system titles", () => {
     expect(css).toMatch(/:where\(h1, h2, h3\)\.tracking-tight\s*\{[^}]*font-family:\s*inherit/);
   });
