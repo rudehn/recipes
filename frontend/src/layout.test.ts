@@ -17,10 +17,10 @@ import { PHONE, PICKS_PANEL, PICKS_STRIP, WEEK_GRID, below } from "./layout";
 // URL under the jsdom environment these tests share with the page tests.
 const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
 
-/** A --space-N token's value, which is also its name. */
+/** A --legacy-space-N token's value, which is also its name. */
 function space(step: number): number {
-  const match = new RegExp(`--space-${step}:\\s*(\\d+)px`).exec(css);
-  if (!match) throw new Error(`styles.css declares no --space-${step}`);
+  const match = new RegExp(`--legacy-space-${step}:\\s*(\\d+)px`).exec(css);
+  if (!match) throw new Error(`styles.css declares no --legacy-space-${step}`);
   return Number(match[1]);
 }
 
@@ -53,8 +53,8 @@ describe("layout", () => {
 
   /** A custom property's value in px, from the :root that declares it. */
   function token(name: string): number {
-    const match = new RegExp(`--${name}:\\s*(\\d+)px`).exec(css);
-    if (!match) throw new Error(`styles.css declares no --${name}`);
+    const match = new RegExp(`--legacy-${name}:\\s*(\\d+)px`).exec(css);
+    if (!match) throw new Error(`styles.css declares no --legacy-${name}`);
     return Number(match[1]);
   }
 
@@ -67,7 +67,7 @@ describe("layout", () => {
 
   /** The gap between the planner's Picks column and its week. */
   function picksGap(): number {
-    const gap = /\bgap:\s*var\(--space-(\d+)\)/.exec(rule(".planner-body"));
+    const gap = /\bgap:\s*var\(--legacy-space-(\d+)\)/.exec(rule(".planner-body"));
     expect(gap).not.toBeNull();
     return space(Number(gap![1]));
   }
@@ -76,14 +76,14 @@ describe("layout", () => {
     expect(token("picks-panel")).toBe(PICKS_PANEL);
     expect(token("picks-strip")).toBe(PICKS_STRIP);
 
-    expect(rule(".planner-body")).toMatch(/grid-template-columns:\s*var\(--picks-panel\) minmax\(0, 1fr\)/);
+    expect(rule(".planner-body")).toMatch(/grid-template-columns:\s*var\(--legacy-picks-panel\) minmax\(0, 1fr\)/);
     expect(rule(".planner-body.picks-collapsed")).toMatch(
-      /grid-template-columns:\s*var\(--picks-strip\) minmax\(0, 1fr\)/,
+      /grid-template-columns:\s*var\(--legacy-picks-strip\) minmax\(0, 1fr\)/,
     );
     const sheet = rule(".picks-collapsed .picks-sheet");
-    expect(sheet).toMatch(/left:\s*calc\(var\(--picks-strip\) \+ var\(--space-16\)\)/);
-    expect(sheet).toMatch(/width:\s*var\(--picks-panel\)/);
-    expect(sheet).toMatch(/max-width:\s*calc\(100vw - var\(--picks-strip\)/);
+    expect(sheet).toMatch(/left:\s*calc\(var\(--legacy-picks-strip\) \+ var\(--legacy-space-16\)\)/);
+    expect(sheet).toMatch(/width:\s*var\(--legacy-picks-panel\)/);
+    expect(sheet).toMatch(/max-width:\s*calc\(100vw - var\(--legacy-picks-strip\)/);
     // The sheet sits one gap past the strip, the gap the grid itself leaves.
     expect(picksGap()).toBe(space(16));
   });
@@ -96,7 +96,7 @@ describe("layout", () => {
    * track does.
    */
   it("leaves the week grid before it stops fitting", () => {
-    // Inside a page that pays --space-24 either side of itself at this width.
+    // Inside a page that pays --legacy-space-24 either side of itself at this width.
     expect(weekGrid() + PICKS_STRIP + picksGap() + 2 * space(24)).toBeLessThanOrEqual(WEEK_GRID);
   });
 

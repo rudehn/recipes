@@ -72,7 +72,7 @@ for (const match of scannable.matchAll(DECL)) {
     problems.push({
       line: lineOf(match.index + match[0].indexOf(value) + px.index),
       found: `${prop}: ${px[0]}`,
-      why: "raw spacing - use a --space-* token",
+      why: "raw spacing - use a --legacy-space-* token",
     });
   }
 }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vitest/config";
 
@@ -23,14 +24,14 @@ const stylesheet = () => readFileSync(TOKENS, "utf8");
  *
  * The PWA manifest and index.html both need the app's background as a literal
  * string, which is how it came to be written out in three files that had no
- * way of disagreeing loudly. Here it is derived instead: --bg in styles.css is
+ * way of disagreeing loudly. Here it is derived instead: --legacy-bg in styles.css is
  * the design token, and everything else is generated from it at build time.
  */
 function themeColor(): string {
-  const match = /--bg:\s*([^;]+);/.exec(stylesheet());
+  const match = /--legacy-bg:\s*([^;]+);/.exec(stylesheet());
   if (!match) {
     throw new Error(
-      `Could not find --bg in ${TOKENS}. It is the source for the PWA theme ` +
+      `Could not find --legacy-bg in ${TOKENS}. It is the source for the PWA theme ` +
         `colour; renaming it means updating this plugin too.`,
     );
   }
@@ -43,12 +44,12 @@ function darkThemeColor(): string {
   // block that answers "dark"; pinning the exact text would break the build
   // over an added condition or a reordered one.
   const match =
-    /@media[^{]*prefers-color-scheme:\s*dark[^{]*\{[\s\S]*?--bg:\s*([^;]+);/.exec(
+    /@media[^{]*prefers-color-scheme:\s*dark[^{]*\{[\s\S]*?--legacy-bg:\s*([^;]+);/.exec(
       stylesheet(),
     );
   if (!match) {
     throw new Error(
-      `Could not find --bg inside the dark theme block in ${TOKENS}. The dark ` +
+      `Could not find --legacy-bg inside the dark theme block in ${TOKENS}. The dark ` +
         `theme-color meta is generated from it.`,
     );
   }
@@ -180,7 +181,7 @@ function designTokens(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), brandMetadata(), designTokens()],
+  plugins: [react(), tailwindcss(), brandMetadata(), designTokens()],
   server: {
     proxy: {
       // In dev the backend runs separately on :8000.

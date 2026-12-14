@@ -1,0 +1,8 @@
+@layer theme, base, legacy, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@fontsource-variable/ibm-plex-sans";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@rudehn/tokens/theme.css";
+@import "@rudehn/ui/styles.css";
+@import "./styles.css" layer(legacy);

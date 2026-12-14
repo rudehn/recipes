@@ -6,6 +6,7 @@
 import js from "@eslint/js";
 import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
+import rudehn from "@rudehn/eslint-plugin";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
@@ -79,5 +80,12 @@ export default tseslint.config(
       // have anything to await.
       "@typescript-eslint/require-await": "off",
     },
+  },
+  {
+    // The design system's rule: raw colours in class names are reported so
+    // components reach for tokens instead. Runs alongside check-tokens until
+    // the old stylesheet is gone.
+    files: ["src/**/*.{ts,tsx}"],
+    ...rudehn.configs.recommended,
   },
 );

@@ -32,36 +32,41 @@ import pot from "../assets/pot.svg";
 const isColour = (value: string) =>
   /^(#|rgb|hsl|color-mix|linear-gradient)/.test(value);
 
+/** A token's name or value as the app has always shown it, without --legacy-. */
+const unprefixed = (text: string) => text.replaceAll("--legacy-", "--");
+
 /**
  * Previews reference the token rather than the parsed string wherever they
  * can, so what you see is what the browser resolves - including the
  * color-mix() values, which have no meaning as raw text.
  */
 function Preview({ name, value }: Token) {
-  if (name.startsWith("--space-")) {
+  // The preview kind follows the unprefixed name, while var() needs the real one.
+  const kind = unprefixed(name);
+  if (kind.startsWith("--space-")) {
     return <span className="sg-bar" style={{ width: `var(${name})` }} />;
   }
-  if (name.startsWith("--radius-")) {
+  if (kind.startsWith("--radius-")) {
     return <span className="sg-radius" style={{ borderRadius: `var(${name})` }} />;
   }
-  if (/^--(shadow|ring)/.test(name) && value.includes("px")) {
+  if (/^--(shadow|ring)/.test(kind) && value.includes("px")) {
     return <span className="sg-shadow" style={{ boxShadow: `var(${name})` }} />;
   }
-  if (name.startsWith("--font-")) {
+  if (kind.startsWith("--font-")) {
     return (
       <span className="sg-sample" style={{ fontFamily: `var(${name})` }}>
         Ag
       </span>
     );
   }
-  if (name.startsWith("--text-")) {
+  if (kind.startsWith("--text-")) {
     return (
       <span className="sg-sample" style={{ fontSize: `var(${name})` }}>
         Ag
       </span>
     );
   }
-  if (name.startsWith("--weight-")) {
+  if (kind.startsWith("--weight-")) {
     return (
       <span className="sg-sample" style={{ fontWeight: `var(${name})` }}>
         Ag
@@ -81,9 +86,11 @@ function TokenList({ group }: { group: TokenGroup }) {
         <div className="sg-token" key={token.name}>
           <Preview {...token} />
           <span className="sg-token-text">
-            <span className="sg-token-name">{token.name}</span>
-            <span className="sg-token-value" title={token.value}>
-              {token.value}
+            {/* Shown as the app has always labelled them (--bg); the stylesheet's
+                real name is --legacy-bg until Phase 1 retires it. */}
+            <span className="sg-token-name">{unprefixed(token.name)}</span>
+            <span className="sg-token-value" title={unprefixed(token.value)}>
+              {unprefixed(token.value)}
             </span>
           </span>
         </div>
