@@ -218,11 +218,15 @@ describe("the Ingredients switcher on a phone", () => {
   };
 
   it("takes the whole row", () => {
-    expect(rule(".ingredients-controls .segmented")).toMatch(/flex-basis:\s*100%/);
+    expect(rule(".ingredients-controls .ingredients-switcher")).toMatch(/flex-basis:\s*100%/);
   });
 
   it("sizes each option by its label rather than in equal thirds", () => {
-    expect(rule(".ingredients-controls .segmented button")).toMatch(/flex:\s*1 1 auto/);
+    expect(rule(".ingredients-switcher > button")).toMatch(/flex:\s*1 1 auto/);
+  });
+
+  it("has no rule left for the old segmented track", () => {
+    expect(css).not.toMatch(/\.segmented\b/);
   });
 });
 

@@ -987,34 +987,6 @@ input:focus, select:focus, textarea:focus {
 
 .import-box .import-actions .hint { flex: 1; }
 
-/* ---------- Segmented control: a couple of ways of doing one thing ---------- */
-
-.segmented {
-  display: inline-flex;
-  align-self: flex-start;
-  gap: var(--legacy-space-4);
-  padding: var(--legacy-space-4);
-  border-radius: var(--legacy-radius-pill);
-  background: var(--legacy-surface-2);
-}
-
-.segmented button {
-  min-height: 34px;
-  padding: 0 var(--legacy-space-16);
-  border-radius: var(--legacy-radius-pill);
-  font-size: var(--legacy-text-sm);
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-ink-soft);
-  transition: background var(--legacy-transition), color var(--legacy-transition);
-}
-
-.segmented button:hover { color: var(--legacy-ink); }
-
-.segmented button[aria-pressed="true"] {
-  background: var(--legacy-selected);
-  color: var(--legacy-selected-ink);
-}
-
 /* ---------- Recipe detail ---------- */
 
 .detail-hero {
@@ -5733,18 +5705,13 @@ body.has-install-hint .page {
     scroll-margin-bottom: calc(var(--legacy-tabbar) + var(--legacy-space-16) + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Each option a thumb's width, the two together the width of the box. */
-  .segmented { display: flex; align-self: stretch; }
-
-  .segmented button { flex: 1; min-height: 40px; }
-
   /* The Ingredients switcher has the row to itself, and each option is as
      wide as its label plus a share of what is left. In equal thirds "Needs
      a look 45" broke over two lines while "All 106" had room to spare; the
      narrower padding keeps all three on one line down to a 360px phone. */
-  .ingredients-controls .segmented { flex-basis: 100%; }
+  .ingredients-controls .ingredients-switcher { flex-basis: 100%; }
 
-  .ingredients-controls .segmented button { flex: 1 1 auto; padding: 0 var(--legacy-space-12); }
+  .ingredients-switcher > button { flex: 1 1 auto; }
 
   /* Beside the photo the file input gets under two thirds of the width it
      asks for, and squeezed into that the browser cuts "No file chosen" down

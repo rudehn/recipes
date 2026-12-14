@@ -1,4 +1,4 @@
-import { Button } from "@rudehn/ui";
+import { Button, ToggleGroup, type ToggleGroupOption } from "@rudehn/ui";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -19,8 +19,6 @@ import {
   Field,
   FieldRow,
   PageHead,
-  Segmented,
-  type SegmentedOption,
 } from "../components/ui";
 import { formatAmount, parseQuantity } from "../quantity";
 import { moveItem } from "../reorder";
@@ -87,7 +85,7 @@ function isWebLink(text: string): boolean {
 
 type ImportMode = "link" | "text";
 
-const IMPORT_MODES: readonly SegmentedOption<ImportMode>[] = [
+const IMPORT_MODES: ToggleGroupOption<ImportMode>[] = [
   { value: "link", label: "From a link" },
   { value: "text", label: "From text" },
 ];
@@ -390,11 +388,11 @@ export default function RecipeFormPage() {
 
       {!isEdit && !pickedDraft && (
         <div className="import-box">
-          <Segmented
+          <ToggleGroup
             label="Import a recipe"
             options={IMPORT_MODES}
             value={importMode}
-            onChange={switchImportMode}
+            onValueChange={switchImportMode}
           />
           {importMode === "link" ? (
             <>

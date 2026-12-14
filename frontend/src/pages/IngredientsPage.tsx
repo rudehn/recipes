@@ -1,4 +1,4 @@
-import { Button } from "@rudehn/ui";
+import { Button, ToggleGroup } from "@rudehn/ui";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -7,7 +7,7 @@ import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, EmptyState, PageHead, Segmented, Switch } from "../components/ui";
+import { Banner, EmptyState, PageHead, Switch } from "../components/ui";
 import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, summaryLine } from "../ingredients";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
@@ -150,14 +150,15 @@ export default function IngredientsPage() {
       {data && (
         <>
           <div className="ingredients-controls">
-            <Segmented
+            <ToggleGroup
+              className="ingredients-switcher"
               label="Show"
               value={view}
-              onChange={setView}
+              onValueChange={setView}
               options={[
-                { value: "staples", label: <>Staples <span className="count">{staples.length}</span></> },
-                { value: "all", label: <>All <span className="count">{all.length}</span></> },
-                { value: "look", label: <>Needs a look <span className="count">{lookCount}</span></> },
+                { value: "staples", label: `Staples ${staples.length}` },
+                { value: "all", label: `All ${all.length}` },
+                { value: "look", label: `Needs a look ${lookCount}` },
               ]}
             />
             <input
@@ -172,10 +173,11 @@ export default function IngredientsPage() {
 
           {view === "look" && (
             <div className="ingredients-controls">
-              <Segmented
+              <ToggleGroup
+                className="ingredients-switcher"
                 label="Group"
                 value={lookBy}
-                onChange={setLookBy}
+                onValueChange={setLookBy}
                 options={[
                   { value: "ingredient", label: "By ingredient" },
                   { value: "recipe", label: "By recipe" },
