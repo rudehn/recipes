@@ -424,23 +424,33 @@ describe("an ingredient's panels", () => {
 
   /**
    * The suggested merges are the list page's rows, which are inset and
-   * ruled off; in a panel that started them a step in from the heading and
-   * left a stray rule just inside the panel's bottom edge.
+   * ruled off; in a card that started them a step in from the heading and
+   * left a stray rule just inside the card's bottom edge.
    */
   it("hold the suggested merges on their own edges, with no rule under the last", () => {
-    expect(css).toMatch(/\.panel \.suggestion-row\s*\{[^}]*padding-inline:\s*0/);
-    expect(css).toMatch(/\.panel \.suggestion-row:last-child\s*\{[^}]*border-bottom:\s*none/);
+    expect(css).toMatch(/\.suggestions-card \.suggestion-row\s*\{[^}]*padding-inline:\s*0/);
+    expect(css).toMatch(/\.suggestions-card \.suggestion-row:last-child\s*\{[^}]*border-bottom:\s*none/);
   });
 });
 
 /**
- * Settings stacks its panels, and nothing in a panel keeps it off the next:
+ * Settings stacks its cards, and nothing in a card keeps it off the next:
  * the store and the Kroger account were drawn touching whenever nothing
  * stood between them.
  */
 describe("the settings page", () => {
   it("keeps its panels apart", () => {
-    expect(css).toMatch(/\.settings-layout \.panel \+ \.panel\s*\{[^}]*margin-top:\s*var\(--legacy-space-/);
+    expect(css).toMatch(/\.settings-layout \.settings-card \+ \.settings-card\s*\{[^}]*margin-top:\s*var\(--legacy-space-/);
+  });
+});
+
+/**
+ * The design system's Card draws every titled card now; a rule left on the
+ * old classes would match nothing and say something untrue about the screen.
+ */
+describe("the old panel rules", () => {
+  it("has no rule left for the old panel", () => {
+    expect(css).not.toMatch(/\.panel(?:-head)?(?![\w-])/);
   });
 });
 
@@ -546,6 +556,10 @@ describe("design-system markup beside the old element rules", () => {
 
   it("keeps a design-system Button's label on one line, as the old button did", () => {
     expect(css).toMatch(/(?:^|\n)\.active\\:translate-y-px\s*\{[^}]*white-space:\s*nowrap/);
+  });
+
+  it("keeps the old heading font off design-system titles", () => {
+    expect(css).toMatch(/:where\(h1, h2, h3\)\.tracking-tight\s*\{[^}]*font-family:\s*inherit/);
   });
 });
 

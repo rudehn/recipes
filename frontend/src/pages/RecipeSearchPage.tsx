@@ -1,10 +1,10 @@
-import { Button } from "@rudehn/ui";
+import { Button, Card, CardHeader } from "@rudehn/ui";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api, type RecipeDraft } from "../api";
 import { DescriptionParagraphs } from "../components/RecipeBits";
-import { Banner, Chip, EmptyState, PageHead, Panel } from "../components/ui";
+import { Banner, Chip, EmptyState, PageHead } from "../components/ui";
 import { formatQuantity } from "../quantity";
 import { useScrollEdges } from "../useScrollEdges";
 
@@ -225,7 +225,8 @@ export default function RecipeSearchPage() {
           </div>
 
           <div className="detail-cols">
-            <Panel title="Ingredients">
+            <Card as="section">
+              <CardHeader title="Ingredients" />
               <ul className="ingredient-list">
                 {current.ingredients.map((ing, i) => (
                   <li key={i}>
@@ -237,8 +238,9 @@ export default function RecipeSearchPage() {
                   <li className="empty-note">No ingredients listed.</li>
                 )}
               </ul>
-            </Panel>
-            <Panel title="Instructions">
+            </Card>
+            <Card as="section">
+              <CardHeader title="Instructions" />
               <ol className="steps">
                 {steps.map((step, i) => (
                   <li key={i}>{step}</li>
@@ -247,7 +249,7 @@ export default function RecipeSearchPage() {
               {steps.length === 0 && (
                 <p className="empty-note">No instructions found.</p>
               )}
-            </Panel>
+            </Card>
           </div>
 
           <div className="form-actions">

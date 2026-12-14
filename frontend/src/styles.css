@@ -392,6 +392,15 @@ input:focus, select:focus, textarea:focus {
    onto two lines inside a one-line button; the old button never wrapped. */
 .active\:translate-y-px { white-space: nowrap; }
 
+/* A title in the design system's type. The old h1-h3 rule sets the display
+   serif on every heading; a design-system title (Card, Dialog, EmptyState,
+   PageHeader) sets its own size, weight and tracking in utilities, which
+   outrank this layer, but no font family, so the serif reached it.
+   tracking-tight is the class every one of those titles renders. */
+:where(h1, h2, h3).tracking-tight { font-family: inherit; }
+
+/* ---------- Screen-reader text ---------- */
+
 /* Read out, never drawn: for words a screen reader needs and a sighted
    reader already has from the layout, such as a live region saying what a
    control just did. Clipped rather than display: none, which would take it
@@ -1075,25 +1084,6 @@ input:focus, select:focus, textarea:focus {
   grid-template-columns: minmax(260px, 340px) 1fr;
   gap: var(--legacy-space-32);
   align-items: start;
-}
-
-.panel {
-  background: var(--legacy-surface);
-  border-radius: var(--legacy-radius-md);
-  border: 1px solid var(--legacy-line-soft);
-  box-shadow: var(--legacy-shadow);
-  padding: var(--legacy-space-20) var(--legacy-space-24);
-}
-
-.panel h2 {
-  margin-bottom: var(--legacy-space-12);
-}
-
-.panel-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--legacy-space-12);
 }
 
 .servings-stepper {
@@ -4671,8 +4661,8 @@ body.has-install-hint .page {
 
 .settings-layout { max-width: var(--legacy-width-compact); }
 
-/* Nothing else separates the page's panels, and they were drawn touching. */
-.settings-layout .panel + .panel { margin-top: var(--legacy-space-16); }
+/* Nothing else separates the page's cards, and they were drawn touching. */
+.settings-layout .settings-card + .settings-card { margin-top: var(--legacy-space-16); }
 
 /* Where the products picked at the store are kept, under the store itself. */
 .store-pointer {
@@ -4881,15 +4871,15 @@ body.has-install-hint .page {
 
 .suggestion-row .answers { display: flex; gap: var(--legacy-space-8); }
 
-/* On an ingredient's page the questions sit in a panel, on its edges like
-   its other lines, and the panel's own edge closes the last one: inset and
+/* On an ingredient's page the questions sit in a card, on its edges like
+   its other lines, and the card's own edge closes the last one: inset and
    ruled as on the list, they started a step in from the heading above and
    left a stray rule just inside the panel's bottom. */
-.panel .suggestion-row { padding-inline: 0; }
+.suggestions-card .suggestion-row { padding-inline: 0; }
 
-.panel h2 + .suggestion-row { padding-top: 0; }
+.suggestions-card .suggestion-row:nth-child(1 of .suggestion-row) { padding-top: 0; }
 
-.panel .suggestion-row:last-child { padding-bottom: 0; border-bottom: none; }
+.suggestions-card .suggestion-row:last-child { padding-bottom: 0; border-bottom: none; }
 
 /* On the text's baseline, so the smaller issue tag reads as part of the
    line rather than floating a little above it. */
@@ -5495,8 +5485,6 @@ body.has-install-hint .page {
      leaves room for the thing it illustrates. */
   .detail-hero .photo,
   .detail-hero .photo-placeholder { aspect-ratio: 16 / 9; }
-
-  .panel { padding: var(--legacy-space-16); }
 
   .steps li { gap: var(--legacy-space-12); }
 

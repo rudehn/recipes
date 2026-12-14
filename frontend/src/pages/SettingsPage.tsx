@@ -1,11 +1,11 @@
-import { Button } from "@rudehn/ui";
+import { Button, Card, CardHeader } from "@rudehn/ui";
 import { Fragment, useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
 import { LoadFailure } from "../components/LoadError";
 import type { BannerTone } from "../components/ui/Banner";
-import { Banner, EmptyState, Field, PageHead, Panel } from "../components/ui";
+import { Banner, EmptyState, Field, PageHead } from "../components/ui";
 import { formatWhen } from "../dates";
 import { useAction } from "../useAction";
 import { errorMessage, useLoad } from "../useLoad";
@@ -73,7 +73,8 @@ export default function SettingsPage() {
   const pricingPanels = (
     <Fragment key="pricing">
       {status && !status.enabled && (
-        <Panel title="Grocery pricing">
+        <Card as="section" className="settings-card">
+          <CardHeader title="Grocery pricing" />
           <EmptyState glyph="🏷️" title="Pricing is switched off">
             <p>
               Prices come from Kroger, which needs an API key. Set{" "}
@@ -81,20 +82,20 @@ export default function SettingsPage() {
               restart. Everything else works without one.
             </p>
           </EmptyState>
-        </Panel>
+        </Card>
       )}
 
       {status?.enabled && (
-        <Panel
-          title="Grocery pricing"
-          action={
+        <Card as="section" className="settings-card">
+          <CardHeader
+            title="Grocery pricing"
+            actions={
             store ? (
               <Button variant="outline" size="sm" onClick={changeStore}>
                 Change store
               </Button>
-            ) : undefined
-          }
-        >
+            ) : undefined}
+          />
           {store ? (
             <>
               <div className="store-current">
@@ -152,7 +153,7 @@ export default function SettingsPage() {
               ))}
             </>
           )}
-        </Panel>
+        </Card>
       )}
 
       {status?.enabled && <CartPanel />}
@@ -222,7 +223,8 @@ function LabelsPanel() {
   }
 
   return (
-    <Panel title="Labels">
+    <Card as="section" className="settings-card">
+      <CardHeader title="Labels" />
       <p className="page-note">
         Markers you put on planned meals, such as who a meal is for. Make one from a
         meal&rsquo;s ⋯ menu in the planner.
@@ -294,7 +296,7 @@ function LabelsPanel() {
           ))}
         </ul>
       )}
-    </Panel>
+    </Card>
   );
 }
 
@@ -407,16 +409,16 @@ function CartPanel() {
   if (!cart) return null;
 
   return (
-    <Panel
-      title="Kroger cart"
-      action={
+    <Card as="section" className="settings-card">
+      <CardHeader
+        title="Kroger cart"
+        actions={
         cart.connected ? (
           <Button variant="outline" size="sm" onClick={disconnect}>
             Disconnect
           </Button>
-        ) : undefined
-      }
-    >
+        ) : undefined}
+      />
       {outcome && (
         <Banner tone={outcome.tone} spaced role="status">
           <span>{outcome.text}</span>
@@ -483,6 +485,6 @@ function CartPanel() {
           </p>
         </div>
       )}
-    </Panel>
+    </Card>
   );
 }

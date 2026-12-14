@@ -11,7 +11,6 @@ import {
   FieldRow,
   Modal,
   PageHead,
-  Panel,
   Segmented,
   Switch,
   Toolbar,
@@ -173,17 +172,6 @@ export default function StyleguidePage() {
               <input id="sg-cook" type="number" />
             </Field>
           </FieldRow>
-        </div>
-      </Section>
-
-      <Section title="Panels">
-        <div className="detail-cols">
-          <Panel title="Plain">
-            <p className="empty-note">A panel with nothing beside its title.</p>
-          </Panel>
-          <Panel title="With an action" action={<Chip tone="accent">4 servings</Chip>}>
-            <p className="empty-note">The action sits on the title’s baseline.</p>
-          </Panel>
         </div>
       </Section>
 

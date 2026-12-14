@@ -1,4 +1,4 @@
-import { Button } from "@rudehn/ui";
+import { Button, Card, CardHeader } from "@rudehn/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -8,7 +8,7 @@ import { ProductPickerModal } from "../components/ProductPicker";
 import { NoteMark } from "../components/NoteMark";
 import { MEAL_LABELS } from "../components/planner/plan";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
-import { Banner, Chip, Chips, EmptyState, PageHead, Panel, Toolbar } from "../components/ui";
+import { Banner, Chip, Chips, EmptyState, PageHead, Toolbar } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
@@ -256,9 +256,10 @@ export default function RecipeDetailPage() {
       </div>
 
       <div className="detail-cols">
-        <Panel
-          title="Ingredients"
-          action={
+        <Card as="section">
+          <CardHeader
+            title="Ingredients"
+            actions={
             recipe.servings != null ? (
               <div className="servings-stepper">
                 <button
@@ -284,9 +285,8 @@ export default function RecipeDetailPage() {
                   +
                 </button>
               </div>
-            ) : undefined
-          }
-        >
+            ) : undefined}
+          />
           <ul className="ingredient-list">
             {recipe.ingredients.map((ing) => {
               const factor =
@@ -400,15 +400,16 @@ export default function RecipeDetailPage() {
               <li className="empty-note">No ingredients listed.</li>
             )}
           </ul>
-        </Panel>
-        <Panel title="Instructions">
+        </Card>
+        <Card as="section">
+          <CardHeader title="Instructions" />
           <ol className="steps">
             {steps.map((step, i) => (
               <li key={i}>{step}</li>
             ))}
           </ol>
           {steps.length === 0 && <p className="empty-note">No instructions yet.</p>}
-        </Panel>
+        </Card>
       </div>
 
       {nutrition && (

@@ -26,7 +26,16 @@ describe("the old stylesheet beside Tailwind", () => {
   it("uses no class name that Tailwind would also generate a utility for", async () => {
     // Comments are stripped from both sides: prose such as "tailwindcss.com" is not a class.
     const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
-    const names = [...new Set([...stripComments(read("src/styles.css")).matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1]))];
+    // Except in the section that keys on design-system markup, whose keys are
+    // the design system's own utility classes on purpose (tracking-tight).
+    const header = "/* ---------- Design-system markup beside the old element rules ---------- */";
+    const sheet = read("src/styles.css");
+    const start = sheet.indexOf(header);
+    const end = sheet.indexOf("/* ---------- ", start + header.length);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const ours = sheet.slice(0, start) + sheet.slice(end);
+    const names = [...new Set([...stripComments(ours).matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1]))];
     const compiler = await compile(
       '@import "tailwindcss/theme.css" layer(theme);\n@import "tailwindcss/utilities.css" layer(utilities);\n@import "@rudehn/tokens/theme.css";',
       { base: process.cwd(), onDependency: () => {} },

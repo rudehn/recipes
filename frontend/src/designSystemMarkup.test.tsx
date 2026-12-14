@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-import { Button } from "@rudehn/ui";
+import { Button, Card, CardHeader } from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -21,6 +21,17 @@ describe("a design-system Button", () => {
   it("carries the pressed state the old tap dimming steps around", () => {
     render(<Button>Save</Button>);
     expect(screen.getByRole("button", { name: "Save" })).toHaveClass("active:translate-y-px");
+  });
+});
+
+describe("a design-system title", () => {
+  it("carries the class the old heading rule steps around", () => {
+    render(
+      <Card as="section">
+        <CardHeader title="Pantry" />
+      </Card>,
+    );
+    expect(screen.getByRole("heading", { name: "Pantry" })).toHaveClass("tracking-tight");
   });
 });
 
