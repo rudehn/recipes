@@ -1,3 +1,4 @@
+import { Button } from "@rudehn/ui";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -6,7 +7,7 @@ import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, Button, EmptyState, LinkButton, PageHead, Segmented, Switch } from "../components/ui";
+import { Banner, EmptyState, PageHead, Segmented, Switch } from "../components/ui";
 import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, summaryLine } from "../ingredients";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
@@ -356,9 +357,13 @@ function LookView({
               key={`${s.from_key}|${s.to_key}`}
               suggestion={s}
               merge={
-                <LinkButton size="small" to={`/ingredients/${s.from_key}?merge=${encodeURIComponent(s.to_key)}`}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  render={<Link to={`/ingredients/${s.from_key}?merge=${encodeURIComponent(s.to_key)}`} />}
+                >
                   Merge
-                </LinkButton>
+                </Button>
               }
               onDismiss={() => onDismiss(s.from_key, s.to_key)}
             />

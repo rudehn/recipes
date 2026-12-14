@@ -1,7 +1,7 @@
+import { Button } from "@rudehn/ui";
 import { useEffect, useId, useRef } from "react";
 
 import type { Label } from "../../api";
-import { Button } from "../ui";
 import { useLabelChoice } from "./useLabelChoice";
 
 /**
@@ -122,7 +122,7 @@ export function LabelChecklist({
           {choice.error}
         </p>
       )}
-      <Button size="small" onClick={finish}>
+      <Button variant="outline" size="sm" onClick={finish}>
         Done
       </Button>
     </div>

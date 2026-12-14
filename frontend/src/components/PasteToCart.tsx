@@ -1,3 +1,5 @@
+import { Button } from "@rudehn/ui";
+import { X } from "lucide-react";
 import { useId, useState } from "react";
 
 import {
@@ -12,7 +14,7 @@ import { errorMessage } from "../useLoad";
 import { CartStepper } from "./CartStepper";
 import { ProductImage } from "./ProductImage";
 import { ProductPickerModal } from "./ProductPicker";
-import { Banner, Button, IconButton } from "./ui";
+import { Banner } from "./ui";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -211,7 +213,7 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
           {itemCount(sendable.length)} to send
           {total > 0 && <> · about {money(total)}</>}
         </span>
-        <Button size="small" onClick={() => setPlan(null)} disabled={sending}>
+        <Button variant="outline" size="sm" onClick={() => setPlan(null)} disabled={sending}>
           Edit list
         </Button>
       </div>
@@ -375,14 +377,19 @@ function PasteRow({
 
       {removed ? (
         <span className="remove-slot" aria-hidden="true">
-          <IconButton label="" tabIndex={-1}>
-            ✕
-          </IconButton>
+          <Button size="icon" variant="ghost" aria-label="" tabIndex={-1}>
+            <X aria-hidden="true" />
+          </Button>
         </span>
       ) : (
-        <IconButton label={`Take ${line.name} off this order`} onClick={onToggleRemoved}>
-          ✕
-        </IconButton>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Take ${line.name} off this order`}
+          onClick={onToggleRemoved}
+        >
+          <X aria-hidden="true" />
+        </Button>
       )}
     </li>
   );

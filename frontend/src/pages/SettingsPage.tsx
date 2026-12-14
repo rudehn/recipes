@@ -1,10 +1,11 @@
+import { Button } from "@rudehn/ui";
 import { Fragment, useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
 import { LoadFailure } from "../components/LoadError";
 import type { BannerTone } from "../components/ui/Banner";
-import { Banner, Button, EmptyState, Field, PageHead, Panel } from "../components/ui";
+import { Banner, EmptyState, Field, PageHead, Panel } from "../components/ui";
 import { formatWhen } from "../dates";
 import { useAction } from "../useAction";
 import { errorMessage, useLoad } from "../useLoad";
@@ -88,7 +89,7 @@ export default function SettingsPage() {
           title="Grocery pricing"
           action={
             store ? (
-              <Button size="small" onClick={changeStore}>
+              <Button variant="outline" size="sm" onClick={changeStore}>
                 Change store
               </Button>
             ) : undefined
@@ -144,7 +145,7 @@ export default function SettingsPage() {
                     <span className="name">{s.name}</span>
                     <span className="address">{s.address}</span>
                   </div>
-                  <Button size="small" onClick={() => choose(s)}>
+                  <Button variant="outline" size="sm" onClick={() => choose(s)}>
                     Use this store
                   </Button>
                 </div>
@@ -260,10 +261,10 @@ function LabelsPanel() {
                     onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
                     onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
                   />
-                  <Button size="small" variant="primary" type="submit">
+                  <Button size="sm" variant="primary" type="submit">
                     Save
                   </Button>
-                  <Button size="small" onClick={() => setRenaming(null)}>
+                  <Button variant="outline" size="sm" onClick={() => setRenaming(null)}>
                     Cancel
                   </Button>
                 </form>
@@ -272,14 +273,16 @@ function LabelsPanel() {
                   <span className="name">{l.name}</span>
                   <span className="count">{meals(l.meals)}</span>
                   <Button
-                    size="small"
+                    variant="outline"
+                    size="sm"
                     aria-label={`Rename ${l.name}`}
                     onClick={() => setRenaming({ id: l.id, name: l.name })}
                   >
                     Rename
                   </Button>
                   <Button
-                    size="small"
+                    variant="outline"
+                    size="sm"
                     aria-label={`Delete ${l.name}`}
                     onClick={() => remove(l)}
                   >
@@ -408,7 +411,7 @@ function CartPanel() {
       title="Kroger cart"
       action={
         cart.connected ? (
-          <Button size="small" onClick={disconnect}>
+          <Button variant="outline" size="sm" onClick={disconnect}>
             Disconnect
           </Button>
         ) : undefined
@@ -417,7 +420,7 @@ function CartPanel() {
       {outcome && (
         <Banner tone={outcome.tone} spaced role="status">
           <span>{outcome.text}</span>
-          <Button size="small" onClick={dismiss}>
+          <Button variant="outline" size="sm" onClick={dismiss}>
             Dismiss
           </Button>
         </Banner>

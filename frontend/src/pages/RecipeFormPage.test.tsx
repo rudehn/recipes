@@ -1221,6 +1221,22 @@ describe("RecipeFormPage: photos", () => {
     expect(screen.getByRole("button", { name: "Remove photo" })).toBeInTheDocument();
   });
 
+  it("does not submit the recipe form", async () => {
+    // A button inside a form submits it unless it says otherwise; removing a
+    // photo or a row is not saving the recipe.
+    const backend = formBackend({ "POST /api/recipes": recipe({ id: 42 }) });
+    const { user } = renderApp("/recipes/new");
+
+    await user.type(screen.getByLabelText("Title"), "Toast");
+    await user.upload(photoInput(), new File(["x"], "toast.jpg", { type: "image/jpeg" }));
+    await user.click(screen.getByRole("button", { name: "Remove photo" }));
+    await user.click(screen.getByRole("button", { name: "Remove ingredient" }));
+
+    expect(backend.requestsTo("POST /api/recipes")).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "New recipe" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveValue("Toast");
+  });
+
   it("uploads the chosen file after the recipe is created", async () => {
     const created = recipe({ id: 42, title: "Toast" });
     const backend = formBackend({

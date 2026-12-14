@@ -1,6 +1,7 @@
+import { Button } from "@rudehn/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type PlannedMeal, type RecipeSummary } from "../api";
 import { LoadFailure } from "../components/LoadError";
@@ -27,7 +28,7 @@ import { useDragGuard } from "../components/planner/useDragGuard";
 import { usePlannedServings } from "../components/planner/usePlannedServings";
 import { usePlanWrites } from "../components/planner/usePlanWrites";
 import { RecipePickerModal } from "../components/RecipeBits";
-import { Banner, Button, LinkButton, Modal, PageHead } from "../components/ui";
+import { Banner, Modal, PageHead } from "../components/ui";
 import { PHONE, PICKS_PANEL, WEEK_GRID, below } from "../layout";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
@@ -256,20 +257,23 @@ export default function PlannerPage() {
               line together when the row wraps under a narrow heading. */}
           <div className="week-step">
             <Button
-              size="small"
+              variant="outline"
+              size="sm"
               onClick={() => setWeekStart((d) => addDays(d, -7))}
               aria-label="Previous week"
             >
               ← Prev
             </Button>
             <Button
-              size="small"
+              variant="outline"
+              size="sm"
               onClick={() => setWeekStart(startOfWeek(new Date()))}
             >
               Today
             </Button>
             <Button
-              size="small"
+              variant="outline"
+              size="sm"
               onClick={() => setWeekStart((d) => addDays(d, 7))}
               aria-label="Next week"
             >
@@ -277,17 +281,22 @@ export default function PlannerPage() {
             </Button>
           </div>
           {phone && (
-            <Button size="small" aria-haspopup="dialog" onClick={() => setPicksSheet(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              aria-haspopup="dialog"
+              onClick={() => setPicksSheet(true)}
+            >
               Picks
             </Button>
           )}
-          <LinkButton
+          <Button
             variant="primary"
-            size="small"
-            to={`/groceries?start=${toISODate(weekStart)}&end=${toISODate(weekEnd)}`}
+            size="sm"
+            render={<Link to={`/groceries?start=${toISODate(weekStart)}&end=${toISODate(weekEnd)}`} />}
           >
             🛒 Grocery list
-          </LinkButton>
+          </Button>
         </div>
       </PageHead>
 
@@ -392,7 +401,7 @@ export default function PlannerPage() {
           <span>
             Choose a day and meal for <strong>{placingTitle(placing)}</strong>
           </span>
-          <Button size="small" onClick={() => setPlacing(null)}>
+          <Button variant="outline" size="sm" onClick={() => setPlacing(null)}>
             Cancel
           </Button>
         </div>

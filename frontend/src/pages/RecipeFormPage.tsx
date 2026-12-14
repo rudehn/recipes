@@ -1,3 +1,5 @@
+import { Button } from "@rudehn/ui";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -14,11 +16,8 @@ import { MEAL_LABELS, MEALS } from "../components/planner/plan";
 import { TagInput } from "../components/TagInput";
 import {
   Banner,
-  Button,
   Field,
   FieldRow,
-  IconButton,
-  LinkButton,
   PageHead,
   Segmented,
   type SegmentedOption,
@@ -515,7 +514,7 @@ export default function RecipeFormPage() {
                   reached through a label drawn as one of the app's buttons.
                   Clipped rather than hidden, the input still takes focus and
                   carries the label's words as its name. */}
-              <label className="btn small file-pick">
+              <Button size="sm" variant="outline" render={<label />} className="file-pick">
                 <input
                   type="file"
                   className="visually-hidden"
@@ -526,11 +525,11 @@ export default function RecipeFormPage() {
                   }}
                 />
                 {previewUrl ? "Replace photo" : "Choose photo"}
-              </label>
+              </Button>
               {(imageFile || importedImageUrl || (existingImage && !removeImage)) && (
                 <Button
-                  variant="danger"
-                  size="small"
+                  variant="destructive"
+                  size="sm"
                   onClick={() => {
                     setImageFile(null);
                     setImportedImageUrl(null);
@@ -590,15 +589,16 @@ export default function RecipeFormPage() {
                 key={row.id}
                 style={reorder.rowStyle(i)}
               >
-                <button
-                  type="button"
-                  className="icon-btn drag-handle"
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="drag-handle"
                   aria-label={`Move ${row.name.trim() || "ingredient"}`}
                   title="Drag to reorder, or use the arrow keys"
                   {...reorder.handleProps(i)}
                 >
                   <GripGlyph />
-                </button>
+                </Button>
                 <input
                   aria-label="Quantity"
                   placeholder="Qty"
@@ -617,9 +617,14 @@ export default function RecipeFormPage() {
                   value={row.name}
                   onChange={(e) => updateRow(i, { name: e.target.value })}
                 />
-                <IconButton label="Remove ingredient" onClick={() => removeRow(i)}>
-                  ✕
-                </IconButton>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Remove ingredient"
+                  onClick={() => removeRow(i)}
+                >
+                  <X aria-hidden="true" />
+                </Button>
               </div>
             ))}
           </div>
@@ -627,7 +632,8 @@ export default function RecipeFormPage() {
             {rowMoved}
           </p>
           <Button
-            size="small"
+            variant="outline"
+            size="sm"
             onClick={() => setRows((rows) => [...rows, emptyRow()])}
           >
             + Add ingredient
@@ -686,7 +692,12 @@ export default function RecipeFormPage() {
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Saving…" : isEdit ? "Save changes" : "Create recipe"}
           </Button>
-          <LinkButton to={isEdit ? `/recipes/${id}` : "/recipes"}>Cancel</LinkButton>
+          <Button
+            variant="outline"
+            render={<Link to={isEdit ? `/recipes/${id}` : "/recipes"} />}
+          >
+            Cancel
+          </Button>
         </div>
       </form>
     </>

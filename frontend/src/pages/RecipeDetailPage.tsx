@@ -1,5 +1,6 @@
+import { Button } from "@rudehn/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { api, type CostLine, type FoodChoice, type NutritionLine } from "../api";
 import { FoodPickerModal, NutritionBreakdown, NutritionStatus } from "../components/Nutrition";
@@ -7,17 +8,7 @@ import { ProductPickerModal } from "../components/ProductPicker";
 import { NoteMark } from "../components/NoteMark";
 import { MEAL_LABELS } from "../components/planner/plan";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
-import {
-  Banner,
-  Button,
-  Chip,
-  Chips,
-  EmptyState,
-  LinkButton,
-  PageHead,
-  Panel,
-  Toolbar,
-} from "../components/ui";
+import { Banner, Chip, Chips, EmptyState, PageHead, Panel, Toolbar } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
@@ -119,7 +110,7 @@ export default function RecipeDetailPage() {
           <Button variant="primary" onClick={reload}>
             Try again
           </Button>
-          <LinkButton to="/recipes">Back to recipes</LinkButton>
+          <Button variant="outline" render={<Link to="/recipes" />}>Back to recipes</Button>
         </Toolbar>
       </EmptyState>
     );
@@ -186,12 +177,17 @@ export default function RecipeDetailPage() {
       <PageHead title={recipe.title}>
         <Toolbar>
           {steps.length > 0 && (
-            <LinkButton variant="primary" to={cookLink}>
+            <Button variant="primary" render={<Link to={cookLink} />}>
               Start cooking
-            </LinkButton>
+            </Button>
           )}
-          <LinkButton to={`/recipes/${recipe.id}/edit`}>Edit</LinkButton>
-          <Button variant="danger" onClick={handleDelete}>
+          <Button
+            variant="outline"
+            render={<Link to={`/recipes/${recipe.id}/edit`} />}
+          >
+            Edit
+          </Button>
+          <Button variant="destructive" onClick={handleDelete}>
             Delete
           </Button>
         </Toolbar>

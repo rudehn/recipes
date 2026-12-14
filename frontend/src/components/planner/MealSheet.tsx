@@ -1,9 +1,10 @@
+import { Button } from "@rudehn/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { EntryCost, Label, Meal, PlannedMeal, Scope } from "../../api";
 import { formatWeekday, fromISODate } from "../../dates";
-import { Button, Modal } from "../ui";
+import { Modal } from "../ui";
 import { CellChooser } from "./CellChooser";
 import { PlanFigure } from "./PlanFigure";
 import { allowsFrom, asksScope, type MealChange } from "./mealEdits";
@@ -255,6 +256,7 @@ export function MealSheet({
             <div className="meal-sheet-row meal-sheet-place">
               {(["move", "copy"] as const).map((verb) => (
                 <Button
+                  variant="outline"
                   key={verb}
                   data-opens={verb}
                   aria-disabled={waiting}
@@ -272,7 +274,7 @@ export function MealSheet({
             )}
 
             <div className="meal-sheet-remove">
-              <Button variant="danger" onClick={remove} data-opens="remove">
+              <Button variant="destructive" onClick={remove} data-opens="remove">
                 Remove from {weekday}
               </Button>
             </div>
@@ -288,7 +290,7 @@ export function MealSheet({
               onChoose={(weekdays) => void repeat(weekdays)}
             />
             <div className="meal-sheet-back">
-              <Button size="small" onClick={() => setView("meal")}>
+              <Button variant="outline" size="sm" onClick={() => setView("meal")}>
                 Back
               </Button>
             </div>
@@ -339,7 +341,7 @@ function PlaceMeal({
         </Button>
       </div>
       <div className="meal-sheet-back">
-        <Button size="small" onClick={onBack}>
+        <Button variant="outline" size="sm" onClick={onBack}>
           Back
         </Button>
       </div>

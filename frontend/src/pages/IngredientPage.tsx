@@ -1,3 +1,4 @@
+import { Button } from "@rudehn/ui";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -16,7 +17,7 @@ import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, Button, EmptyState, LinkButton, Modal, PageHead, Panel, Switch } from "../components/ui";
+import { Banner, EmptyState, Modal, PageHead, Panel, Switch } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
@@ -137,7 +138,12 @@ export default function IngredientPage() {
     return (
       <EmptyState glyph="🥕" title="No ingredient called that">
         <p>No recipe or staple uses it any more.</p>
-        <LinkButton to="/ingredients?view=all">All ingredients</LinkButton>
+        <Button
+          variant="outline"
+          render={<Link to="/ingredients?view=all" />}
+        >
+          All ingredients
+        </Button>
       </EmptyState>
     );
   }
@@ -163,7 +169,12 @@ export default function IngredientPage() {
           {data.merged.map((m) => (
             <span key={m.key} className="merged-name">
               {m.name}
-              <Button size="small" aria-label={`Unmerge ${m.name}`} onClick={() => setUnmerging(m)}>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Unmerge ${m.name}`}
+                onClick={() => setUnmerging(m)}
+              >
                 Unmerge
               </Button>
             </span>
@@ -178,7 +189,11 @@ export default function IngredientPage() {
           </span>
           {/* The same question as Unmerge beside the name: the old name starts
               fresh rather than getting its picks back, and is told so first. */}
-          <Button size="small" onClick={() => setUnmerging({ key: merged.fromKey, name: merged.fromName })}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setUnmerging({ key: merged.fromKey, name: merged.fromName })}
+          >
             Unmerge
           </Button>
         </Banner>
@@ -200,7 +215,11 @@ export default function IngredientPage() {
         <Panel title="Pantry">
           <div className="ingredient-facts">
             {!staple && (
-              <Button size="small" onClick={() => change(() => api.addPantryItem(data.name, true))}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => change(() => api.addPantryItem(data.name, true))}
+              >
                 Keep stocked
               </Button>
             )}
@@ -213,7 +232,7 @@ export default function IngredientPage() {
               </Switch>
             )}
             {staple && (
-              <Button size="small" variant="danger" onClick={() => stopStocking(staple.id)}>
+              <Button size="sm" variant="destructive" onClick={() => stopStocking(staple.id)}>
                 Stop keeping stocked
               </Button>
             )}
@@ -248,16 +267,24 @@ export default function IngredientPage() {
                 </p>
               )}
               <div className="fact-actions">
-                <Button size="small" onClick={() => setChoosing("product")}>
+                <Button variant="outline" size="sm" onClick={() => setChoosing("product")}>
                   Change product
                 </Button>
                 {standing.status !== "not_priced" && (
-                  <Button size="small" onClick={() => change(() => api.setMatch(data.key, null))}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => change(() => api.setMatch(data.key, null))}
+                  >
                     Don&rsquo;t price this
                   </Button>
                 )}
                 {(standing.status === "picked" || standing.status === "not_priced") && (
-                  <Button size="small" onClick={() => change(() => api.forgetMatch(data.key))}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => change(() => api.forgetMatch(data.key))}
+                  >
                     Back to automatic
                   </Button>
                 )}
@@ -299,16 +326,24 @@ export default function IngredientPage() {
                     )}
                   </p>
                   <div className="fact-actions">
-                    <Button size="small" onClick={() => setChoosing(entry)}>
+                    <Button variant="outline" size="sm" onClick={() => setChoosing(entry)}>
                       {entry.food ? "Change food" : "Choose food"}
                     </Button>
                     {entry.status !== "skipped" && (
-                      <Button size="small" onClick={() => change(() => api.chooseFood(entry.key, null))}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => change(() => api.chooseFood(entry.key, null))}
+                      >
                         It doesn&rsquo;t count
                       </Button>
                     )}
                     {(entry.status === "picked" || entry.status === "skipped") && (
-                      <Button size="small" onClick={() => change(() => api.forgetFood(entry.key))}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => change(() => api.forgetFood(entry.key))}
+                      >
                         Back to default
                       </Button>
                     )}
@@ -325,7 +360,7 @@ export default function IngredientPage() {
           title="Used in"
           action={
             data.lines.length > 1 ? (
-              <Button size="small" onClick={readAll}>
+              <Button variant="outline" size="sm" onClick={readAll}>
                 Read all {data.lines.length} lines again
               </Button>
             ) : undefined
@@ -363,8 +398,8 @@ export default function IngredientPage() {
                       <Link to={recipeIngredientPath(line.recipe_id, [line.ingredient_id])}>{lineText(line)}</Link>
                       {line.issue && <span className="issue-tag">{ISSUE_LABELS[line.issue]}</span>}
                       <Button
-                        size="small"
-                        variant={line.issue ? "primary" : undefined}
+                        size="sm"
+                        variant={line.issue ? "primary" : "outline"}
                         onClick={() => setFixing(line.ingredient_id)}
                       >
                         Fix
@@ -386,7 +421,11 @@ export default function IngredientPage() {
                 key={`${s.from_key}|${s.to_key}`}
                 suggestion={s}
                 merge={
-                  <Button size="small" onClick={() => setMerging([s.from_key, s.to_key])}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setMerging([s.from_key, s.to_key])}
+                  >
                     Merge
                   </Button>
                 }
@@ -398,7 +437,12 @@ export default function IngredientPage() {
       )}
 
       <div className="ingredient-merge">
-        <Button onClick={() => setMerging("pick")}>Same as another ingredient…</Button>
+        <Button
+          variant="outline"
+          onClick={() => setMerging("pick")}
+        >
+          Same as another ingredient…
+        </Button>
       </div>
 
       {choosing === "product" && standing && (
@@ -465,7 +509,7 @@ export default function IngredientPage() {
               >
                 Save changes
               </Button>
-              <Button onClick={() => setRereads(null)}>Cancel</Button>
+              <Button variant="outline" onClick={() => setRereads(null)}>Cancel</Button>
             </div>
           </div>
         </Modal>
@@ -494,7 +538,7 @@ export default function IngredientPage() {
               >
                 Unmerge
               </Button>
-              <Button onClick={() => setUnmerging(null)}>Cancel</Button>
+              <Button variant="outline" onClick={() => setUnmerging(null)}>Cancel</Button>
             </div>
           </div>
         </Modal>
@@ -536,7 +580,7 @@ function IngredientNote({
           />
           <p className="fact muted">Shown as a (!) beside this ingredient in every recipe and on the grocery list.</p>
           <div className="fact-actions">
-            <Button size="small" disabled={!changed || saving}
+            <Button variant="outline" size="sm" disabled={!changed || saving}
               onClick={async () => {
                 setSaving(true);
                 await onSave(text);

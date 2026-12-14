@@ -1,3 +1,4 @@
+import { Button } from "@rudehn/ui";
 import { useCallback, useMemo, useState, type Ref } from "react";
 import { Link } from "react-router-dom";
 
@@ -11,7 +12,7 @@ import {
 import { ISSUE_LABELS } from "../issues";
 import { useDebounced } from "../useDebounced";
 import { useLoad } from "../useLoad";
-import { Button, LinkButton, Modal } from "./ui";
+import { Modal } from "./ui";
 
 /** The reasons whose fix is editing the recipe line rather than choosing a food. */
 const RECIPE_SIDE: ReadonlySet<NutritionIssue> = new Set<NutritionIssue>([
@@ -188,20 +189,24 @@ export function NutritionBreakdown({
               </span>
               <span className="fix">
                 {line.skipped ? (
-                  <Button size="small" onClick={() => onForget(line)}>
+                  <Button variant="outline" size="sm" onClick={() => onForget(line)}>
                     Count it
                   </Button>
                 ) : recipeSide ? (
-                  <LinkButton size="small" to={`/recipes/${recipeId}/edit`}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    render={<Link to={`/recipes/${recipeId}/edit`} />}
+                  >
                     Edit line
-                  </LinkButton>
+                  </Button>
                 ) : (
-                  <Button size="small" onClick={() => onChoose(line)}>
+                  <Button variant="outline" size="sm" onClick={() => onChoose(line)}>
                     {line.food ? "Change food" : "Choose food"}
                   </Button>
                 )}
                 {line.hand_picked && !line.skipped && (
-                  <Button size="small" onClick={() => onForget(line)}>
+                  <Button variant="outline" size="sm" onClick={() => onForget(line)}>
                     Use default
                   </Button>
                 )}

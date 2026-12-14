@@ -1,3 +1,4 @@
+import { Button } from "@rudehn/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -14,7 +15,7 @@ import { NoMatches } from "../components/NoMatches";
 import { QuickRow, QuickRowPlaceholder } from "../components/QuickRow";
 import { RecipePhoto, TagChips, TimeChips } from "../components/RecipeBits";
 import { RecipeSearchBox } from "../components/RecipeSearchBox";
-import { Button, EmptyState, LinkButton, PageHead, Toolbar } from "../components/ui";
+import { EmptyState, PageHead, Toolbar } from "../components/ui";
 import {
   describe,
   isEmpty,
@@ -239,10 +240,10 @@ export default function RecipesPage() {
     <>
       <PageHead title="Recipes" sub={saved === null ? "" : `${saved} saved`}>
         <Toolbar>
-          <LinkButton to="/recipes/search">🔍 Find online</LinkButton>
-          <LinkButton to="/recipes/new" variant="primary">
+          <Button variant="outline" render={<Link to="/recipes/search" />}>🔍 Find online</Button>
+          <Button variant="primary" render={<Link to="/recipes/new" />}>
             + New recipe
-          </LinkButton>
+          </Button>
         </Toolbar>
       </PageHead>
 
@@ -308,10 +309,10 @@ export default function RecipesPage() {
         <EmptyState glyph={<img src={pot} alt="" />} title="Your recipe box is empty">
           <p>Search for a dish to fill one in for you, or write your own.</p>
           <Toolbar center>
-            <LinkButton to="/recipes/search" variant="primary">
+            <Button variant="primary" render={<Link to="/recipes/search" />}>
               🔍 Find a recipe online
-            </LinkButton>
-            <LinkButton to="/recipes/new">+ New recipe</LinkButton>
+            </Button>
+            <Button variant="outline" render={<Link to="/recipes/new" />}>+ New recipe</Button>
           </Toolbar>
         </EmptyState>
       )}
@@ -350,7 +351,7 @@ export default function RecipesPage() {
         <div className="load-more">
           {/* Not while the next search loads: the page it would add belongs
               to the results about to be replaced. */}
-          <Button onClick={loadMore} disabled={loadingMore || loading}>
+          <Button variant="outline" onClick={loadMore} disabled={loadingMore || loading}>
             {loadingMore ? "Loading…" : "Load more"}
           </Button>
           <span className="sub">

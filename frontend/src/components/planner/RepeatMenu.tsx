@@ -1,6 +1,6 @@
+import { Button } from "@rudehn/ui";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { Button } from "../ui";
 import {
   EVERY_DAY,
   WEEKDAY_NAMES,
@@ -85,7 +85,12 @@ export function RepeatMenu({
             <span className="repeat-summary-note">This {WEEKDAY_NAMES[own]} stays as it is</span>
           )}
         </p>
-        <Button size="small" disabled={chosen.length === 0} onClick={() => onChoose(chosen)}>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={chosen.length === 0}
+          onClick={() => onChoose(chosen)}
+        >
           Save
         </Button>
       </div>

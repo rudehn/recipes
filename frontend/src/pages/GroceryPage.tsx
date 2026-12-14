@@ -1,3 +1,4 @@
+import { Button } from "@rudehn/ui";
 import { Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -22,7 +23,7 @@ import { InfoMark, NoteMark } from "../components/NoteMark";
 import { LoadFailure } from "../components/LoadError";
 import { PasteToCart } from "../components/PasteToCart";
 import { ProductImage } from "../components/ProductImage";
-import { Banner, Button, EmptyState, PageHead } from "../components/ui";
+import { Banner, EmptyState, PageHead } from "../components/ui";
 import { addDays, formatWhen, fromISODate, startOfWeek, toISODate } from "../dates";
 import { CART_PROBLEM_LABELS, ISSUE_LABELS, unsizedLabel } from "../issues";
 import { recipeIngredientPath } from "../recipeLink";
@@ -348,7 +349,7 @@ export default function GroceryPage() {
           />
         </label>
         <span className="spacer" />
-        <Button size="small" onClick={newTrip}>
+        <Button variant="outline" size="sm" onClick={newTrip}>
           Start a new trip
         </Button>
       </div>
@@ -365,7 +366,7 @@ export default function GroceryPage() {
             {unsaved.size} mark{unsaved.size === 1 ? "" : "s"} not saved yet. They are on
             this list but not on your other devices.
           </span>
-          <Button size="small" onClick={saveUnsaved} disabled={saving}>
+          <Button variant="outline" size="sm" onClick={saveUnsaved} disabled={saving}>
             {saving ? "Saving…" : "Save now"}
           </Button>
         </Banner>
@@ -595,7 +596,8 @@ function SendToCart({
   if (sent) {
     const dismiss = (
       <Button
-        size="small"
+        variant="outline"
+        size="sm"
         onClick={() => {
           setSent(null);
           reloadStatus();
@@ -649,6 +651,7 @@ function SendToCart({
         </div>
         <div className="cart-actions">
           <Button
+            variant="outline"
             onClick={() => setOpen((was) => (was === "paste" ? null : "paste"))}
             aria-expanded={open === "paste"}
           >
@@ -656,6 +659,7 @@ function SendToCart({
           </Button>
           {!empty && (
             <Button
+              variant="outline"
               onClick={() => setOpen((was) => (was === "list" ? null : "list"))}
               aria-expanded={open === "list"}
             >
@@ -1296,7 +1300,8 @@ function GroceryRow({
           <span className="issue-tag">{issueLabel(item.issue, item)}</span>
         )}
         <Button
-          size="small"
+          variant={have ? "secondary" : "outline"}
+          size="sm"
           aria-pressed={have}
           onClick={() => onHaveIt(item)}
           aria-label={have ? `${item.name}: need it after all` : `${item.name}: have it already`}
@@ -1375,7 +1380,7 @@ function StockedRow({
         </span>
         <ItemUses item={item} />
       </div>
-      <Button size="small" onClick={() => onBuyAnyway(item)}>
+      <Button variant="outline" size="sm" onClick={() => onBuyAnyway(item)}>
         Buy anyway
       </Button>
     </div>

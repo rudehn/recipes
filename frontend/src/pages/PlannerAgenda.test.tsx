@@ -601,7 +601,7 @@ describe("PlannerPage", () => {
         expect(moves()[0].body).toEqual({ plan_date: "2026-07-31", meal: "dinner" });
       });
 
-      it("saves a one-off's waiting labels before moving it, and holds a repeated meal's", async () => {
+      it("saves a one-off's waiting labels before moving it", async () => {
         setViewportWidth(375);
         const backend = mockBackend({
           "GET /api/labels": labelRows,
@@ -615,7 +615,7 @@ describe("PlannerPage", () => {
         const { user } = renderApp("/planner");
 
         await user.click(await screen.findByRole("button", { name: /^Weeknight chicken curry$/ }));
-        let dialog = await sheet("Thursday dinner");
+        const dialog = await sheet("Thursday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Kids" }));
         await user.click(within(dialog).getByRole("button", { name: "Copy to…" }));
         await user.click(within(dialog).getByRole("button", { name: "Lunch" }));
@@ -629,9 +629,18 @@ describe("PlannerPage", () => {
           recipe_id: 5,
           label_ids: [2],
         });
+      });
+
+      it("keeps Move and Copy focusable but inert while changes wait", async () => {
+        setViewportWidth(375);
+        mockBackend({
+          "GET /api/labels": labelRows,
+          "GET /api/meal-plan": [repeatDay("2026-07-28")],
+        });
+        const { user } = renderApp("/planner");
 
         await user.click(await screen.findByRole("button", { name: /^Repeats/ }));
-        dialog = await sheet("Tuesday dinner");
+        const dialog = await sheet("Tuesday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Kids" }));
         for (const name of ["Move to…", "Copy to…"]) {
           const button = within(dialog).getByRole("button", { name });
@@ -639,6 +648,9 @@ describe("PlannerPage", () => {
           expect(button).toHaveAccessibleDescription(
             "Close to save the changes above, then change its days, move or copy it.",
           );
+          // Still reachable, so it can still say why it waits.
+          button.focus();
+          expect(button).toHaveFocus();
           await user.click(button);
         }
         expect(within(dialog).queryByRole("group", { name: "Day" })).not.toBeInTheDocument();

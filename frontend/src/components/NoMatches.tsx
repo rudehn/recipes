@@ -1,10 +1,11 @@
+import { Button } from "@rudehn/ui";
 import { useCallback } from "react";
 
 import { api } from "../api";
 import { EMPTY_SEARCH, describe, toFilters, tokensOf, without } from "../recipeSearch";
 import type { Search, Token } from "../recipeSearch";
 import { useLoad } from "../useLoad";
-import { Button, EmptyState, Toolbar } from "./ui";
+import { EmptyState, Toolbar } from "./ui";
 
 /** A token as the way out names it: bare, without the box's glyph or quotes. */
 function label(t: Token): string {
@@ -74,11 +75,16 @@ export function NoMatches({
       {answered && (
         <Toolbar center>
           {removal && token ? (
-            <Button onClick={() => onChange(without(search, token))}>
+            <Button variant="outline" onClick={() => onChange(without(search, token))}>
               Remove “{label(token)}” to see {removal.count}
             </Button>
           ) : (
-            <Button onClick={() => onChange(EMPTY_SEARCH)}>Clear the search</Button>
+            <Button
+              variant="outline"
+              onClick={() => onChange(EMPTY_SEARCH)}
+            >
+              Clear the search
+            </Button>
           )}
         </Toolbar>
       )}

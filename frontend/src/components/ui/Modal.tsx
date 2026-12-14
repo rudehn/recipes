@@ -1,6 +1,6 @@
+import { Button } from "@rudehn/ui";
+import { X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-
-import { IconButton } from "./Button";
 
 const FOCUSABLE = [
   "a[href]",
@@ -119,9 +119,9 @@ export function Modal({
       >
         <header>
           <h3 id={titleId}>{title}</h3>
-          <IconButton label="Close" onClick={onClose}>
-            ✕
-          </IconButton>
+          <Button size="icon" variant="ghost" aria-label="Close" onClick={onClose}>
+            <X aria-hidden="true" />
+          </Button>
         </header>
         {children}
       </div>

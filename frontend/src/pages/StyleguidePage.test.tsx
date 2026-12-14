@@ -23,14 +23,6 @@ describe("StyleguidePage", () => {
     expect(screen.getByRole("heading", { name: "Radius" })).toBeInTheDocument();
   });
 
-  it("shows every button variant", () => {
-    renderInRouter(<StyleguidePage />);
-
-    expect(screen.getAllByRole("button", { name: "Primary" })).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: "Danger" })).toHaveLength(2);
-    expect(screen.getByRole("button", { name: "An icon button" })).toBeInTheDocument();
-  });
-
   it("shows a segmented control with one option chosen at a time", async () => {
     const { user } = renderInRouter(<StyleguidePage />);
     const group = screen.getByRole("group", { name: "Show" });

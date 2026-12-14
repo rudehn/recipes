@@ -1,4 +1,6 @@
-import { Banner, Button, EmptyState } from "./ui";
+import { Button } from "@rudehn/ui";
+
+import { Banner, EmptyState } from "./ui";
 
 /**
  * What a page shows when it could not load its data.
@@ -34,7 +36,7 @@ export function LoadFailure({
     return (
       <Banner tone="notice" spaced role="status">
         <span>Showing the last version that loaded. {message}</span>
-        <Button size="small" onClick={onRetry}>
+        <Button variant="outline" size="sm" onClick={onRetry}>
           Try again
         </Button>
       </Banner>

@@ -1,9 +1,10 @@
+import { Button } from "@rudehn/ui";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api, type RecipeDraft } from "../api";
 import { DescriptionParagraphs } from "../components/RecipeBits";
-import { Banner, Button, Chip, EmptyState, LinkButton, PageHead, Panel } from "../components/ui";
+import { Banner, Chip, EmptyState, PageHead, Panel } from "../components/ui";
 import { formatQuantity } from "../quantity";
 import { useScrollEdges } from "../useScrollEdges";
 
@@ -40,10 +41,12 @@ function ResultActions({ savedId, onUse }: { savedId: number | null; onUse: () =
   }
   return (
     <>
-      <LinkButton variant="primary" to={`/recipes/${savedId}`}>
+      <Button variant="primary" render={<Link to={`/recipes/${savedId}`} />}>
         Open saved recipe
-      </LinkButton>
-      <Button onClick={onUse}>Use this recipe</Button>
+      </Button>
+      <Button variant="outline" onClick={onUse}>
+        Use this recipe
+      </Button>
     </>
   );
 }
@@ -93,7 +96,7 @@ export default function RecipeSearchPage() {
   return (
     <>
       <PageHead title="Find a recipe">
-        <LinkButton to="/recipes">Back to recipes</LinkButton>
+        <Button variant="outline" render={<Link to="/recipes" />}>Back to recipes</Button>
       </PageHead>
 
       <div className="import-box">

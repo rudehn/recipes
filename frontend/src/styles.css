@@ -188,9 +188,6 @@
 
   /* ---------- Motion ---------- */
   --legacy-transition: 0.15s;
-  /* For a press: fast enough to read as the button moving under the finger
-     rather than as an animation. */
-  --legacy-transition-fast: 0.05s;
 
   /* ---------- Layering ---------- */
   --legacy-z-raised: 1;
@@ -324,16 +321,9 @@ body {
   line-height: var(--legacy-leading-normal);
   -webkit-font-smoothing: antialiased;
   /* Chrome and Safari flash a translucent blue over anything tapped, in
-     nobody's colour; the pressed states below and on .btn say it instead. */
+     nobody's colour; the pressed states below and on the design system's
+     Button say it instead. */
   -webkit-tap-highlight-color: transparent;
-}
-
-/* What a tap looks like on anything with no pressed state of its own. A
-   dimming rather than a colour, so it reads on every surface in both themes,
-   and :where() so it weighs nothing against a component's own :active. A
-   .btn already presses in, and is left to it. */
-:where(button:not(.btn), a:not(.btn), summary):active {
-  opacity: 0.72;
 }
 
 h1, h2, h3 {
@@ -378,6 +368,29 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--legacy-accent);
   box-shadow: var(--legacy-ring);
 }
+
+/* ---------- Design-system markup beside the old element rules ---------- */
+
+/* Preflight is off while the screens still stand on this sheet, so the
+   element rules above, and the browser's own defaults, still reach the
+   design system's components. Each rule here keeps one of them off, keyed
+   by a class that component always renders (pinned in
+   designSystemMarkup.test.tsx). The section goes when preflight is turned on.
+
+   What a tap looks like on anything with no pressed state of its own. A
+   dimming rather than a colour, so it reads on every surface in both themes,
+   and :where() so it weighs nothing against a component's own :active. It
+   stops at the design system's Button, which already presses in
+   (active:translate-y-px); dimmed as well, a primary Button went grey under
+   the thumb. */
+:where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active {
+  opacity: 0.72;
+}
+
+/* A label kept on one line. The design system's Button is a fixed height
+   and lets its label wrap, so in a row too narrow for it "Start cooking" broke
+   onto two lines inside a one-line button; the old button never wrapped. */
+.active\:translate-y-px { white-space: nowrap; }
 
 /* Read out, never drawn: for words a screen reader needs and a sighted
    reader already has from the layout, such as a live region saying what a
@@ -564,71 +577,6 @@ input:focus, select:focus, textarea:focus {
 .page-note {
   margin-top: 0;
   color: var(--legacy-muted);
-}
-
-/* ---------- Buttons ---------- */
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  padding: var(--legacy-space-10) var(--legacy-space-20);
-  border-radius: var(--legacy-radius-pill);
-  font-weight: var(--legacy-weight-semibold);
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line);
-  color: var(--legacy-ink);
-  transition: background var(--legacy-transition), border-color var(--legacy-transition), transform var(--legacy-transition-fast);
-  white-space: nowrap;
-}
-
-.btn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--legacy-surface-2); }
-.btn:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.98); }
-
-.btn.primary {
-  background: var(--legacy-accent);
-  border-color: var(--legacy-accent);
-  color: var(--legacy-ink-on-accent);
-}
-
-.btn.primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--legacy-accent-hover); }
-
-.btn.danger {
-  color: var(--legacy-danger);
-}
-
-.btn.danger:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--legacy-danger-soft);
-  border-color: var(--legacy-danger-line);
-}
-
-/* Faded, and still under the pointer, so a button waiting on something -
-   an empty import box, a save under way - does not read as ready to press. */
-.btn[aria-disabled="true"],
-.btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.btn.small {
-  padding: var(--legacy-space-6) var(--legacy-space-12);
-  font-size: var(--legacy-text-md);
-}
-
-.icon-btn {
-  width: 30px;
-  height: 30px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: var(--legacy-radius-sm);
-  color: var(--legacy-muted);
-  transition: background var(--legacy-transition), color var(--legacy-transition);
-  flex: none;
-}
-
-.icon-btn:hover {
-  background: var(--legacy-surface-2);
-  color: var(--legacy-ink);
 }
 
 /* ---------- Recipe grid ---------- */
@@ -1618,8 +1566,6 @@ button.cook-duration:hover {
   text-align: right;
 }
 
-.cook-timer .icon-btn { border-radius: var(--legacy-radius-pill); }
-
 /* Finished: filled, and pulsing until it is dismissed, so it is seen from
    across the kitchen as well as heard. */
 .cook-timer.done {
@@ -1628,10 +1574,7 @@ button.cook-duration:hover {
   animation: cook-timer-pulse 1s ease-in-out infinite alternate;
 }
 
-.cook-timer.done .cook-timer-step,
-.cook-timer.done .icon-btn { color: inherit; }
-
-.cook-timer.done .icon-btn:hover { background: var(--legacy-accent-hover); }
+.cook-timer.done .cook-timer-step { color: inherit; }
 
 @keyframes cook-timer-pulse {
   from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--legacy-accent) 55%, transparent); }
@@ -1650,13 +1593,6 @@ button.cook-duration:hover {
   padding-inline: var(--legacy-cook-inline);
   border-top: 1px solid var(--legacy-line);
   background: var(--legacy-bg);
-}
-
-.cook-controls .btn {
-  justify-content: center;
-  min-height: 52px;
-  padding-inline: var(--legacy-space-32);
-  font-size: var(--legacy-text-lg);
 }
 
 /* ---------- Forms ---------- */
@@ -1764,7 +1700,7 @@ fieldset.field > legend {
 
 .ingredient-row {
   display: grid;
-  grid-template-columns: auto 90px 110px 1fr 34px;
+  grid-template-columns: auto 90px 110px 1fr auto;
   gap: var(--legacy-space-8);
   align-items: center;
 }
@@ -1823,14 +1759,11 @@ fieldset.field > legend {
    only for a keyboard, the way a real button's would be. */
 .file-pick { cursor: pointer; }
 
-.file-pick:has(input:focus-visible) {
-  border-color: var(--legacy-accent);
-  box-shadow: var(--legacy-ring);
-}
+.file-pick:has(input:focus-visible) { box-shadow: var(--legacy-ring); }
 
 /* A button in a field column sizes to its label rather than stretching the
    full width the way an input should. */
-.field > .btn {
+.field > :is(button, a) {
   align-self: flex-start;
 }
 
@@ -2178,7 +2111,7 @@ fieldset.field > legend {
 
 /* A banner can carry its own button - "Done", "Try again" - which stands at
    the far end in either tone, not against the end of the sentence. */
-.error-banner:has(> .btn) {
+.error-banner:has(> :is(button, a)) {
   display: flex;
   align-items: center;
   gap: var(--legacy-space-12);
@@ -2191,8 +2124,8 @@ fieldset.field > legend {
   min-width: 200px;
 }
 
-.notice-banner .btn,
-.error-banner > .btn {
+.notice-banner button,
+.error-banner > :is(button, a) {
   flex-shrink: 0;
 }
 
@@ -2809,7 +2742,7 @@ body.has-install-hint .page {
   color: var(--legacy-green-muted);
 }
 
-.repeat-menu > .btn { align-self: flex-end; }
+.repeat-menu > button:not(.repeat-choice) { align-self: flex-end; }
 
 /* The Labels panel in Settings. */
 .label-list {
@@ -3455,10 +3388,7 @@ body.has-install-hint .page {
 }
 
 /* Move to… and Copy to…, side by side across the sheet. */
-.meal-sheet-place .btn {
-  flex: 1;
-  justify-content: center;
-}
+.meal-sheet-place button { flex: 1; }
 
 .meal-sheet-remove {
   display: flex;
@@ -3466,11 +3396,8 @@ body.has-install-hint .page {
   border-top: 1px solid var(--legacy-line-soft);
 }
 
-.meal-sheet-remove .btn,
-.place-sheet-actions .btn {
-  flex: 1;
-  justify-content: center;
-}
+.meal-sheet-remove button,
+.place-sheet-actions button { flex: 1; }
 
 .meal-sheet-back { margin-top: var(--legacy-space-12); }
 
@@ -4238,14 +4165,7 @@ body.has-install-hint .page {
 
 /* The "have it" button, the row's one mark. Never shrinking: a squeezed
    button reads as a broken one. */
-.grocery-item > .btn { flex: none; }
-
-/* Pressed while the line is set aside, so the row says so twice: once in the
-   tag and once in the button that undoes it. */
-.grocery-item > .btn[aria-pressed="true"] {
-  background: var(--legacy-surface-2);
-  border-color: var(--legacy-line);
-}
+.grocery-item > button { flex: none; }
 
 /* Settled, not struck out: these are not bought, they are simply not needed. */
 .grocery-item.stocked {
@@ -4258,7 +4178,7 @@ body.has-install-hint .page {
 
 .grocery-item.stocked .amounts { color: var(--legacy-muted); font-weight: var(--legacy-weight-semibold); }
 
-.grocery-item.stocked .btn { flex: none; }
+.grocery-item.stocked button { flex: none; }
 
 .grocery-item .name { font-weight: var(--legacy-weight-semibold); }
 
@@ -4940,7 +4860,7 @@ body.has-install-hint .page {
   gap: var(--legacy-space-12);
 }
 
-.merge-head .btn { flex: none; }
+.merge-head button { flex: none; }
 
 .merge-title { font-weight: var(--legacy-weight-semibold); margin: 0; }
 
@@ -5216,7 +5136,7 @@ body.has-install-hint .page {
 }
 
 /* The credit's link, and not the button beside it that is also an <a>. */
-.preview-banner a:not(.btn) {
+.preview-banner a:not(.active\:translate-y-px) {
   color: var(--legacy-accent-ink);
   text-decoration: underline;
 }
@@ -5411,7 +5331,7 @@ body.has-install-hint .page {
      end of the heading's: two buttons splitting the width is a row you can
      hit. */
   .page-head .toolbar { flex: 0 0 100%; }
-  .page-head .toolbar .btn { flex: 1; justify-content: center; }
+  .page-head .toolbar :is(button, a) { flex: 1; }
 
   .searchbar { min-width: 0; }
 
@@ -5423,12 +5343,6 @@ body.has-install-hint .page {
    * of text grow as far as that line allows, which still clears the 24px a
    * small target has to by a wide margin - the servings steppers were 16px.
    */
-  .icon-btn { width: var(--legacy-tap); height: var(--legacy-tap); }
-
-  /* Every button, whatever its label size. .btn.small keeps its tighter
-     padding - it is a smaller thing to read - but not a smaller thing to hit. */
-  .btn { min-height: var(--legacy-tap); }
-
   .brand { min-height: var(--legacy-tap); }
 
   .stock-toggle { min-height: var(--legacy-tap); }
@@ -5664,9 +5578,10 @@ body.has-install-hint .page {
     text-align: left;
   }
 
-  .cook-controls .btn { flex: 1; padding-inline: var(--legacy-space-16); }
+  .cook-controls button { flex: 1; }
 
-  .cook-controls .btn.primary { flex: 2; }
+  /* Next step or Finish, the one pressed again and again. */
+  .cook-controls button:last-child { flex: 2; }
 
   /* ---------------------------------------------------------- planner --- */
 
@@ -5684,9 +5599,7 @@ body.has-install-hint .page {
 
   .planner-controls .week-step { grid-column: 1 / -1; }
 
-  .planner-controls .week-step .btn { flex: 1; justify-content: center; }
-
-  .planner-controls > .btn { justify-content: center; }
+  .planner-controls .week-step button { flex: 1; }
 
   /* A label column costs a phone a quarter of its width to name something the
      four rows of a day card already say by their order. Above the meal
@@ -5739,7 +5652,7 @@ body.has-install-hint .page {
 
   .grocery-range .spacer { display: none; }
 
-  .grocery-range .btn { flex: 0 0 100%; justify-content: center; }
+  .grocery-range button { flex: 0 0 100%; }
 
   /* The price is the control, and at 42% of a phone screen it was a column
      four words wide beside a name with no room left to wrap in. Its own line
@@ -5757,7 +5670,7 @@ body.has-install-hint .page {
   .grocery-item .pantry-tag,
   .grocery-item .have-tag { margin-left: 0; }
 
-  .grocery-item.stocked .btn { flex: 1; }
+  .grocery-item.stocked button { flex: 1; }
 
   /* A Needs a look card's two columns become two rows on a phone. */
   .attention-recipe {
@@ -5825,13 +5738,13 @@ body.has-install-hint .page {
 
   .import-box .import-row input { flex: 1 0 100%; }
 
-  .import-box .import-row .btn { flex: 1; justify-content: center; }
+  .import-box .import-row button { flex: 1; }
 
   /* The same for reading pasted text: the hint keeps its sentence on as few
      lines as it can, and the button takes a thumb-wide row under it. */
   .import-box .import-actions { flex-wrap: wrap; gap: var(--legacy-space-10); }
 
-  .import-box .import-actions .btn { flex: 1 0 100%; justify-content: center; }
+  .import-box .import-actions button { flex: 1 0 100%; }
 
   /* A field scrolled to - the title, once pasted text has filled it in - is
      brought clear of the tab bar rather than stopping behind it. */
@@ -5859,7 +5772,7 @@ body.has-install-hint .page {
 
   .image-drop img { width: 120px; }
 
-  .form-actions .btn { flex: 1; justify-content: center; }
+  .form-actions :is(button, a) { flex: 1; }
 
   /* ------------------------------------------------------------ modal --- */
 
@@ -5889,9 +5802,9 @@ body.has-install-hint .page {
   /* Wrapped under the credit, a button sized to its label sat stranded at
      the left; full width, it reads as the banner's answer, the way the
      search and import buttons do above it. */
-  .preview-banner .btn { flex: 1 0 100%; justify-content: center; }
+  .preview-banner > :is(button, a) { flex: 1 0 100%; }
 
-  .cart-head .btn { flex: 1; justify-content: center; }
+  .cart-head button { flex: 1; }
 
   .cart-actions { flex: 1 0 100%; }
 
@@ -5901,7 +5814,7 @@ body.has-install-hint .page {
 
   .paste-lines .product { order: 1; }
 
-  .paste-lines li > .icon-btn,
+  .paste-lines li > button,
   .paste-lines li > .remove-slot { margin-left: auto; }
 
   .paste-lines .item-name { max-width: none; flex: 1; }

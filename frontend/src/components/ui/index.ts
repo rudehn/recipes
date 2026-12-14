@@ -1,5 +1,4 @@
 export { Banner } from "./Banner";
-export { Button, IconButton, LinkButton } from "./Button";
 export { Chip, Chips } from "./Chip";
 export { EmptyState } from "./EmptyState";
 export { Field, FieldRow } from "./Field";

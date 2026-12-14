@@ -216,11 +216,12 @@ describe("RecipeSearchPage", () => {
       await search(user, "banana bread");
       await screen.findAllByRole("tab");
 
-      for (const use of screen.getAllByRole("button", { name: "Use this recipe" })) {
-        expect(use).not.toHaveClass("primary");
-      }
+      // Which of the two stands out is drawn, so it is checked in the browser.
       for (const open of screen.getAllByRole("link", { name: "Open saved recipe" })) {
-        expect(open).toHaveClass("primary");
+        expect(open).toHaveAttribute("href", "/recipes/12");
+      }
+      for (const use of screen.getAllByRole("button", { name: "Use this recipe" })) {
+        expect(use).toBeEnabled();
       }
 
       await user.click(screen.getAllByRole("button", { name: "Use this recipe" })[0]);

@@ -1,10 +1,12 @@
+import { Button } from "@rudehn/ui";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { primeAlarm, ringAlarm } from "../alarm";
 import { api, type Recipe } from "../api";
 import { NoteMark } from "../components/NoteMark";
-import { Button, EmptyState, IconButton, LinkButton, Toolbar } from "../components/ui";
+import { EmptyState, Toolbar } from "../components/ui";
 import {
   clearProgress,
   freshProgress,
@@ -83,13 +85,18 @@ function Cooking({ recipeId }: { recipeId: number }) {
 
   if (error && !recipe) {
     return (
-      <div className="cook cook-failed">
+      <div className="cook cook-failed" data-density="comfortable">
         <EmptyState glyph="🤷" title={error} role="alert">
           <Toolbar center>
             <Button variant="primary" onClick={reload}>
               Try again
             </Button>
-            <LinkButton to={`/recipes/${recipeId}`}>Back to the recipe</LinkButton>
+            <Button
+              variant="outline"
+              render={<Link to={`/recipes/${recipeId}`} />}
+            >
+              Back to the recipe
+            </Button>
           </Toolbar>
         </EmptyState>
       </div>
@@ -209,11 +216,16 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
   const showSteps = !phone || view === "steps";
 
   return (
-    <div className="cook">
+    <div className="cook" data-density="comfortable">
       <header className="cook-bar">
-        <LinkButton size="small" to={`/recipes/${recipe.id}`} onClick={confirmLeave}>
-          <span aria-hidden>✕</span> Exit
-        </LinkButton>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={confirmLeave}
+          render={<Link to={`/recipes/${recipe.id}`} />}
+        >
+          <X aria-hidden="true" /> Exit
+        </Button>
         <h1 className="cook-title">{recipe.title}</h1>
         <span
           className={wake === "on" ? "cook-wake on" : "cook-wake"}
@@ -411,15 +423,17 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
                       {formatClock((timer.endsAt - now) / 1000)}
                     </span>
                   )}
-                  <Button size="small" onClick={() => addMinute(timer)}>
+                  <Button variant="outline" size="sm" onClick={() => addMinute(timer)}>
                     +1 min
                   </Button>
-                  <IconButton
-                    label={done ? `Dismiss the ${timer.text} timer` : `Cancel the ${timer.text} timer`}
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={done ? `Dismiss the ${timer.text} timer` : `Cancel the ${timer.text} timer`}
                     onClick={() => removeTimer(timer)}
                   >
-                    ✕
-                  </IconButton>
+                    <X aria-hidden="true" />
+                  </Button>
                 </li>
               );
             })}
@@ -428,7 +442,11 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
       )}
 
       <footer className="cook-controls">
-        <Button onClick={() => goTo(step - 1)} disabled={step === 0 || steps.length === 0}>
+        <Button
+          variant="outline"
+          onClick={() => goTo(step - 1)}
+          disabled={step === 0 || steps.length === 0}
+        >
           <span aria-hidden>←</span> Back
         </Button>
         {step < last ? (

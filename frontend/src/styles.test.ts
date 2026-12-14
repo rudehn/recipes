@@ -460,23 +460,6 @@ describe("a description", () => {
 });
 
 /**
- * A button that cannot be pressed has to look it. Without a rule of its own a
- * disabled .btn kept its full colour and still lit up under the pointer, so
- * an empty import box's "Import" read as ready to go.
- */
-describe("a disabled button", () => {
-  it("is drawn faded", () => {
-    expect(css).toMatch(/(?:^|\n)\.btn:disabled\s*\{[^}]*opacity/);
-  });
-
-  it("neither lights up nor presses in", () => {
-    const states = css.match(/(?:^|\n)\.btn[^{\n]*:(?:hover|active)[^{\n]*/g) ?? [];
-    expect(states.length).toBeGreaterThan(0);
-    for (const selector of states) expect(selector).toContain(":not(:disabled)");
-  });
-});
-
-/**
  * How far below the sticky topbar a thing scrolled to has to land. It was
  * written out as 88px in four rules, one of which said it was the only one,
  * and a fifth place to change would have been easy to miss.
@@ -545,5 +528,33 @@ describe("the old stylesheet's custom properties", () => {
     const declared = [...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]);
     const used = [...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]);
     expect([...declared, ...used].filter((name) => !name.startsWith("--legacy-"))).toEqual([]);
+  });
+});
+
+/**
+ * Preflight is off, so the old element rules still reach the design system's
+ * markup. Each rule that keeps one off steps around a component by a class it
+ * always renders (pinned in designSystemMarkup.test.tsx), and goes when
+ * preflight is turned on.
+ */
+describe("design-system markup beside the old element rules", () => {
+  it("leaves a design-system Button's press to the Button", () => {
+    expect(css).toContain(
+      String.raw`:where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active`,
+    );
+  });
+
+  it("keeps a design-system Button's label on one line, as the old button did", () => {
+    expect(css).toMatch(/(?:^|\n)\.active\\:translate-y-px\s*\{[^}]*white-space:\s*nowrap/);
+  });
+});
+
+/**
+ * The design system's Button draws every button now; a rule left on the old
+ * classes would match nothing and say something untrue about the screen.
+ */
+describe("the old button rules", () => {
+  it("are gone", () => {
+    expect(css).not.toMatch(/\.(btn|icon-btn)(?![\w-])/);
   });
 });

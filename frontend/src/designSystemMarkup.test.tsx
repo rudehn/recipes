@@ -1,0 +1,74 @@
+/**
+ * The classes the design-system components always render, which the
+ * stylesheet's "Design-system markup beside the old element rules" section
+ * keys on, and the design-system behaviour that replaced rules of our own.
+ *
+ * Preflight is off, so the old element rules still reach design-system markup;
+ * each rule in that section steps around a component by one of these classes.
+ * A design-system upgrade that renamed one would quietly let the old rule back
+ * in, so the class is pinned here, where the upgrade fails a test instead of a
+ * screen.
+ */
+
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+
+import { Button } from "@rudehn/ui";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+describe("a design-system Button", () => {
+  it("carries the pressed state the old tap dimming steps around", () => {
+    render(<Button>Save</Button>);
+    expect(screen.getByRole("button", { name: "Save" })).toHaveClass("active:translate-y-px");
+  });
+});
+
+/**
+ * A button that cannot be pressed has to look it, or an empty import box's
+ * "Import" reads as ready to go. One waiting on something else keeps its focus,
+ * so it can still say why, and is drawn the same.
+ */
+describe("a disabled button", () => {
+  it("is drawn faded, disabled or aria-disabled", () => {
+    render(
+      <>
+        <Button disabled>Off</Button>
+        <Button aria-disabled="true">Waiting</Button>
+      </>,
+    );
+    expect(screen.getByRole("button", { name: "Off" })).toHaveClass(
+      "disabled:opacity-50",
+      "disabled:pointer-events-none",
+    );
+    expect(screen.getByRole("button", { name: "Waiting" })).toHaveClass("aria-disabled:opacity-50");
+  });
+
+  it("neither lights up nor presses in", () => {
+    render(
+      <Button variant="outline" aria-disabled="true">
+        Waiting
+      </Button>,
+    );
+    expect(screen.getByRole("button", { name: "Waiting" })).toHaveClass(
+      "aria-disabled:hover:bg-card",
+      "aria-disabled:active:translate-y-0",
+    );
+  });
+});
+
+/**
+ * The phone rules that made every button and icon button a full tap tall
+ * belonged to the old buttons; the design system's touch size replaces them.
+ */
+describe("controls on a touch screen", () => {
+  it("are a full tap tall at the default density, size sm included", () => {
+    const theme = readFileSync(
+      createRequire(import.meta.url).resolve("@rudehn/tokens/theme.css"),
+      "utf8",
+    );
+    const touch = theme.slice(theme.indexOf("@media (pointer: coarse)"));
+    expect(touch).toMatch(/--control-height:\s*2\.75rem/);
+    expect(touch).toMatch(/--control-height-compact:\s*2\.75rem/);
+  });
+});

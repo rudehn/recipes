@@ -1,8 +1,9 @@
+import { Button } from "@rudehn/ui";
 import { useState } from "react";
 
 import type { Meal, RecipeSummary } from "../../api";
 import { toISODate } from "../../dates";
-import { Button, Modal } from "../ui";
+import { Modal } from "../ui";
 import { CellChooser } from "./CellChooser";
 import type { CellRef } from "./placing";
 

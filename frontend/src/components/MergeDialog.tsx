@@ -1,3 +1,4 @@
+import { Button } from "@rudehn/ui";
 import { useCallback, useId, useMemo, useState } from "react";
 
 import {
@@ -14,7 +15,7 @@ import {
 } from "../api";
 import { matchesSearch, proposeDirection } from "../ingredients";
 import { useLoad } from "../useLoad";
-import { Banner, Button, Modal } from "./ui";
+import { Banner, Modal } from "./ui";
 
 export interface Merged {
   fromKey: string;
@@ -141,7 +142,7 @@ function MergePreviewPanel({
         <p className="merge-title">
           Merge {preview.from_name} into {preview.to_name}
         </p>
-        <Button size="small" onClick={onSwap}>
+        <Button variant="outline" size="sm" onClick={onSwap}>
           Swap
         </Button>
       </div>
@@ -168,7 +169,7 @@ function MergePreviewPanel({
         <Button variant="primary" onClick={merge} disabled={!ready || merging}>
           Merge
         </Button>
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button variant="outline" onClick={onCancel}>Cancel</Button>
       </div>
     </div>
   );

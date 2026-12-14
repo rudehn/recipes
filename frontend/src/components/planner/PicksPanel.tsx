@@ -1,3 +1,4 @@
+import { Button } from "@rudehn/ui";
 import { useCallback, useId, useMemo, useState, type DragEvent } from "react";
 
 import {
@@ -350,14 +351,15 @@ export function PicksPanel({
         This week's picks
       </h2>
       {label && (
-        <button
-          type="button"
-          className="btn small picks-suggest"
+        <Button
+          size="sm"
+          variant="outline"
+          className="picks-suggest"
           disabled={suggesting || suggestions?.open_nights === 0}
           onClick={suggest}
         >
           {suggesting ? "Suggesting…" : label}
-        </button>
+        </Button>
       )}
       {/* Always there, so a pick added to an empty week lands in the list a
           reader already found rather than one that appears around it. */}

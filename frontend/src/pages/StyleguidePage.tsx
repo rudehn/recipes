@@ -1,15 +1,14 @@
+import { Button } from "@rudehn/ui";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 
 import {
   Banner,
-  Button,
   Chip,
   Chips,
   EmptyState,
   Field,
   FieldRow,
-  IconButton,
-  LinkButton,
   Modal,
   PageHead,
   Panel,
@@ -126,39 +125,10 @@ export default function StyleguidePage() {
   return (
     <>
       <PageHead title="Styleguide" sub={`${groups.length} token groups`}>
-        <LinkButton to="/recipes">Back to app</LinkButton>
+        <Button variant="outline" render={<Link to="/recipes" />}>
+          Back to app
+        </Button>
       </PageHead>
-
-      <Section
-        title="Buttons"
-        note="Variants are closed: primary and danger are the only two ways to stand out, and there is no className to invent a third."
-      >
-        <div className="sg-row">
-          <Button>Default</Button>
-          <Button variant="primary">Primary</Button>
-          <Button variant="danger">Danger</Button>
-          <Button disabled>Disabled</Button>
-        </div>
-        <div className="sg-row">
-          <Button size="small">Default</Button>
-          <Button size="small" variant="primary">
-            Primary
-          </Button>
-          <Button size="small" variant="danger">
-            Danger
-          </Button>
-          <Button size="small" disabled>
-            Disabled
-          </Button>
-        </div>
-        <div className="sg-row">
-          <LinkButton to="/styleguide">Link button</LinkButton>
-          <LinkButton to="/styleguide" variant="primary">
-            Link primary
-          </LinkButton>
-          <IconButton label="An icon button">✕</IconButton>
-        </div>
-      </Section>
 
       <Section title="Chips">
         <Chips>
@@ -176,7 +146,9 @@ export default function StyleguidePage() {
           <Banner tone="error">Something went wrong, and here is what.</Banner>
           <Banner tone="notice" role="status">
             <span>Showing the last version that loaded.</span>
-            <Button size="small">Try again</Button>
+            <Button variant="outline" size="sm">
+              Try again
+            </Button>
           </Banner>
         </div>
       </Section>
@@ -245,7 +217,9 @@ export default function StyleguidePage() {
         note="Focus moves in on open, is trapped while open, and returns to the trigger on close."
       >
         <div className="sg-row">
-          <Button onClick={() => setModalOpen(true)}>Open a dialog</Button>
+          <Button variant="outline" onClick={() => setModalOpen(true)}>
+            Open a dialog
+          </Button>
         </div>
         {modalOpen && (
           <Modal title="A dialog" onClose={() => setModalOpen(false)}>
@@ -264,10 +238,12 @@ export default function StyleguidePage() {
           <EmptyState glyph={<img src={pot} alt="" />} title="Your recipe box is empty">
             <p>Search for a dish to fill one in for you, or write your own.</p>
             <Toolbar center>
-              <LinkButton to="/styleguide" variant="primary">
+              <Button variant="primary" render={<Link to="/styleguide" />}>
                 A primary action
-              </LinkButton>
-              <LinkButton to="/styleguide">A secondary one</LinkButton>
+              </Button>
+              <Button variant="outline" render={<Link to="/styleguide" />}>
+                A secondary one
+              </Button>
             </Toolbar>
           </EmptyState>
         </div>
