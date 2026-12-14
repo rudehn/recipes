@@ -956,6 +956,8 @@ input:focus, select:focus, textarea:focus {
 
 .import-box .import-row input { flex: 1; }
 
+.import-box .import-switcher { align-self: flex-start; }
+
 .import-box .hint {
   color: var(--legacy-muted);
   font-size: var(--legacy-text-sm);
@@ -5687,6 +5689,11 @@ body.has-install-hint .page {
      the button gives up its place in the line rather than the field giving up
      its last twenty characters to a placeholder that reads "Paste a recipe
      URL to im". */
+  /* Each option a thumb's width, the two together the width of the box. */
+  .import-box .import-switcher { align-self: stretch; }
+
+  .import-switcher > button { flex: 1; }
+
   .import-box .import-row { flex-wrap: wrap; }
 
   .import-box .import-row input { flex: 1 0 100%; }
@@ -5707,8 +5714,8 @@ body.has-install-hint .page {
 
   /* The Ingredients switcher has the row to itself, and each option is as
      wide as its label plus a share of what is left. In equal thirds "Needs
-     a look 45" broke over two lines while "All 106" had room to spare; the
-     narrower padding keeps all three on one line down to a 360px phone. */
+     a look 45" broke over two lines while "All 106" had room to spare;
+     sized to their labels all three stay on one line down to a 360px phone. */
   .ingredients-controls .ingredients-switcher { flex-basis: 100%; }
 
   .ingredients-switcher > button { flex: 1 1 auto; }

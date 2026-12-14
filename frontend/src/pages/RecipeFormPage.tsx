@@ -389,6 +389,7 @@ export default function RecipeFormPage() {
       {!isEdit && !pickedDraft && (
         <div className="import-box">
           <ToggleGroup
+            className="import-switcher"
             label="Import a recipe"
             options={IMPORT_MODES}
             value={importMode}

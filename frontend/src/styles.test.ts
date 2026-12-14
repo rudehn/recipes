@@ -230,6 +230,20 @@ describe("the Ingredients switcher on a phone", () => {
   });
 });
 
+describe("the import switcher", () => {
+  it("hugs its options beside the import box's column", () => {
+    const match = /\.import-box \.import-switcher\s*\{([^}]*)\}/.exec(css);
+    expect(match, "no base .import-box .import-switcher rule").not.toBeNull();
+    expect(match![1]).toMatch(/align-self:\s*flex-start/);
+  });
+
+  it("stretches on a phone with each option a share of the row", () => {
+    const phone = mediaBlock(below(PHONE));
+    expect(/\.import-box \.import-switcher\s*\{([^}]*)\}/.exec(phone)?.[1]).toMatch(/align-self:\s*stretch/);
+    expect(/\.import-switcher > button\s*\{([^}]*)\}/.exec(phone)?.[1]).toMatch(/flex:\s*1\s*;/);
+  });
+});
+
 describe("the phone's edges", () => {
   it("pays the safe-area inset on everything the content reaches", () => {
     const phone = mediaBlock(below(PHONE));
