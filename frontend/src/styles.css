@@ -348,27 +348,6 @@ button {
   padding: 0;
 }
 
-input, select, textarea {
-  font: inherit;
-  color: var(--legacy-ink);
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line);
-  border-radius: var(--legacy-radius-sm);
-  padding: var(--legacy-space-10) var(--legacy-space-12);
-  outline: none;
-  /* A form control is never wider than the thing holding it. Sounds like it
-     should go without saying, and does not: a control's width is negotiated
-     with the platform, and some of them arrive with an intrinsic size of their
-     own that no layout here asked for. */
-  max-width: 100%;
-  transition: border-color var(--legacy-transition), box-shadow var(--legacy-transition);
-}
-
-input:focus, select:focus, textarea:focus {
-  border-color: var(--legacy-accent);
-  box-shadow: var(--legacy-ring);
-}
-
 /* ---------- Design-system markup beside the old element rules ---------- */
 
 /* Preflight is off while the screens still stand on this sheet, so the
@@ -385,6 +364,52 @@ input:focus, select:focus, textarea:focus {
    the thumb. */
 :where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active {
   opacity: 0.72;
+}
+
+/* The old form controls, which every design-system text control steps
+   around by its text-control class. Without preflight the old 10px block
+   padding sat inside the Input's fixed height and squeezed its text, and the
+   old border, radius and focus ring drew over the Input's own. :where() keeps
+   both rules at no weight, below the old class rules that size particular
+   inputs. */
+:where(input:not(.text-control), select, textarea:not(.text-control)) {
+  font: inherit;
+  color: var(--legacy-ink);
+  background: var(--legacy-surface);
+  border: 1px solid var(--legacy-line);
+  border-radius: var(--legacy-radius-sm);
+  padding: var(--legacy-space-10) var(--legacy-space-12);
+  outline: none;
+  /* A form control is never wider than the thing holding it. Sounds like it
+     should go without saying, and does not: a control's width is negotiated
+     with the platform, and some of them arrive with an intrinsic size of their
+     own that no layout here asked for. */
+  max-width: 100%;
+  transition: border-color var(--legacy-transition), box-shadow var(--legacy-transition);
+}
+
+:where(input:not(.text-control), select, textarea:not(.text-control)):focus {
+  border-color: var(--legacy-accent);
+  box-shadow: var(--legacy-ring);
+}
+
+/* A text control in the page's type. Preflight would have every control
+   inherit its font; without it a design-system Textarea wrote in the
+   browser's monospace. The Input's and Textarea's text-control utility sets
+   the size and line height over this, from the layer above. */
+:where(.text-control) {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* A fieldset with no frame but its component's. Preflight would take the
+   browser's groove border, padding and margin off every fieldset; without it
+   a design-system Fieldset sat in a grey box, indented from the fields beside
+   it. min-w-0 is the class the Fieldset always renders. */
+fieldset:where(.min-w-0) {
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 /* A title in the design system's type. The old h1-h3 rule sets the display
@@ -1571,50 +1596,17 @@ button.cook-duration:hover {
   max-width: var(--legacy-width-prose);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-6);
-}
-
-.field label {
-  font-weight: var(--legacy-weight-semibold);
-  font-size: var(--legacy-text-md);
-}
-
-.field .hint {
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-sm);
-}
-
-/* A field of several choices: a fieldset reading as one .field, its legend as
-   a field's label. */
-fieldset.field {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-fieldset.field > legend {
-  padding: 0;
-  margin-bottom: var(--legacy-space-6);
-  font-weight: var(--legacy-weight-semibold);
-  font-size: var(--legacy-text-md);
-}
-
 .meal-choices-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--legacy-space-4) var(--legacy-space-16);
 }
 
-/* A choice, not a field's name: .field label would make it a heading. */
-.field .meal-choices-row label {
+/* A choice with its box, side by side with the others. */
+.meal-choices-row label {
   display: inline-flex;
   align-items: center;
   gap: var(--legacy-space-8);
-  font-weight: normal;
   cursor: pointer;
 }
 
@@ -1630,10 +1622,10 @@ fieldset.field > legend {
 /* A recipe's description, which grows with what is written in it from the
    two lines it starts at (see useAutoGrow) to about ten, and scrolls past
    that, so a long one cannot push the rest of the form off the screen. Its
-   height is the hook's to set, so it is not dragged by hand. The 2px is its
-   border, top and bottom. */
+   height is the hook's to set, so it is not dragged by hand. The rest is the
+   Textarea's padding (py-2) and border, top and bottom. */
 .description-input {
-  max-height: calc(10lh + 2 * var(--legacy-space-10) + 2px);
+  max-height: calc(10lh + 2 * --spacing(2) + 2px);
   resize: none;
 }
 
@@ -1648,7 +1640,10 @@ fieldset.field > legend {
 
 .ingredient-note .fact-actions { justify-content: flex-start; }
 
-.field-row .field { flex: 1; min-width: 130px; }
+/* Narrow enough that a recipe's three numbers share one row on a 360px
+   phone, where at 130px Servings dropped to a row of its own and stretched
+   twice as wide as the two above it; "Cook (min)" still fits its label. */
+.field-row > * { flex: 1; min-width: 96px; }
 
 .ingredient-rows {
   display: flex;
@@ -1721,9 +1716,9 @@ fieldset.field > legend {
   min-width: 0;
 }
 
-/* A button in a field column sizes to its label rather than stretching the
+/* A button in a group's column sizes to its label rather than stretching the
    full width the way an input should. */
-.field > :is(button, a) {
+.form fieldset > :is(button, a) {
   align-self: flex-start;
 }
 
@@ -4671,7 +4666,7 @@ body.has-install-hint .page {
 }
 
 /* The field grows; the button keeps its own width beside it. */
-.store-search .field { flex: 1; margin-bottom: 0; }
+.store-zip-field { flex: 1; }
 
 .store-result {
   display: flex;
@@ -5297,7 +5292,7 @@ body.has-install-hint .page {
   .repeat-choice,
   .scope-choice,
   .label-checklist li label,
-  .field .meal-choices-row label { min-height: var(--legacy-tap); }
+  .meal-choices-row label { min-height: var(--legacy-tap); }
 
   .repeat-weekdays button,
   .scope-cancel { min-height: var(--legacy-tap); }
@@ -5672,7 +5667,7 @@ body.has-install-hint .page {
 
   /* A field scrolled to - the title, once pasted text has filled it in - is
      brought clear of the tab bar rather than stopping behind it. */
-  .form .field {
+  .form > * {
     scroll-margin-bottom: calc(var(--legacy-tabbar) + var(--legacy-space-16) + env(safe-area-inset-bottom, 0px));
   }
 

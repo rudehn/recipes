@@ -1,4 +1,4 @@
-import { Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { Button, Card, CardHeader, EmptyState, Field, Input } from "@rudehn/ui";
 import { ShoppingCart, Tag } from "lucide-react";
 import { Fragment, useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -6,7 +6,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, type LabelUsage, type Store } from "../api";
 import { LoadFailure } from "../components/LoadError";
 import type { BannerTone } from "../components/ui/Banner";
-import { Banner, Field, PageHead } from "../components/ui";
+import { Banner, PageHead } from "../components/ui";
 import { formatWhen } from "../dates";
 import { useAction } from "../useAction";
 import { errorMessage, useLoad } from "../useLoad";
@@ -126,9 +126,8 @@ export default function SettingsPage() {
               </p>
 
               <form className="store-search" onSubmit={search}>
-                <Field label="ZIP code" htmlFor="store-zip">
-                  <input
-                    id="store-zip"
+                <Field label="ZIP code" className="max-w-none store-zip-field">
+                  <Input
                     inputMode="numeric"
                     placeholder="45431"
                     value={zip}

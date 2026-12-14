@@ -118,7 +118,11 @@ describe("date fields", () => {
   it("keeps a backstop on every control, and the calendar glyph off touch", () => {
     // Weaker than min-width, but it catches the ordinary case of a control
     // simply being given too much room.
-    expect(css).toMatch(/input,\s*select,\s*textarea\s*\{[^}]*max-width:\s*100%/);
+    // The design system's Input and Textarea are w-full, so the old rule's
+    // backstop has only the old controls left to hold.
+    expect(css).toMatch(
+      /:where\(input:not\(\.text-control\), select, textarea:not\(\.text-control\)\)\s*\{[^}]*max-width:\s*100%/,
+    );
     // Scoped to a coarse pointer: a mouse-driven browser draws a calendar icon
     // for itself, and resetting the appearance there would throw it away.
     const outside = css.replace(touch(), "");
@@ -570,6 +574,19 @@ describe("design-system markup beside the old element rules", () => {
     expect(css).toContain(
       String.raw`:where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active`,
     );
+  });
+
+  it("keeps the old control rules off design-system text controls", () => {
+    expect(css).toMatch(/:where\(input:not\(\.text-control\), select, textarea:not\(\.text-control\)\)\s*\{[^}]*padding:/);
+    expect(css).toMatch(/:where\(input:not\(\.text-control\), select, textarea:not\(\.text-control\)\):focus\s*\{/);
+  });
+
+  it("writes design-system text controls in the page's type, not the browser's", () => {
+    expect(css).toMatch(/:where\(\.text-control\)\s*\{[^}]*font:\s*inherit/);
+  });
+
+  it("takes the browser's frame off a design-system fieldset", () => {
+    expect(css).toMatch(/fieldset:where\(\.min-w-0\)\s*\{[^}]*border:\s*0/);
   });
 
   it("keeps the old heading font off design-system titles", () => {

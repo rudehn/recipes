@@ -6,8 +6,6 @@ import {
   Banner,
   Chip,
   Chips,
-  Field,
-  FieldRow,
   Modal,
   PageHead,
 } from "../components/ui";
@@ -142,29 +140,6 @@ export default function StyleguidePage() {
               Try again
             </Button>
           </Banner>
-        </div>
-      </Section>
-
-      <Section title="Fields">
-        <div className="sg-stack">
-          <Field label="Title" htmlFor="sg-title">
-            <input id="sg-title" placeholder="e.g. Weeknight chicken curry" />
-          </Field>
-          <Field
-            label="Tags"
-            htmlFor="sg-tags"
-            hint="Comma separated, e.g. quick, vegetarian, weeknight."
-          >
-            <input id="sg-tags" placeholder="quick, vegetarian" />
-          </Field>
-          <FieldRow>
-            <Field label="Prep (min)" htmlFor="sg-prep">
-              <input id="sg-prep" type="number" />
-            </Field>
-            <Field label="Cook (min)" htmlFor="sg-cook">
-              <input id="sg-cook" type="number" />
-            </Field>
-          </FieldRow>
         </div>
       </Section>
 

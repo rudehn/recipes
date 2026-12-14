@@ -65,13 +65,13 @@ function Highlighted({ text, typed }: { text: string; typed: string }) {
  * which on a phone is quicker than typing.
  */
 export function TagInput({
-  id,
+  label,
   tags,
   onChange,
   suggestions,
 }: {
-  /** The text field's id, for the label that names it. */
-  id: string;
+  /** The text field's accessible name: the form shows it as the legend of the Fieldset it sits in. */
+  label: string;
   tags: readonly string[];
   onChange: (tags: string[]) => void;
   /** Tags already in the recipe box. */
@@ -233,7 +233,7 @@ export function TagInput({
           </Chip>
         ))}
         <input
-          id={id}
+          aria-label={label}
           ref={input}
           role="combobox"
           aria-autocomplete="list"

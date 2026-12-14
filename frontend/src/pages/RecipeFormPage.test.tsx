@@ -53,7 +53,7 @@ describe("RecipeFormPage: writing a recipe", () => {
     await user.type(screen.getByLabelText("Prep (min)"), "5");
     await user.type(screen.getByLabelText("Cook (min)"), "18");
     await user.type(screen.getByLabelText("Servings"), "2");
-    await user.type(screen.getByLabelText("Tags"), "quick, fish");
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "quick, fish");
     await user.type(screen.getByLabelText("Instructions"), "Heat the oven\nRoast 18 minutes");
     await user.type(screen.getByLabelText("Quantity"), "1 1/2");
     await user.type(screen.getByLabelText("Unit"), "lb");
@@ -272,7 +272,7 @@ describe("RecipeFormPage: writing a recipe", () => {
     const { user } = renderApp("/recipes/new");
 
     await user.type(screen.getByLabelText("Title"), "Sheet pan salmon");
-    await user.type(screen.getByLabelText("Tags"), "wee");
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "wee");
     await user.click(await screen.findByRole("option", { name: "weeknight" }));
     expect(tagChips()).toEqual(["weeknight"]);
 
@@ -354,7 +354,7 @@ describe("RecipeFormPage: editing a recipe", () => {
     await waitFor(() => expect(tagChips()).toEqual(["quick", "dinner"]));
 
     await user.click(screen.getByRole("button", { name: "Remove quick" }));
-    await user.type(screen.getByLabelText("Tags"), "Curry{Enter}");
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "Curry{Enter}");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(savedPayload(backend, "PUT /api/recipes/:id").tags).toEqual(["dinner", "curry"]);

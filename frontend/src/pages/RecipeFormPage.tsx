@@ -1,4 +1,12 @@
-import { Button, ToggleGroup, type ToggleGroupOption } from "@rudehn/ui";
+import {
+  Button,
+  Field,
+  Fieldset,
+  Input,
+  Textarea,
+  ToggleGroup,
+  type ToggleGroupOption,
+} from "@rudehn/ui";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -14,12 +22,7 @@ import {
 } from "../api";
 import { MEAL_LABELS, MEALS } from "../components/planner/plan";
 import { TagInput } from "../components/TagInput";
-import {
-  Banner,
-  Field,
-  FieldRow,
-  PageHead,
-} from "../components/ui";
+import { Banner, FieldRow, PageHead } from "../components/ui";
 import { formatAmount, parseQuantity } from "../quantity";
 import { moveItem } from "../reorder";
 import { useAutoGrow } from "../useAutoGrow";
@@ -165,7 +168,7 @@ export default function RecipeFormPage() {
   const [missing, setMissing] = useState<RecipePart[]>([]);
   // Counts texts read, so each one can bring the form it filled into view.
   const [textsRead, setTextsRead] = useState(0);
-  const titleField = useRef<HTMLInputElement>(null);
+  const titleField = useRef<HTMLDivElement>(null);
   // Photo URL captured by the importer; downloaded server-side on save.
   const [importedImageUrl, setImportedImageUrl] = useState<string | null>(null);
   const [sourceUrl, setSourceUrl] = useState("");
@@ -236,9 +239,7 @@ export default function RecipeFormPage() {
   // a form already on screen, as under a desktop's box, does not move.
   useEffect(() => {
     if (textsRead === 0) return;
-    titleField.current
-      ?.closest(".field")
-      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    titleField.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [textsRead]);
 
   function updateRow(index: number, patch: Partial<IngredientDraft>) {
@@ -469,10 +470,8 @@ export default function RecipeFormPage() {
           </div>
         )}
 
-        <Field label="Title" htmlFor="title">
-          <input
-            id="title"
-            ref={titleField}
+        <Field label="Title" ref={titleField} className="max-w-none">
+          <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Weeknight chicken curry"
@@ -480,11 +479,10 @@ export default function RecipeFormPage() {
           />
         </Field>
 
-        <Field label="Description" htmlFor="description">
-          {/* Several lines, since pasted notes and tips land here as their
-              own paragraphs; it grows with them. See useAutoGrow. */}
-          <textarea
-            id="description"
+        {/* Several lines, since pasted notes and tips land here as their
+            own paragraphs; it grows with them. See useAutoGrow. */}
+        <Field label="Description" className="max-w-none">
+          <Textarea
             ref={descriptionField}
             className="description-input"
             rows={2}
@@ -494,9 +492,8 @@ export default function RecipeFormPage() {
           />
         </Field>
 
-        <Field label="Source link" htmlFor="source-url">
-          <input
-            id="source-url"
+        <Field label="Source link" className="max-w-none">
+          <Input
             type="url"
             value={sourceUrl}
             onChange={(e) => setSourceUrl(e.target.value)}
@@ -504,7 +501,7 @@ export default function RecipeFormPage() {
           />
         </Field>
 
-        <Field label="Photo">
+        <Fieldset legend="Photo">
           <div className="image-drop">
             {previewUrl && <img src={previewUrl} alt="Recipe preview" />}
             <div className="image-drop-actions">
@@ -546,30 +543,27 @@ export default function RecipeFormPage() {
               )}
             </div>
           </div>
-        </Field>
+        </Fieldset>
 
         <FieldRow>
-          <Field label="Prep (min)" htmlFor="prep">
-            <input
-              id="prep"
+          <Field label="Prep (min)" className="max-w-none">
+            <Input
               type="number"
               min="0"
               value={prep}
               onChange={(e) => setPrep(e.target.value)}
             />
           </Field>
-          <Field label="Cook (min)" htmlFor="cook">
-            <input
-              id="cook"
+          <Field label="Cook (min)" className="max-w-none">
+            <Input
               type="number"
               min="0"
               value={cook}
               onChange={(e) => setCook(e.target.value)}
             />
           </Field>
-          <Field label="Servings" htmlFor="servings">
-            <input
-              id="servings"
+          <Field label="Servings" className="max-w-none">
+            <Input
               type="number"
               min="1"
               value={servings}
@@ -578,8 +572,8 @@ export default function RecipeFormPage() {
           </Field>
         </FieldRow>
 
-        <Field
-          label="Ingredients"
+        <Fieldset
+          legend="Ingredients"
           hint={
             <>
               Quantity and unit are optional; leave them blank for “to taste”.
@@ -643,11 +637,12 @@ export default function RecipeFormPage() {
           >
             + Add ingredient
           </Button>
-        </Field>
+        </Fieldset>
 
-        <fieldset className="field meal-choices">
-          <legend>Meals</legend>
-          <span className="hint">Which meals this is for. Only dinners are suggested for the week.</span>
+        <Fieldset
+          legend="Meals"
+          hint="Which meals this is for. Only dinners are suggested for the week."
+        >
           <div className="meal-choices-row">
             {MEALS.map((meal) => (
               <label key={meal}>
@@ -664,28 +659,26 @@ export default function RecipeFormPage() {
               </label>
             ))}
           </div>
-        </fieldset>
+        </Fieldset>
 
-        <Field
-          label="Tags"
-          htmlFor="tags"
+        <Fieldset
+          legend="Tags"
           hint="Enter or a comma adds one, e.g. quick, vegetarian, weeknight."
         >
           <TagInput
-            id="tags"
+            label="Tags"
             tags={tags}
             onChange={setTags}
             suggestions={tagsInBox?.map((t) => t.name) ?? []}
           />
-        </Field>
+        </Fieldset>
 
         <Field
           label="Instructions"
-          htmlFor="instructions"
           hint="One step per line; they will be numbered automatically."
+          className="max-w-none"
         >
-          <textarea
-            id="instructions"
+          <Textarea
             rows={8}
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}

@@ -13,7 +13,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
-import { Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { Button, Card, CardHeader, EmptyState, Fieldset, Input, Textarea } from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -37,6 +37,32 @@ describe("a design-system title", () => {
       </Card>,
     );
     expect(screen.getByRole("heading", { name: "Pantry" })).toHaveClass("tracking-tight");
+  });
+});
+
+describe("design-system text controls", () => {
+  it("carry the class the old input rules step around", () => {
+    render(
+      <>
+        <Input aria-label="One" />
+        <Textarea aria-label="Two" />
+      </>,
+    );
+    expect(screen.getByRole("textbox", { name: "One" })).toHaveClass("text-control");
+    expect(screen.getByRole("textbox", { name: "Two" })).toHaveClass("text-control");
+  });
+});
+
+describe("a design-system fieldset", () => {
+  it("carries the class the fieldset rule keys on", () => {
+    render(
+      <Fieldset legend="Photo">
+        <span />
+      </Fieldset>,
+    );
+    const group = screen.getByRole("group", { name: "Photo" });
+    expect(group.tagName).toBe("FIELDSET");
+    expect(group).toHaveClass("min-w-0");
   });
 });
 
