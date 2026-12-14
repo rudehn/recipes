@@ -308,6 +308,13 @@
   box-sizing: border-box;
 }
 
+/* The design system sets a background on html, which stops the body's
+   background reaching the canvas, so the old sheet paints it until the app
+   shell moves. */
+html {
+  background: var(--legacy-bg);
+}
+
 body {
   margin: 0;
   background: var(--legacy-bg);

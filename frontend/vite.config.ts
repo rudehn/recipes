@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vitest/config";
 
@@ -180,7 +181,7 @@ function designTokens(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), brandMetadata(), designTokens()],
+  plugins: [react(), tailwindcss(), brandMetadata(), designTokens()],
   server: {
     proxy: {
       // In dev the backend runs separately on :8000.
