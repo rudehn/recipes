@@ -129,6 +129,10 @@ Check the cart on Kroger before you pick a time.
 
 ## Local development
 
+The frontend installs the private `@rudehn/*` design system packages from GitHub Packages.
+That needs `GITHUB_TOKEN` with `read:packages` in the shell: run `gh auth refresh -s read:packages`, then `export GITHUB_TOKEN=$(gh auth token)`.
+`docker compose` (`build` or `up --build`) reads the same variable.
+
 Full stack (what production runs, built from source):
 
 ```sh
@@ -136,10 +140,7 @@ docker compose -f compose.dev.yaml up --build
 # app on http://localhost:8085
 ```
 
-Hot-reload loop.
-The frontend installs the private `@rudehn/*` design system packages from GitHub Packages.
-That needs `GITHUB_TOKEN` with `read:packages` in the shell: run `gh auth refresh -s read:packages`, then `export GITHUB_TOKEN=$(gh auth token)`.
-`docker compose -f compose.dev.yaml build` reads the same variable.
+Hot-reload loop:
 
 ```sh
 cd backend && uv sync && uv run uvicorn app.main:app --reload   # API on :8000
@@ -150,6 +151,8 @@ Tests:
 
 ```sh
 cd backend && uv run pytest
+cd frontend && npm test
+cd frontend && npm run lint
 cd frontend && npm run build   # includes typecheck
 ```
 
