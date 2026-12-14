@@ -121,4 +121,17 @@ describe("controls on a touch screen", () => {
     expect(touch).toMatch(/--control-height:\s*2\.75rem/);
     expect(touch).toMatch(/--control-height-compact:\s*2\.75rem/);
   });
+
+  it("write their text at 16px at least, so iOS does not zoom the page into a focused field", () => {
+    // The old 16px touch rule loses to a design-system control's text-control
+    // utility; the 16px comes from the tokens' own touch block instead.
+    const theme = readFileSync(
+      createRequire(import.meta.url).resolve("@rudehn/tokens/theme.css"),
+      "utf8",
+    );
+    const touch = theme.slice(theme.indexOf("@media (pointer: coarse)"));
+    const size = touch.match(/--control-font-size:\s*([\d.]+)rem/);
+    expect(size).not.toBeNull();
+    expect(Number(size![1])).toBeGreaterThanOrEqual(1);
+  });
 });

@@ -396,7 +396,10 @@ button {
 /* A text control in the page's type. Preflight would have every control
    inherit its font; without it a design-system Textarea wrote in the
    browser's monospace. The Input's and Textarea's text-control utility sets
-   the size and line height over this, from the layer above. */
+   the size and line height over this, from the layer above. The class is
+   also on other design-system parts (Combobox, Stepper, Tabs, Table cells,
+   popup items), which already inherit their font, so there it changes
+   nothing. */
 :where(.text-control) {
   font: inherit;
   letter-spacing: inherit;
