@@ -71,7 +71,7 @@ describe("connecting a Kroger cart", () => {
     mockBackend({
       "GET /api/pricing/status": PRICING,
       "GET /api/cart/status": cartStatus({
-        redirect_uri: "https://recipes.werewolf-orfe.ts.net/api/cart/callback",
+        redirect_uri: "https://meals.werewolf-orfe.ts.net/api/cart/callback",
       }),
     });
 
@@ -81,7 +81,7 @@ describe("connecting a Kroger cart", () => {
     // ever comes back, so nothing here can detect it. The address can only be
     // put where it is easy to check against.
     expect(
-      await screen.findByText("https://recipes.werewolf-orfe.ts.net/api/cart/callback"),
+      await screen.findByText("https://meals.werewolf-orfe.ts.net/api/cart/callback"),
     ).toBeInTheDocument();
   });
 

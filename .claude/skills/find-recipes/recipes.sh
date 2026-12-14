@@ -15,7 +15,7 @@
 # MISE_API overrides the API base (default: the home server).
 set -euo pipefail
 
-API="${MISE_API:-https://recipes.werewolf-orfe.ts.net/api}"
+API="${MISE_API:-https://meals.werewolf-orfe.ts.net/api}"
 APP="${API%/api}"
 DRAFTS="${TMPDIR:-/tmp}/rude-food-recipe-drafts"
 mkdir -p "$DRAFTS"
