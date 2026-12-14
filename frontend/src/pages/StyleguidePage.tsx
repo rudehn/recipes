@@ -41,9 +41,8 @@ const unprefixed = (text: string) => text.replaceAll("--legacy-", "--");
  * color-mix() values, which have no meaning as raw text.
  */
 function Preview({ name, value }: Token) {
-  // The old stylesheet's names are all --legacy-<name>; the preview kind
-  // follows the unprefixed name, while var() needs the real one.
-  const kind = name.replace(/^--legacy-/, "--");
+  // The preview kind follows the unprefixed name, while var() needs the real one.
+  const kind = unprefixed(name);
   if (kind.startsWith("--space-")) {
     return <span className="sg-bar" style={{ width: `var(${name})` }} />;
   }

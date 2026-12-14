@@ -17,7 +17,7 @@ import { PHONE, PICKS_PANEL, PICKS_STRIP, WEEK_GRID, below } from "./layout";
 // URL under the jsdom environment these tests share with the page tests.
 const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
 
-/** A --space-N token's value, which is also its name. */
+/** A --legacy-space-N token's value, which is also its name. */
 function space(step: number): number {
   const match = new RegExp(`--legacy-space-${step}:\\s*(\\d+)px`).exec(css);
   if (!match) throw new Error(`styles.css declares no --legacy-space-${step}`);
