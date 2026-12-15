@@ -37,6 +37,7 @@ describe("layout", () => {
       expect([PHONE, WEEK_GRID]).toContain(width);
     }
     const inAppCss = [...appCss.matchAll(/\(max-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
+    expect(inAppCss.length).toBeGreaterThan(0);
     for (const width of inAppCss) {
       expect([PHONE, WEEK_GRID]).toContain(width);
     }

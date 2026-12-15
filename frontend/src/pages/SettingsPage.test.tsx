@@ -12,23 +12,9 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { HttpError, mockBackend, type MockRequest } from "../test/backend";
-import { cartStatus } from "../test/fixtures";
+import { beavercreek, cartStatus, labelUsages as labels, riverside } from "../test/fixtures";
 import { renderApp } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
-
-const riverside = {
-  location_id: "01400765",
-  name: "Kroger - Kroger Riverside",
-  address: "601 Woodman Dr, Dayton, OH 45431",
-  chain: "KROGER",
-};
-
-const beavercreek = {
-  location_id: "01400811",
-  name: "Kroger Marketplace - Beavercreek",
-  address: "3165 Dayton Xenia Rd, Beavercreek, OH 45434",
-  chain: "KROGER",
-};
 
 describe("SettingsPage", () => {
   it("explains itself when pricing has no credentials", async () => {
@@ -384,10 +370,8 @@ describe("SettingsPage", () => {
   });
 
   describe("labels", () => {
-    const labels = [
-      { id: 1, name: "Dad", meals: 12 },
-      { id: 2, name: "Kids", meals: 1 },
-    ];
+    /** An element's height classes, whatever its size names. */
+    const height = (el: Element) => [...el.classList].filter((c) => /^h-/.test(c));
 
     function backendWithLabels(extra = {}) {
       return mockBackend({
@@ -448,8 +432,7 @@ describe("SettingsPage", () => {
       const field = screen.getByRole("textbox", { name: "New name for Dad" });
       // text-control is the Input's key class (designSystemMarkup.test.tsx).
       expect(field).toHaveClass("text-control");
-      // The same height class as the Save beside it, whatever its size names.
-      const height = (el: Element) => [...el.classList].filter((c) => /^h-/.test(c));
+      // The same height class as the Save beside it.
       const save = screen.getByRole("button", { name: "Save" });
       expect(height(save)).toHaveLength(1);
       expect(height(field)).toEqual(height(save));
@@ -553,7 +536,6 @@ describe("SettingsPage", () => {
       const { user } = renderApp("/settings");
 
       const rename = await screen.findByRole("button", { name: "Rename Dad" });
-      const height = (el: Element) => [...el.classList].filter((c) => /^h-/.test(c));
       const closed = height(rename);
       await user.click(rename);
       expect(height(screen.getByRole("textbox", { name: "New name for Dad" }))).toEqual(closed);

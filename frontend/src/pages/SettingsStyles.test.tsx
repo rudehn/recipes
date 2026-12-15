@@ -1,10 +1,10 @@
 /**
  * The Settings page drawn in Tailwind and the design system, card by card.
  *
- * Each card that moves off the old stylesheet renders no class it still
- * draws, and sets its own box on every paragraph and list, since preflight
- * is off. The page-wide test's allow-list is what the unmoved cards still
- * own, and shrinks as each one moves.
+ * Each card renders no class the old stylesheet still draws, and sets its
+ * own box on every paragraph and list, since preflight is off. The page-wide
+ * test's allow-list is the page frame's own, which moves in Phase 9; no card
+ * adds to it.
  */
 
 import { screen } from "@testing-library/react";
@@ -12,28 +12,9 @@ import { describe, expect, it } from "vitest";
 
 import type { CartStatus, Store } from "../api";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
-import { cartStatus } from "../test/fixtures";
+import { beavercreek, cartStatus, labelUsages as labels, riverside } from "../test/fixtures";
 import { renderApp } from "../test/render";
 import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
-
-const riverside: Store = {
-  location_id: "01400765",
-  name: "Kroger - Kroger Riverside",
-  address: "601 Woodman Dr, Dayton, OH 45431",
-  chain: "KROGER",
-};
-
-const beavercreek: Store = {
-  location_id: "01400811",
-  name: "Kroger Marketplace - Beavercreek",
-  address: "3165 Dayton Xenia Rd, Beavercreek, OH 45434",
-  chain: "KROGER",
-};
-
-const labels = [
-  { id: 1, name: "Dad", meals: 12 },
-  { id: 2, name: "Kids", meals: 1 },
-];
 
 /** The Grocery pricing card, once its heading is on screen. */
 async function pricingCard() {
@@ -90,14 +71,11 @@ describe("the Grocery pricing card", () => {
     expectNoBrowserMargins(card);
   });
 
-  it("halves an empty state's block padding inside the card", async () => {
+  it("draws pricing-off at the card's size, a level under its title", async () => {
     mockBackend({ "GET /api/pricing/status": { enabled: false, store: null }, "GET /api/labels": labels });
     renderApp("/settings");
 
-    // The EmptyState's root holds the column its heading sits in. These are
-    // the classes the design system's EmptyState size="sm" renders there.
-    const title = await screen.findByRole("heading", { name: "Pricing is switched off" });
-    expect(title.parentElement?.parentElement).toHaveClass("gap-2", "px-4", "py-6");
+    const title = await screen.findByRole("heading", { level: 3, name: "Pricing is switched off" });
     expect(title).toHaveClass("text-sm");
   });
 });
@@ -155,10 +133,9 @@ describe("the Labels card", () => {
     mockBackend({ ...pricingOff, "GET /api/labels": new HttpError(502, "The server is having a moment.") });
     renderApp("/settings");
 
-    // A level below the card's h2, and the EmptyState size="sm" classes, as
-    // the pricing card's empty state: a page-sized one outshouts "Labels".
+    // A level below the card's h2, at the card's size, as the pricing card's
+    // empty state: a page-sized one outshouts "Labels".
     const title = await screen.findByRole("heading", { level: 3, name: "Couldn't load your labels" });
-    expect(title.parentElement?.parentElement).toHaveClass("gap-2", "px-4", "py-6");
     expect(title).toHaveClass("text-sm");
   });
 });

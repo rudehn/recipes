@@ -19,6 +19,7 @@ import type {
   IngredientLine,
   IngredientSummary,
   ItemPrice,
+  LabelUsage,
   LeftOut,
   Meal,
   MergeSuggestion,
@@ -33,6 +34,7 @@ import type {
   RecipeDraft,
   RecipeFacets,
   RecipeSummary,
+  Store,
   TagCount,
 } from "../api";
 
@@ -369,3 +371,24 @@ export function mergeSuggestion(overrides: Partial<MergeSuggestion> = {}): Merge
     ...overrides,
   };
 }
+
+/** Two stores near 45431, for the Settings page's store search. */
+export const riverside: Store = {
+  location_id: "01400765",
+  name: "Kroger - Kroger Riverside",
+  address: "601 Woodman Dr, Dayton, OH 45431",
+  chain: "KROGER",
+};
+
+export const beavercreek: Store = {
+  location_id: "01400811",
+  name: "Kroger Marketplace - Beavercreek",
+  address: "3165 Dayton Xenia Rd, Beavercreek, OH 45434",
+  chain: "KROGER",
+};
+
+/** The labels the Settings page lists: one on many meals, one on a single meal. */
+export const labelUsages: LabelUsage[] = [
+  { id: 1, name: "Dad", meals: 12 },
+  { id: 2, name: "Kids", meals: 1 },
+];
