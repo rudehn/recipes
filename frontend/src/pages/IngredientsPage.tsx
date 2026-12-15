@@ -12,7 +12,7 @@ import {
   ToggleGroup,
 } from "@rudehn/ui";
 import { CircleCheck, Package } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type IngredientSummary, type MergeSuggestion, type RecipeAttention } from "../api";
@@ -455,23 +455,33 @@ function StapleGroup({
  * fill stands as far in from the card's edge above and below as at its sides.
  */
 function IngredientRow({ item }: { item: IngredientSummary }) {
+  // Named by the ingredient (and its note), described by the rest: read as
+  // the row's whole text, a problem the meta line also names was said twice.
+  // Each part by its own id, so each is read as its own words: inline text
+  // run together reads "countedno matchmight be a duplicate".
+  const id = useId();
+  const problemId = (problem: string) => `${id}-${problem}`;
   return (
     <li className="py-1 first:-mt-2 first:pt-0 last:-mb-2 last:pb-0">
       <Link
         to={`/ingredients/${item.key}`}
-        className="-mx-2 flex flex-col gap-1 rounded-md px-2 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        aria-labelledby={item.note ? `${id}-name ${id}-note` : `${id}-name`}
+        aria-describedby={[`${id}-meta`, ...item.problems.map(problemId)].join(" ")}
+        className="-mx-2 flex flex-col gap-1 rounded-md px-2 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring"
       >
         {/* Inline, so the note's mark follows the name's last word when a
             long name wraps, rather than standing off at the row's end. */}
         <span className="min-w-0 text-sm font-medium wrap-anywhere">
-          {item.name}
-          {item.note && <NoteBadge className="ms-1.5" />}
+          <span id={`${id}-name`}>{item.name}</span>
+          {item.note && <NoteBadge id={`${id}-note`} className="ms-1.5" />}
         </span>
-        <span className="text-sm text-pretty text-muted-foreground wrap-anywhere">{summaryLine(item)}</span>
+        <span id={`${id}-meta`} className="text-sm text-pretty text-muted-foreground wrap-anywhere">
+          {summaryLine(item)}
+        </span>
         {item.problems.length > 0 && (
           <span className="flex flex-wrap gap-1.5">
             {item.problems.map((problem) => (
-              <Badge key={problem} variant="warning">
+              <Badge key={problem} id={problemId(problem)} variant="warning">
                 {PROBLEM_LABELS[problem]}
               </Badge>
             ))}

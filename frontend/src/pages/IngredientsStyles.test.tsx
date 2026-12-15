@@ -116,6 +116,17 @@ describe("a row in All and Needs a look", () => {
     expect(rows[0]).toHaveClass("first:-mt-2", "first:pt-0");
     expect(rows.at(-1)).toHaveClass("last:-mb-2", "last:pb-0");
   });
+
+  it("rings a focused row at its fill's edge, clear of the rules between rows", async () => {
+    mockBackend({ "GET /api/ingredients": list(ingredientSummary({ key: "a", name: "a" })) });
+    renderApp("/ingredients?view=all");
+
+    // A row's py-1 is all the room past its fill; a ring set off by 2px
+    // more than that drew over the rules above and below.
+    const row = await screen.findByRole("link", { name: "a" });
+    expect(row).toHaveClass("focus-visible:outline-offset-0");
+    expect(row).not.toHaveClass("focus-visible:outline-offset-2");
+  });
 });
 
 describe("Needs a look, by ingredient", () => {

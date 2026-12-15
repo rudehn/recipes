@@ -10,14 +10,14 @@ describe("summaryLine", () => {
       product: { status: "picked", product: itemPrice({ description: "McCormick Ground Cumin", regular: 3.49 }) },
       food: { status: "default", food: null },
     });
-    expect(summaryLine(cumin)).toBe("3 recipes · McCormick Ground Cumin $3.49 · counted");
+    expect(summaryLine(cumin)).toBe("3 recipes\u00a0· McCormick Ground Cumin $3.49\u00a0· counted");
   });
 
   it("names the offer price when there is one", () => {
     const flour = ingredientSummary({
       product: { status: "auto", product: itemPrice({ description: "Flour", regular: 2.59, promo: 1.99 }) },
     });
-    expect(summaryLine(flour)).toBe("1 recipe · Flour $1.99 · counted");
+    expect(summaryLine(flour)).toBe("1 recipe\u00a0· Flour $1.99\u00a0· counted");
   });
 
   it("says what is missing rather than leaving it out", () => {
@@ -26,22 +26,22 @@ describe("summaryLine", () => {
       product: { status: "no_match", product: null },
       food: { status: "none", food: null },
     });
-    expect(summaryLine(fries)).toBe("no recipes · no match · no food chosen");
+    expect(summaryLine(fries)).toBe("no recipes\u00a0· no match\u00a0· no food chosen");
   });
 
   it("says a food is missing when any of its lines has none, whatever its own food", () => {
     // Rice counts by default, and "cooked rice" is a food of its own with none.
     const rice = ingredientSummary({ food: { status: "default", food: null }, problems: ["no_food"] });
-    expect(summaryLine(rice)).toBe("1 recipe · no food chosen");
+    expect(summaryLine(rice)).toBe("1 recipe\u00a0· no food chosen");
   });
 
   it("says nothing about the store with pricing off", () => {
-    expect(summaryLine(ingredientSummary({ product: null }))).toBe("1 recipe · counted");
+    expect(summaryLine(ingredientSummary({ product: null }))).toBe("1 recipe\u00a0· counted");
   });
 
   it("keeps a picked product's standing when its price could not be fetched", () => {
     expect(summaryLine(ingredientSummary({ product: { status: "picked", product: null } }))).toBe(
-      "1 recipe · product picked · counted",
+      "1 recipe\u00a0· product picked\u00a0· counted",
     );
   });
 });

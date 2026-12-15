@@ -37,7 +37,9 @@ export function summaryLine(item: IngredientSummary): string {
   const food = item.food.status;
   const missing = food === "none" || item.problems.includes("no_food");
   parts.push(missing ? ISSUE_LABELS.no_food : food === "skipped" ? "doesn't count" : "counted");
-  return parts.join(" · ");
+  // A no-break space before each dot keeps it with the part before it, so a
+  // wrapped line never starts "· counted".
+  return parts.join("\u00a0· ");
 }
 
 export const PROBLEM_LABELS: Record<IngredientProblem, string> = {

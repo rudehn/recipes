@@ -526,6 +526,24 @@ describe("IngredientsPage: views", () => {
     expect(within(row).getByText("no match")).not.toBe(within(row).getByText("might be a duplicate"));
   });
 
+  it("names each row by its ingredient, with the rest as its description", async () => {
+    const noted = ingredientSummary({
+      key: "cumin",
+      name: "cumin",
+      note: "Toast it first.",
+      product: { status: "no_match", product: null },
+      problems: ["no_match", "merge"],
+    });
+    mockBackend({ "GET /api/ingredients": list(noted) });
+    renderApp("/ingredients?view=all");
+
+    const card = await screen.findByRole("region", { name: "All ingredients" });
+    const row = within(card).getByRole("link");
+    // Spoken once each: the whole row's text as its name read "no match" twice.
+    expect(row).toHaveAccessibleName("cumin Has a note");
+    expect(row).toHaveAccessibleDescription(`${summaryLine(noted)} no match might be a duplicate`);
+  });
+
   it("lets a long ingredient name wrap inside its row", async () => {
     const longName = "Supercalifragilisticexpialidocious" + "flour";
     const long = ingredientSummary({ key: "long", name: longName });
@@ -533,8 +551,8 @@ describe("IngredientsPage: views", () => {
     renderApp("/ingredients?view=all");
 
     const row = await screen.findByRole("link", { name: new RegExp(longName) });
-    expect(within(row).getByText(longName)).toHaveClass("min-w-0", "wrap-anywhere");
-    expect(within(row).getByText(summaryLine(long))).toHaveClass("wrap-anywhere");
+    expect(within(row).getByText(longName).parentElement).toHaveClass("min-w-0", "wrap-anywhere");
+    expect(within(row).getByText(/^1 recipe/)).toHaveClass("wrap-anywhere");
   });
 });
 
