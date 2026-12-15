@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 
 import type { EntryCost, Label, Meal, PlannedMeal, Scope } from "../../api";
 import { formatWeekday, fromISODate } from "../../dates";
-import type { DialogPresence } from "../../useDialogData";
+import { dialogPresence, type DialogPresence } from "../../useDialogData";
 import { CellChooser } from "./CellChooser";
 import { PlanFigure } from "./PlanFigure";
 import { allowsFrom, asksScope, type MealChange } from "./mealEdits";
@@ -191,11 +191,10 @@ export function MealSheet({
     <Dialog
       ref={sheet}
       title={`${weekday} ${meal.meal}`}
-      open={open}
+      {...dialogPresence({ open, onOpenChangeComplete })}
       onOpenChange={(next) => {
         if (!next) close();
       }}
-      onOpenChangeComplete={onOpenChangeComplete}
       // Removing is the meal's last word, below whatever the sheet scrolls.
       footer={
         screen === "meal" && (

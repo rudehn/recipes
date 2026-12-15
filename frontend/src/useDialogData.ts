@@ -12,6 +12,10 @@ import { useCallback, useState } from "react";
  *   const { data: line, dialog } = useDialogData(picking);
  *   {line && <ProductPickerModal line={line} {...dialog} onClose={() => setPicking(null)} />}
  *
+ * The dialog must stay mounted for as long as `data` is not null, open or
+ * closing, and render its Dialog with `dialogPresence(...)`: unmounted early,
+ * it never reports its exit, and `data` is held for good.
+ *
  * Null, undefined and false are nothing to show. Pass state, or a value that
  * keeps its identity while it is unchanged: one rebuilt on every render is
  * taken as new on every render.
@@ -38,4 +42,14 @@ export function useDialogData<T>(value: T | null | undefined | false) {
 export interface DialogPresence {
   open?: boolean;
   onOpenChangeComplete?: (open: boolean) => void;
+}
+
+/**
+ * A Dialog's props for its presence: open, told when its transition ends,
+ * and inert while it closes. A closing sheet is still on screen for its
+ * slide; inert, a second tap on what closed it (Remove, Save, a row) lands
+ * nowhere rather than doing it again, and the keyboard cannot reach it.
+ */
+export function dialogPresence({ open = true, onOpenChangeComplete }: DialogPresence) {
+  return { open, onOpenChangeComplete, ...(!open && { inert: "" }) };
 }

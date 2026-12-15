@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
 
-import { useDialogData } from "./useDialogData";
+import { dialogPresence, useDialogData } from "./useDialogData";
 
 describe("useDialogData", () => {
   it("is closed with nothing to show until there is something", () => {
@@ -102,5 +102,20 @@ describe("useDialogData", () => {
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.queryByText("curry")).not.toBeInTheDocument();
+  });
+});
+
+describe("dialogPresence", () => {
+  it("is open by default, and reachable", () => {
+    expect(dialogPresence({})).toEqual({ open: true, onOpenChangeComplete: undefined });
+  });
+
+  it("makes a closing dialog inert, so a second tap on it lands nowhere", () => {
+    const done = () => {};
+    expect(dialogPresence({ open: false, onOpenChangeComplete: done })).toEqual({
+      open: false,
+      onOpenChangeComplete: done,
+      inert: "",
+    });
   });
 });

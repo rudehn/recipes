@@ -553,6 +553,15 @@ describe("the old stylesheet's custom properties", () => {
  * preflight is turned on.
  */
 describe("design-system markup beside the old element rules", () => {
+  it("leaves no margin above a dialog's first words or below its last", () => {
+    expect(css).toMatch(
+      /\[data-slot="dialog-body"\] > :first-child\s*\{[^}]*margin-top:\s*0/,
+    );
+    expect(css).toMatch(
+      /\[data-slot="dialog-body"\] > :last-child\s*\{[^}]*margin-bottom:\s*0/,
+    );
+  });
+
   it("has no rule left for the old dialog", () => {
     expect(css).not.toMatch(/\.modal(?:-backdrop)?(?![\w-])/);
   });
@@ -602,5 +611,30 @@ describe("the old empty state", () => {
 describe("the old button rules", () => {
   it("are gone", () => {
     expect(css).not.toMatch(/\.(btn|icon-btn)(?![\w-])/);
+  });
+});
+
+/**
+ * A picker's search stays put above its list: the Dialog's body scrolls as a
+ * whole, so the search is held at its top while the rows scroll under it.
+ */
+describe("a picker's search", () => {
+  const rule = /\.modal-search\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+  it("stays at the top of the dialog while its list scrolls", () => {
+    expect(rule).toMatch(/position:\s*sticky/);
+    // Held flush with the body's edge, above the body's own 4px top
+    // padding: held at 0 it stopped 4px down, and the rows showed above it.
+    expect(rule).toMatch(/top:\s*calc\(-1 \* var\(--legacy-space-4\)\)/);
+    expect(rule).toMatch(/z-index:\s*var\(--legacy-z-raised\)/);
+  });
+
+  it("takes in the body's top padding, so no row shows above it and its ring is not cut", () => {
+    // Its ground is the dialog's bg-popover, set on the element (see
+    // RecipeBits.test.tsx): this sheet keeps to its own properties.
+    expect(rule).toMatch(/padding-top:\s*var\(--legacy-space-4\)/);
+    expect(css).toMatch(
+      /\.modal-search:first-child\s*\{[^}]*margin-top:\s*calc\(-1 \* var\(--legacy-space-4\)\)/,
+    );
   });
 });

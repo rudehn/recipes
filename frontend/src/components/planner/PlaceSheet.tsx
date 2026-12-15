@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import type { Meal, RecipeSummary } from "../../api";
 import { toISODate } from "../../dates";
-import type { DialogPresence } from "../../useDialogData";
+import { dialogPresence, type DialogPresence } from "../../useDialogData";
 import { CellChooser } from "./CellChooser";
 import type { CellRef } from "./placing";
 
@@ -53,11 +53,10 @@ export function PlaceSheet({
   return (
     <Dialog
       title={`Place ${recipe.title}`}
-      open={open}
+      {...dialogPresence({ open, onOpenChangeComplete })}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      onOpenChangeComplete={onOpenChangeComplete}
       footer={
         <Button className="place-sheet-place" variant="primary" disabled={!date || placing} onClick={place}>
           Place

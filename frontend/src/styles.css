@@ -424,6 +424,15 @@ fieldset:where(.min-w-0) {
    a design-system margin utility (a hint's -mt-1) still wins. */
 p:where(.text-muted-foreground) { margin: 0; }
 
+/* A dialog's words start under its title and end above its footer at the
+   component's own spacing. Preflight would zero the browser's 1em on a p,
+   ul or other block that opens or closes the body; without it the unmerge
+   question sat a line further from both. data-slot="dialog-body" is the
+   attribute the Dialog's body always renders. */
+[data-slot="dialog-body"] > :first-child { margin-top: 0; }
+
+[data-slot="dialog-body"] > :last-child { margin-bottom: 0; }
+
 /* ---------- Screen-reader text ---------- */
 
 /* Read out, never drawn: for words a screen reader needs and a sighted
@@ -3431,8 +3440,23 @@ body.has-install-hint .page {
 
 /* ---------- Dialog contents ---------- */
 
-/* A picker's search, above its list. */
-.modal-search { padding-bottom: var(--legacy-space-12); }
+/* A picker's search, above its list. The Dialog's body scrolls as a whole,
+   so the search is held at its top and covers the rows scrolling under it,
+   on the dialog's own ground (bg-popover, on the element: this sheet keeps
+   to its own properties). It takes in the body's 4px top padding, so no row
+   shows above it while it is held, and the field's focus ring is drawn on
+   the search's own ground. */
+.modal-search {
+  position: sticky;
+  /* Flush with the body's edge, above its padding: at 0 the rows showed in
+     that 4px above the held search. */
+  top: calc(-1 * var(--legacy-space-4));
+  z-index: var(--legacy-z-raised);
+  padding-top: var(--legacy-space-4);
+  padding-bottom: var(--legacy-space-12);
+}
+
+.modal-search:first-child { margin-top: calc(-1 * var(--legacy-space-4)); }
 
 .modal-search input { width: 100%; }
 

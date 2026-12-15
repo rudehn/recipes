@@ -11,7 +11,7 @@ import {
 } from "../api";
 import { ISSUE_LABELS } from "../issues";
 import { useDebounced } from "../useDebounced";
-import type { DialogPresence } from "../useDialogData";
+import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
 
 /** The reasons whose fix is editing the recipe line rather than choosing a food. */
@@ -278,11 +278,10 @@ export function FoodPickerModal({
   return (
     <Dialog
       title={`Food for “${line.name}”`}
-      open={open}
+      {...dialogPresence({ open, onOpenChangeComplete })}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      onOpenChangeComplete={onOpenChangeComplete}
       initialFocus={searchBox}
     >
       {uses && (
@@ -295,7 +294,7 @@ export function FoodPickerModal({
               )}: ${named.join(", ")}${unnamed > 0 ? ` and ${unnamed} more` : ""}.`}
         </p>
       )}
-      <div className="modal-search">
+      <div className="modal-search bg-popover">
         <input
           ref={searchBox}
           aria-label="Search foods"

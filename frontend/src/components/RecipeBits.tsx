@@ -6,7 +6,7 @@ import { chipsThatFit } from "../chipFit";
 import { descriptionParagraphs } from "../description";
 import { EMPTY_SEARCH, toFilters, type Search } from "../recipeSearch";
 import { useAppliedSearch } from "../useAppliedSearch";
-import type { DialogPresence } from "../useDialogData";
+import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { errorMessage, useLoad } from "../useLoad";
 import { RecipeSearchBox } from "./RecipeSearchBox";
 import { Chip, Chips } from "./ui";
@@ -173,14 +173,13 @@ export function RecipePickerModal({
     <Dialog
       title={title}
       className="recipe-picker-dialog"
-      open={open}
+      {...dialogPresence({ open, onOpenChangeComplete })}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      onOpenChangeComplete={onOpenChangeComplete}
       initialFocus={searchBox}
     >
-      <div className="modal-search">
+      <div className="modal-search bg-popover">
         <RecipeSearchBox
           inputRef={searchBox}
           quietFocus

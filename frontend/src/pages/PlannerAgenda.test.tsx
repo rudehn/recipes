@@ -7,9 +7,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { PHONE, WEEK_GRID } from "../layout";
+import { holdAnimations } from "../test/animations";
 import { HttpError, mockBackend, type MockRequest } from "../test/backend";
 import { plannedMeal, page, planCost, recipeSummary } from "../test/fixtures";
 import { MEAL_ORDER, loadedRange, onWednesday } from "../test/planner";
@@ -334,6 +335,7 @@ describe("PlannerPage", () => {
         // sheet, with it: focus has nowhere of its own to go back to.
         setViewportWidth(375);
         const errors = vi.spyOn(console, "error");
+        onTestFinished(() => errors.mockRestore());
         const meal = plannedMeal({ entry_id: 3, plan_date: "2026-07-30", recipe: curry });
         let meals = [meal];
         mockBackend({
@@ -360,7 +362,24 @@ describe("PlannerPage", () => {
           active === document.body || document.querySelector(".planner-page")!.contains(active),
         ).toBe(true);
         expect(errors).not.toHaveBeenCalled();
-        errors.mockRestore();
+      });
+
+      it("takes no second tap while the sheet slides out", async () => {
+        // A tap on Remove closes the sheet; until it has slid away, a second
+        // tap must not land on Remove again.
+        setViewportWidth(375);
+        holdAnimations();
+        const meal = plannedMeal({ entry_id: 3, plan_date: "2026-07-30", recipe: curry });
+        mockBackend({ "GET /api/meal-plan": [meal], "DELETE /api/meal-plan/:id": undefined });
+        const { user } = renderApp("/planner");
+
+        await user.click(await screen.findByRole("button", { name: "Weeknight chicken curry" }));
+        const dialog = await sheet("Thursday dinner");
+        await user.click(within(dialog).getByRole("button", { name: "Remove from Thursday" }));
+
+        // Still on screen, sliding out, and out of reach.
+        expect(dialog).toBeInTheDocument();
+        expect(dialog).toHaveAttribute("inert");
       });
 
       it("makes a label from the sheet and puts it on the meal", async () => {
@@ -709,6 +728,28 @@ describe("PlannerPage", () => {
         await new Promise((done) => setTimeout(done, 50));
         expect(search).toHaveAttribute("aria-expanded", "false");
         expect(within(picks).queryByText(/Searches you open a recipe from/)).not.toBeInTheDocument();
+      });
+
+      it("hands focus back to Picks once a pick's place sheet closes", async () => {
+        // The pick's row went with the Picks sheet, so the place sheet hands
+        // focus to the button that opened Picks rather than to nowhere.
+        setViewportWidth(375);
+        mockBackend({
+          "GET /api/meal-plan": [],
+          "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
+        });
+        const { user } = renderApp("/planner");
+        await screen.findByText("Jul 27 – Aug 2, 2026");
+
+        await user.click(screen.getByRole("button", { name: "Picks" }));
+        await user.click(
+          await within(await sheet("Picks")).findByRole("button", { name: /^Weeknight chicken curry/ }),
+        );
+        const place = await sheet("Place Weeknight chicken curry");
+        await user.click(within(place).getByRole("button", { name: "Close" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole("button", { name: "Picks" })).toHaveFocus());
       });
 
       it("places a pick on a day and meal from the picks sheet", async () => {

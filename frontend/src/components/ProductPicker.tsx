@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 
 import { api, type CostLine } from "../api";
 import { useDebounced } from "../useDebounced";
-import type { DialogPresence } from "../useDialogData";
+import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { ProductImage } from "./ProductImage";
 
@@ -70,14 +70,13 @@ export function ProductPickerModal({
   return (
     <Dialog
       title={`Product for “${line.name}”`}
-      open={open}
+      {...dialogPresence({ open, onOpenChangeComplete })}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      onOpenChangeComplete={onOpenChangeComplete}
       initialFocus={searchBox}
     >
-      <div className="modal-search">
+      <div className="modal-search bg-popover">
         <input
           ref={searchBox}
           aria-label="Search products"

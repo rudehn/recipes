@@ -14,7 +14,7 @@ import {
   type StapleSide,
 } from "../api";
 import { matchesSearch, proposeDirection } from "../ingredients";
-import type { DialogPresence } from "../useDialogData";
+import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { Banner } from "./ui";
 
@@ -72,11 +72,10 @@ export function MergeDialog({
   return (
     <Dialog
       title={chosen ? "Merge" : "Same as another ingredient"}
-      open={open}
+      {...dialogPresence({ open, onOpenChangeComplete })}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      onOpenChangeComplete={onOpenChangeComplete}
       initialFocus={chosen ? undefined : searchBox}
       footer={
         merge.preview && (
@@ -93,7 +92,7 @@ export function MergeDialog({
         <MergePreviewPanel merge={merge} onSwap={() => setChosen([chosen[1], chosen[0]])} />
       ) : (
         <>
-          <div className="modal-search">
+          <div className="modal-search bg-popover">
             <input
               ref={searchBox}
               aria-label="Find the ingredient"

@@ -31,7 +31,7 @@ import { RecipePickerModal } from "../components/RecipeBits";
 import { Banner, PageHead } from "../components/ui";
 import { PHONE, PICKS_PANEL, WEEK_GRID, below } from "../layout";
 import { useAction } from "../useAction";
-import { useDialogData } from "../useDialogData";
+import { dialogPresence, useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { useMediaQuery } from "../useMediaQuery";
 import { addDays, formatRange, startOfWeek, toISODate } from "../dates";
@@ -440,7 +440,7 @@ export default function PlannerPage() {
         <Dialog
           title="Picks"
           className="picks-sheet-dialog"
-          {...picksDialog.dialog}
+          {...dialogPresence(picksDialog.dialog)}
           initialFocus={picksSearch}
           onOpenChange={(open) => {
             if (!open) setPicksSheet(false);

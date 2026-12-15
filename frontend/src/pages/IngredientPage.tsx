@@ -24,7 +24,7 @@ import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
 import { useAction } from "../useAction";
 import { useAutoGrow } from "../useAutoGrow";
-import { useDialogData } from "../useDialogData";
+import { dialogPresence, useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -490,7 +490,7 @@ export default function IngredientPage() {
       {rereadDialog.data && (
         <Dialog
           title="Read the lines again"
-          {...rereadDialog.dialog}
+          {...dialogPresence(rereadDialog.dialog)}
           onOpenChange={(open) => {
             if (!open) setRereads(null);
           }}
@@ -531,7 +531,7 @@ export default function IngredientPage() {
       {unmergingShown && (
         <Dialog
           title={`Unmerge ${unmergingShown.name}?`}
-          {...unmergeDialog.dialog}
+          {...dialogPresence(unmergeDialog.dialog)}
           onOpenChange={(open) => {
             if (!open) setUnmerging(null);
           }}
