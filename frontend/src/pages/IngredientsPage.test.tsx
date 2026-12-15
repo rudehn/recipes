@@ -70,6 +70,20 @@ describe("IngredientsPage: staples", () => {
     expect(backend.requestsTo("GET /api/ingredients")).toHaveLength(2);
   });
 
+  it("names a new staple in a design-system text control, the height of Add beside it", async () => {
+    mockBackend({ "GET /api/ingredients": list() });
+    renderApp("/ingredients");
+    await screen.findByRole("heading", { name: "No staples yet" });
+    expect(screen.getByRole("textbox", { name: "Add a staple" })).toHaveClass("text-control");
+  });
+
+  it("searches in a design-system text control, the height of the view switcher beside it", async () => {
+    mockBackend({ "GET /api/ingredients": list() });
+    renderApp("/ingredients");
+    await screen.findByRole("heading", { name: "No staples yet" });
+    expect(screen.getByRole("searchbox", { name: "Search ingredients" })).toHaveClass("text-control");
+  });
+
   it("does nothing when the name is blank", async () => {
     const backend = mockBackend({ "GET /api/ingredients": list() });
     const { user } = renderApp("/ingredients");

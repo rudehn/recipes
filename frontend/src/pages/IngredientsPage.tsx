@@ -1,4 +1,4 @@
-import { Alert, Button, EmptyState, PageHeader, Switch, ToggleGroup } from "@rudehn/ui";
+import { Alert, Button, EmptyState, Input, PageHeader, Switch, ToggleGroup } from "@rudehn/ui";
 import { CircleCheck, Package } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -164,7 +164,7 @@ export default function IngredientsPage() {
                 { value: "look", label: `Needs a look ${lookCount}` },
               ]}
             />
-            <input
+            <Input
               className="searchbar"
               type="search"
               aria-label="Search ingredients"
@@ -241,7 +241,7 @@ function StaplesView({
       </p>
 
       <form className="pantry-add" onSubmit={submit}>
-        <input
+        <Input
           aria-label="Add a staple"
           placeholder="Add a staple, e.g. olive oil"
           value={name}

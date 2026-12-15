@@ -399,8 +399,9 @@ export default function RecipeFormPage() {
           {importMode === "link" ? (
             <>
               <div className="import-row">
-                <input
+                <Input
                   type="url"
+                  aria-label="Recipe link"
                   placeholder="Paste a recipe URL to import, e.g. https://www.budgetbytes.com/…"
                   value={importUrl}
                   onChange={(e) => setImportUrl(e.target.value)}

@@ -630,6 +630,12 @@ describe("RecipeFormPage: importing from a URL", () => {
     source_url: page,
   });
 
+  it("asks for the link in a design-system text control, the height of Import beside it", async () => {
+    formBackend({});
+    renderApp("/recipes/new");
+    expect(screen.getByPlaceholderText(/paste a recipe url/i)).toHaveClass("text-control");
+  });
+
   it("fills the form from the imported page", async () => {
     const backend = formBackend({ "POST /api/import/recipe": draft });
     const { user } = renderApp("/recipes/new");

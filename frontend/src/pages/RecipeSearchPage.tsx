@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, PageHeader } from "@rudehn/ui";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, PageHeader } from "@rudehn/ui";
 import { SearchX, Soup } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -107,8 +107,9 @@ export default function RecipeSearchPage() {
 
       <div className="import-box">
         <div className="import-row">
-          <input
+          <Input
             autoFocus
+            aria-label="What do you want to cook?"
             placeholder="What do you want to cook? e.g. banana bread"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

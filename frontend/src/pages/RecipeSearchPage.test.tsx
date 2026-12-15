@@ -54,6 +54,14 @@ describe("RecipeSearchPage", () => {
     expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
   });
 
+  it("asks in a design-system text control, the height of Search beside it", () => {
+    mockBackend({});
+    renderApp("/recipes/search");
+    const box = screen.getByRole("textbox", { name: /what do you want to cook/i });
+    expect(box).toHaveClass("text-control");
+    expect(box).toHaveFocus();
+  });
+
   it("searches the trimmed query", async () => {
     const backend = mockBackend({ "POST /api/import/search": [] });
     const { user } = renderApp("/recipes/search");
