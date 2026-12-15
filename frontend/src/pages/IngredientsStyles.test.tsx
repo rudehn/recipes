@@ -68,6 +68,104 @@ describe("the Staples view", () => {
   });
 });
 
+describe("the All view", () => {
+  const cumin = ingredientSummary({
+    key: "cumin",
+    name: "cumin",
+    note: "Toast it first.",
+    product: { status: "no_match", product: null },
+    problems: ["no_match", "merge"],
+  });
+  const all = list(cumin, ingredientSummary({ key: "rice", name: "rice" }), staple("salt"));
+
+  it.each<[string, string[], (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
+    [
+      "three ingredients, one with a note and two problems",
+      // The note's mark is NoteBadge's, which other screens still draw.
+      ["note-mark", "page-header"],
+      () => screen.findByRole("region", { name: "All ingredients" }),
+    ],
+    [
+      "a search that finds none",
+      ["page-header"],
+      async (user) => {
+        await user.type(await screen.findByRole("searchbox", { name: "Search ingredients" }), "zzz");
+        return screen.findByText("No ingredients match “zzz”.");
+      },
+    ],
+  ])("draws with no old class but the note's mark, and no browser margins, with %s", async (_, owned, reach) => {
+    mockBackend({ "GET /api/ingredients": all });
+    const { user } = renderApp("/ingredients?view=all");
+    await reach(user);
+
+    const main = screen.getByRole("main");
+    expect(oldClassesIn(main)).toEqual(owned);
+    expectNoBrowserMargins(main);
+  });
+});
+
+describe("a row in All and Needs a look", () => {
+  it("reaches into the card's padding by its fill's inset at the list's two ends", async () => {
+    const a = ingredientSummary({ key: "a", name: "a" });
+    mockBackend({ "GET /api/ingredients": list(a, ingredientSummary({ key: "b", name: "b" })) });
+    renderApp("/ingredients?view=all");
+
+    const rows = within(await screen.findByRole("region", { name: "All ingredients" })).getAllByRole("listitem");
+    // The link's -mx-2 px-2 py-2 fill sits 8px in from the card's sides; so
+    // it does above the first row and below the last, with their text 16px in.
+    expect(rows[0]).toHaveClass("first:-mt-2", "first:pt-0");
+    expect(rows.at(-1)).toHaveClass("last:-mb-2", "last:pb-0");
+  });
+});
+
+describe("Needs a look, by ingredient", () => {
+  const fries = ingredientSummary({
+    key: "waffle-fries",
+    name: "waffle fries",
+    product: { status: "no_match", product: null },
+    food: { status: "none", food: null },
+    problems: ["no_match", "no_food", "fix_line"],
+  });
+  const cumin = ingredientSummary({ key: "cumin", name: "cumin", problems: ["merge"] });
+  const ground = ingredientSummary({ key: "ground-cumin", name: "ground cumin", problems: ["merge"] });
+  const looking = {
+    ingredients: [cumin, ground, fries],
+    suggestions: [mergeSuggestion(), mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })],
+  };
+
+  it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
+    [
+      "suggestions and all three groups",
+      { "GET /api/ingredients": looking },
+      () => screen.findByRole("region", { name: "Recipe lines to fix" }),
+    ],
+    [
+      "nothing to look at",
+      { "GET /api/ingredients": list(ingredientSummary()) },
+      () => screen.findByRole("heading", { name: "Nothing needs a look" }),
+    ],
+    [
+      "a dismissal refused",
+      {
+        "GET /api/ingredients": looking,
+        "POST /api/ingredients/suggestions/dismiss": new HttpError(502, "The server is having a moment."),
+      },
+      async (user) => {
+        await user.click((await screen.findAllByRole("button", { name: "Not the same" }))[0]);
+        return screen.findByRole("alert");
+      },
+    ],
+  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+    mockBackend(routes);
+    const { user } = renderApp("/ingredients?view=look");
+    await reach(user);
+
+    const main = screen.getByRole("main");
+    expect(oldClassesIn(main)).toEqual(["page-header"]);
+    expectNoBrowserMargins(main);
+  });
+});
+
 describe("the Ingredients page", () => {
   const cumin = ingredientSummary({ key: "cumin", name: "cumin", note: "Toast it first.", problems: ["merge"] });
   const ground = ingredientSummary({ key: "ground-cumin", name: "ground cumin", problems: ["merge"] });
@@ -79,17 +177,12 @@ describe("the Ingredients page", () => {
     problems: ["no_match", "no_food", "fix_line"],
   });
 
-  // The allow-list shrinks as each view moves: All and Needs a look keep
-  // theirs until Tasks 4 and 5.
+  // The allow-list shrinks as each view moves: Needs a look by recipe keeps
+  // RecipeAttentionList's until Task 5, which this grouping does not draw.
   it.each([
-    // IngredientRow's (note-mark is its NoteBadge's).
-    ["All", "/ingredients?view=all", ["ingredient-entry", "issue-tag", "meta", "name", "note-mark", "page-header", "tags"]],
-    [
-      // LookView's groups, IngredientRow's rows, SuggestionRow's row and answers.
-      "Needs a look",
-      "/ingredients?view=look",
-      ["answers", "ingredient-entry", "ingredient-group", "issue-tag", "meta", "name", "page-header", "suggestion-row", "tags"],
-    ],
+    // The note's mark is NoteBadge's, which other screens still draw.
+    ["All", "/ingredients?view=all", ["note-mark", "page-header"]],
+    ["Needs a look", "/ingredients?view=look", ["page-header"]],
   ])("renders no old class but the ones its unmoved parts still own, in %s", async (_, path, owned) => {
     mockBackend({
       "GET /api/ingredients": { ingredients: [cumin, staple("flour"), ground, fries], suggestions: [mergeSuggestion()] },

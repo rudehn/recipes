@@ -375,7 +375,15 @@ describe("IngredientPage: unmerging", () => {
 describe("IngredientPage: suggested merges", () => {
   it("lists what it might be the same as, and opens the preview for one", async () => {
     const backend = mockBackend({
-      "GET /api/ingredients/:key": { ...cumin, merged: [], also_called: [], suggestions: [mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })] },
+      "GET /api/ingredients/:key": {
+        ...cumin,
+        merged: [],
+        also_called: [],
+        suggestions: [
+          mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" }),
+          mergeSuggestion({ from_key: "ground-cumin", from_name: "ground cumin" }),
+        ],
+      },
       "GET /api/ingredients": { ingredients: [], suggestions: [] },
       "POST /api/ingredients/merges/preview": {
         from_key: "cumin-seed", from_name: "cumin seed", to_key: "cumin", to_name: "cumin",
@@ -385,7 +393,12 @@ describe("IngredientPage: suggested merges", () => {
     const { user } = renderApp("/ingredients/cumin");
 
     const group = await screen.findByRole("region", { name: "Might be the same as" });
-    await user.click(within(group).getByRole("button", { name: "Merge" }));
+    const rows = within(group).getAllByRole("listitem");
+    expect(rows.map((row) => within(row).getByText(/look like the same thing/).textContent)).toEqual([
+      "Cumin seed and cumin look like the same thing to buy.",
+      "Ground cumin and cumin look like the same thing to buy.",
+    ]);
+    await user.click(within(rows[0]).getByRole("button", { name: "Merge" }));
 
     expect(await screen.findByText("Merge cumin seed into cumin")).toBeInTheDocument();
     expect(backend.requestsTo("POST /api/ingredients/merges/preview")[0].body).toEqual({

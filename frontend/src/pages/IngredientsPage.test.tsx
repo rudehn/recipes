@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { IngredientSummary } from "../api";
+import { summaryLine } from "../ingredients";
 import { HttpError, mockBackend } from "../test/backend";
 import {
   ingredientSummary,
@@ -497,6 +498,44 @@ describe("IngredientsPage: views", () => {
     expect(screen.getByText("No ingredients match “saffron”.")).toBeInTheDocument();
     expect(screen.queryByText("No staples yet")).not.toBeInTheDocument();
   });
+
+  it("lists every ingredient in one card, each row a link to its page", async () => {
+    mockBackend({ "GET /api/ingredients": list(cumin, fries, staple("rice")) });
+    renderApp("/ingredients?view=all");
+
+    const card = await screen.findByRole("region", { name: "All ingredients" });
+    expect(within(card).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(card).getByRole("link", { name: /cumin/ })).toHaveAttribute("href", "/ingredients/cumin");
+  });
+
+  it("names each problem in its own badge", async () => {
+    const dup = ingredientSummary({
+      key: "cumin",
+      name: "cumin",
+      product: { status: "no_match", product: null },
+      problems: ["no_match", "merge"],
+    });
+    mockBackend({ "GET /api/ingredients": list(dup) });
+    renderApp("/ingredients?view=all");
+
+    const card = await screen.findByRole("region", { name: "All ingredients" });
+    const row = within(card).getByRole("link", { name: /cumin/ });
+    // Each its own element: the old tags ran together as one line of amber text.
+    expect(within(row).getByText("no match")).toBeInTheDocument();
+    expect(within(row).getByText("might be a duplicate")).toBeInTheDocument();
+    expect(within(row).getByText("no match")).not.toBe(within(row).getByText("might be a duplicate"));
+  });
+
+  it("lets a long ingredient name wrap inside its row", async () => {
+    const longName = "Supercalifragilisticexpialidocious" + "flour";
+    const long = ingredientSummary({ key: "long", name: longName });
+    mockBackend({ "GET /api/ingredients": list(long) });
+    renderApp("/ingredients?view=all");
+
+    const row = await screen.findByRole("link", { name: new RegExp(longName) });
+    expect(within(row).getByText(longName)).toHaveClass("min-w-0", "wrap-anywhere");
+    expect(within(row).getByText(summaryLine(long))).toHaveClass("wrap-anywhere");
+  });
 });
 
 describe("IngredientsPage: suggested merges", () => {
@@ -551,6 +590,84 @@ describe("IngredientsPage: suggested merges", () => {
 
     await screen.findByRole("region", { name: "Might be the same" });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps keyboard focus in the suggestions when one is turned down", async () => {
+    const seed = mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" });
+    let offered = [suggestion, seed];
+    mockBackend({
+      "GET /api/ingredients": () => ({ ingredients: [cumin, ground], suggestions: offered }),
+      "POST /api/ingredients/suggestions/dismiss": () => {
+        offered = [seed];
+        return undefined;
+      },
+    });
+    const { user } = renderApp("/ingredients?view=look");
+    const group = await screen.findByRole("region", { name: "Might be the same" });
+
+    within(group).getAllByRole("button", { name: "Not the same" })[0].focus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(within(group).getAllByRole("listitem")).toHaveLength(1));
+    expect(screen.getByRole("button", { name: "Not the same" })).toHaveFocus();
+  });
+
+  it("moves focus to the suggestion before when the last one in the list is turned down", async () => {
+    const seed = mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" });
+    let offered = [suggestion, seed];
+    mockBackend({
+      "GET /api/ingredients": () => ({ ingredients: [cumin, ground], suggestions: offered }),
+      "POST /api/ingredients/suggestions/dismiss": () => {
+        offered = [suggestion];
+        return undefined;
+      },
+    });
+    const { user } = renderApp("/ingredients?view=look");
+    const group = await screen.findByRole("region", { name: "Might be the same" });
+
+    within(group).getAllByRole("button", { name: "Not the same" })[1].focus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(within(group).getAllByRole("listitem")).toHaveLength(1));
+    expect(within(group).getByRole("listitem")).toHaveTextContent("Ground cumin and cumin");
+    expect(screen.getByRole("button", { name: "Not the same" })).toHaveFocus();
+  });
+
+  it("moves focus to the Show switcher when the last suggestion is turned down", async () => {
+    let offered = [suggestion];
+    mockBackend({
+      "GET /api/ingredients": () => ({ ingredients: [cumin, ground], suggestions: offered }),
+      "POST /api/ingredients/suggestions/dismiss": () => {
+        offered = [];
+        return undefined;
+      },
+    });
+    const { user } = renderApp("/ingredients?view=look");
+    await screen.findByRole("region", { name: "Might be the same" });
+
+    screen.getByRole("button", { name: "Not the same" }).focus();
+    await user.keyboard("{Enter}");
+
+    await screen.findByRole("heading", { name: "Nothing needs a look" });
+    expect(screen.getByRole("button", { name: "Needs a look 0" })).toHaveFocus();
+  });
+
+  it("reports a merge that could not be turned down in its card", async () => {
+    mockBackend({
+      "GET /api/ingredients": { ingredients: [cumin, ground], suggestions: [suggestion] },
+      "POST /api/ingredients/suggestions/dismiss": new HttpError(502, "The server is having a moment."),
+    });
+    const { user } = renderApp("/ingredients?view=look");
+    const group = await screen.findByRole("region", { name: "Might be the same" });
+
+    await user.click(screen.getByRole("button", { name: "Not the same" }));
+
+    const alert = await within(group).findByRole("alert");
+    expect(alert).toHaveTextContent("The server is having a moment.");
+    // First in the card's column, before the questions it is about.
+    expect(alert.compareDocumentPosition(within(group).getByRole("list"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("merges one through the ingredient's page", async () => {

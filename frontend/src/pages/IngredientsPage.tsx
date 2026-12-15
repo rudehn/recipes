@@ -1,5 +1,6 @@
 import {
   Alert,
+  Badge,
   Button,
   Card,
   CardHeader,
@@ -58,6 +59,9 @@ function storedLookBy(): LookBy {
 /** The line a search that finds nothing leaves in a view's place. */
 const NO_MATCH = "m-0 py-8 text-center text-sm text-muted-foreground";
 
+/** A suggested merge's identity, for its row's key and its "Not the same". */
+const suggestionKey = (s: MergeSuggestion) => `${s.from_key}|${s.to_key}`;
+
 /** Whether anything about an ingredient needs a look, merges aside. */
 const needsLook = (item: IngredientSummary) => item.problems.some((p) => p !== "merge");
 
@@ -94,6 +98,14 @@ export default function IngredientsPage() {
     if (el) switches.current.set(key, el);
     else switches.current.delete(key);
   }, []);
+  // A suggestion turned down leaves the list once it reloads; focus goes to
+  // a neighbour's "Not the same", or to the view switcher when none is left.
+  const dismissButtons = useRef(new Map<string, HTMLElement>());
+  const keepDismiss = useCallback((key: string, el: HTMLElement | null) => {
+    if (el) dismissButtons.current.set(key, el);
+    else dismissButtons.current.delete(key);
+  }, []);
+  const viewSwitcher = useRef<HTMLDivElement>(null);
   const [params] = useSearchParams();
   // A link may ask for a view ("Needs a look" from the recipe box); otherwise
   // the page opens where this device left it.
@@ -172,8 +184,20 @@ export default function IngredientsPage() {
     return added;
   }
 
-  async function dismiss(from: string, to: string) {
-    if (await runSuggestions(() => api.dismissSuggestion(from, to))) reload();
+  async function dismiss(suggestion: MergeSuggestion) {
+    const offered = data?.suggestions ?? [];
+    const at = offered.findIndex((s) => suggestionKey(s) === suggestionKey(suggestion));
+    const after = offered[at + 1];
+    const before = at > 0 ? offered[at - 1] : undefined;
+    if (await runSuggestions(() => api.dismissSuggestion(suggestion.from_key, suggestion.to_key))) {
+      refocus(
+        () =>
+          (after && dismissButtons.current.get(suggestionKey(after))) ||
+          (before && dismissButtons.current.get(suggestionKey(before))) ||
+          viewSwitcher.current?.querySelector<HTMLElement>('[aria-pressed="true"]'),
+      );
+      reload();
+    }
   }
 
   return (
@@ -206,6 +230,7 @@ export default function IngredientsPage() {
           <>
             <div className="flex flex-wrap items-center gap-3">
               <ToggleGroup
+                ref={viewSwitcher}
                 label="Show"
                 fill={phone}
                 value={view}
@@ -261,30 +286,31 @@ export default function IngredientsPage() {
                 onAdd={addStaple}
               />
             )}
-            {/* All and Needs a look keep the old stylesheet's flow, one block
-                each, until they move onto the column themselves. */}
-            {view === "all" && (
-              <div>
-                {shown.map((item) => (
-                  <IngredientRow key={item.key} item={item} />
-                ))}
-              </div>
+            {view === "all" && shown.length > 0 && (
+              <Card as="section" aria-label="All ingredients">
+                <ul className={CARD_LIST}>
+                  {shown.map((item) => (
+                    <IngredientRow key={item.key} item={item} />
+                  ))}
+                </ul>
+              </Card>
             )}
+            {/* By recipe keeps the old stylesheet's flow, one block, until it
+                moves onto the column itself. */}
             {view === "look" && lookBy === "recipe" && (
               <div>
                 <LookByRecipe query={query} />
               </div>
             )}
             {view === "look" && lookBy === "ingredient" && (
-              <div>
-                <LookView
-                  items={shown}
-                  suggestions={query.trim() ? [] : data.suggestions}
-                  query={query}
-                  error={suggestions.error}
-                  onDismiss={dismiss}
-                />
-              </div>
+              <LookView
+                items={shown}
+                suggestions={query.trim() ? [] : data.suggestions}
+                query={query}
+                error={suggestions.error}
+                keepDismiss={keepDismiss}
+                onDismiss={dismiss}
+              />
             )}
           </>
         )}
@@ -420,24 +446,39 @@ function StapleGroup({
   );
 }
 
+/**
+ * A row in All and Needs a look: the name, one muted line, then a badge for
+ * each problem. The whole row is the link, its hover fill and focus ring
+ * reaching a little past the text, inside the card's padding. The first and
+ * last rows reach into that padding by the fill's own inset, so their text
+ * sits off the header and the card's edge as other cards' rows do, and the
+ * fill stands as far in from the card's edge above and below as at its sides.
+ */
 function IngredientRow({ item }: { item: IngredientSummary }) {
   return (
-    <Link to={`/ingredients/${item.key}`} className="ingredient-entry">
-      <span className="name">
-        {item.name}
-        {item.note && <NoteBadge />}
-      </span>
-      <span className="meta">{summaryLine(item)}</span>
-      {item.problems.length > 0 && (
-        <span className="tags">
-          {item.problems.map((problem) => (
-            <span key={problem} className="issue-tag">
-              {PROBLEM_LABELS[problem]}
-            </span>
-          ))}
+    <li className="py-1 first:-mt-2 first:pt-0 last:-mb-2 last:pb-0">
+      <Link
+        to={`/ingredients/${item.key}`}
+        className="-mx-2 flex flex-col gap-1 rounded-md px-2 py-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        {/* Inline, so the note's mark follows the name's last word when a
+            long name wraps, rather than standing off at the row's end. */}
+        <span className="min-w-0 text-sm font-medium wrap-anywhere">
+          {item.name}
+          {item.note && <NoteBadge className="ms-1.5" />}
         </span>
-      )}
-    </Link>
+        <span className="text-sm text-pretty text-muted-foreground wrap-anywhere">{summaryLine(item)}</span>
+        {item.problems.length > 0 && (
+          <span className="flex flex-wrap gap-1.5">
+            {item.problems.map((problem) => (
+              <Badge key={problem} variant="warning">
+                {PROBLEM_LABELS[problem]}
+              </Badge>
+            ))}
+          </span>
+        )}
+      </Link>
+    </li>
   );
 }
 
@@ -451,6 +492,7 @@ function LookView({
   suggestions,
   query,
   error,
+  keepDismiss,
   onDismiss,
 }: {
   items: IngredientSummary[];
@@ -458,7 +500,9 @@ function LookView({
   query: string;
   /** Why the last "Not the same" did not go through. */
   error: string | null;
-  onDismiss: (from: string, to: string) => void;
+  /** Keeps each suggestion's "Not the same" by its key, for focus to move to a neighbour's. */
+  keepDismiss: (key: string, el: HTMLElement | null) => void;
+  onDismiss: (suggestion: MergeSuggestion) => void;
 }) {
   const groups = PROBLEM_GROUPS.map(
     ([problem, heading]) => [heading, items.filter((i) => i.problems.includes(problem))] as const,
@@ -478,38 +522,45 @@ function LookView({
   return (
     <>
       {suggestions.length > 0 && (
-        <section className="ingredient-group" aria-label="Might be the same">
-          <h2>Might be the same</h2>
-          {error && (
-            <Alert variant="destructive" className="max-w-none">
-              {error}
-            </Alert>
-          )}
-          {suggestions.map((s) => (
-            <SuggestionRow
-              key={`${s.from_key}|${s.to_key}`}
-              suggestion={s}
-              merge={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  render={<Link to={`/ingredients/${s.from_key}?merge=${encodeURIComponent(s.to_key)}`} />}
-                >
-                  Merge
-                </Button>
-              }
-              onDismiss={() => onDismiss(s.from_key, s.to_key)}
-            />
-          ))}
-        </section>
+        <Card as="section" aria-label="Might be the same">
+          <CardHeader title="Might be the same" />
+          <div className="flex flex-col gap-3">
+            {error && (
+              <Alert variant="destructive" className="max-w-none">
+                {error}
+              </Alert>
+            )}
+            <ul className={CARD_LIST}>
+              {suggestions.map((s) => (
+                <SuggestionRow
+                  key={suggestionKey(s)}
+                  suggestion={s}
+                  merge={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      render={<Link to={`/ingredients/${s.from_key}?merge=${encodeURIComponent(s.to_key)}`} />}
+                    >
+                      Merge
+                    </Button>
+                  }
+                  dismissRef={(el) => keepDismiss(suggestionKey(s), el)}
+                  onDismiss={() => onDismiss(s)}
+                />
+              ))}
+            </ul>
+          </div>
+        </Card>
       )}
       {groups.map(([heading, found]) => (
-        <section key={heading} className="ingredient-group" aria-label={heading}>
-          <h2>{heading}</h2>
-          {found.map((item) => (
-            <IngredientRow key={item.key} item={item} />
-          ))}
-        </section>
+        <Card as="section" key={heading} aria-label={heading}>
+          <CardHeader title={heading} />
+          <ul className={CARD_LIST}>
+            {found.map((item) => (
+              <IngredientRow key={item.key} item={item} />
+            ))}
+          </ul>
+        </Card>
       ))}
     </>
   );

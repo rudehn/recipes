@@ -4433,38 +4433,6 @@ body.has-install-hint .page {
 
 /* ---------- Pantry ---------- */
 
-.ingredient-group h2 {
-  font-family: var(--legacy-font-body);
-  font-size: var(--legacy-text-2xs);
-  font-weight: var(--legacy-weight-semibold);
-  letter-spacing: var(--legacy-tracking-caps);
-  text-transform: uppercase;
-  color: var(--legacy-muted);
-  margin: var(--legacy-space-20) 0 var(--legacy-space-8);
-}
-
-/* A row in All and Needs a look: the name, one muted line, then its tags.
-   Not .ingredient-row, which is the recipe form's row of amount, unit, name
-   and delete button, and would lay these out in that form's columns. */
-.ingredient-entry {
-  display: grid;
-  gap: var(--legacy-space-2);
-  padding: var(--legacy-space-12) var(--legacy-space-4);
-  border-bottom: 1px solid var(--legacy-line);
-}
-
-.ingredient-entry:hover { background: var(--legacy-surface-2); }
-
-.ingredient-entry .name { font-weight: var(--legacy-weight-semibold); }
-
-.ingredient-entry .meta {
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-sm);
-  overflow-wrap: anywhere;
-}
-
-.ingredient-entry .tags { display: flex; flex-wrap: wrap; gap: var(--legacy-space-6); }
-
 .ingredient-layout { max-width: var(--legacy-width-compact); }
 
 .ingredient-layout section + section { margin-top: var(--legacy-space-16); }
@@ -4524,28 +4492,6 @@ body.has-install-hint .page {
    to each other, floating between two groups. Further off what is above
    it, each question heads its own answers. */
 .merge-changes > li:has([role="radiogroup"]) { margin-top: var(--legacy-space-20); }
-
-.suggestion-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--legacy-space-8) var(--legacy-space-12);
-  padding: var(--legacy-space-12) var(--legacy-space-4);
-  border-bottom: 1px solid var(--legacy-line);
-}
-
-.suggestion-row .answers { display: flex; gap: var(--legacy-space-8); }
-
-/* On an ingredient's page the questions sit in a card, on its edges like
-   its other lines, and the card's own edge closes the last one: inset and
-   ruled as on the list, they started a step in from the heading above and
-   left a stray rule just inside the card's bottom edge. */
-.suggestions-card .suggestion-row { padding-inline: 0; }
-
-.suggestions-card .suggestion-row:nth-child(1 of .suggestion-row) { padding-top: 0; }
-
-.suggestions-card .suggestion-row:last-child { padding-bottom: 0; border-bottom: none; }
 
 /* On the text's baseline, so the smaller issue tag reads as part of the
    line rather than floating a little above it. */
@@ -5530,9 +5476,6 @@ button.note-mark { cursor: pointer; }
   background: var(--legacy-green-soft);
   color: var(--legacy-green-ink);
 }
-
-/* The badge on a row of the Ingredients list sits after the name the same way. */
-.ingredient-entry .note-mark { margin-inline-start: var(--legacy-space-6); }
 
 /* A tap target the size of a fingertip, without growing the mark itself. */
 button.note-mark::after {

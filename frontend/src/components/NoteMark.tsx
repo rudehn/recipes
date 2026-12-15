@@ -186,9 +186,9 @@ export function InfoMark({
  * as on the Ingredients list: a button inside a link is not allowed, and the
  * note is one tap away on the page the row opens.
  */
-export function NoteBadge() {
+export function NoteBadge({ className }: { className?: string }) {
   return (
-    <span className="note-mark" role="img" aria-label="Has a note">
+    <span className={className ? `note-mark ${className}` : "note-mark"} role="img" aria-label="Has a note">
       !
     </span>
   );

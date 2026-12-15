@@ -312,24 +312,13 @@ describe("the ingredient list", () => {
 });
 
 /**
- * A row on the Ingredients page, in All and Needs a look. It once shared
- * .ingredient-row with the recipe form, whose row is a grid of amount, unit,
- * name and delete button - so a name sat in the 90px amount column on a
- * laptop and under its own tags on a phone. jsdom lays out neither, so what
- * is assertable is that the two rows no longer share a class.
+ * A row on the Ingredients page, in All and Needs a look, and a suggested
+ * merge on both Ingredients pages: drawn in Tailwind in a card's list, so no
+ * rule of the old sheet is left for them.
  */
 describe("a row on the Ingredients page", () => {
-  const page = readFileSync(resolve(process.cwd(), "src/pages/IngredientsPage.tsx"), "utf8");
-
-  it("has a class of its own rather than the recipe form's row", () => {
-    expect(page).not.toMatch(/className="ingredient-row"/);
-    expect(page).toMatch(/className="ingredient-entry"/);
-  });
-
-  it("is a stack, with no columns of its own", () => {
-    const rules = [...css.matchAll(/(?:^|\n)\s*\.ingredient-entry\s*\{([^}]*)\}/g)];
-    expect(rules.length).toBeGreaterThan(0);
-    for (const [, body] of rules) expect(body).not.toMatch(/grid-template/);
+  it("has no rule left for the All and Needs a look rows", () => {
+    expect(css).not.toMatch(/\.(ingredient-entry|ingredient-group|suggestion-row|suggestions-card)\b/);
   });
 });
 
@@ -426,21 +415,6 @@ describe("an ingredient's panels", () => {
   it("underline each recipe line, which opens the recipe at it", () => {
     // In plain ink the line read as text that happened to have a Fix button.
     expect(css).toMatch(/\.ingredient-lines \.line a\s*\{[^}]*text-decoration:\s*underline/);
-  });
-
-  /**
-   * The suggested merges are the list page's rows, which are inset and
-   * ruled off; in a card that started them a step in from the heading and
-   * left a stray rule just inside the card's bottom edge.
-   */
-  it("hold the suggested merges on their own edges, with no rule under the last", () => {
-    expect(css).toMatch(/\.suggestions-card \.suggestion-row\s*\{[^}]*padding-inline:\s*0/);
-    // The first question, not the card body's first child: the heading's
-    // sentence can come before it.
-    expect(css).toMatch(
-      /\.suggestions-card \.suggestion-row:nth-child\(1 of \.suggestion-row\)\s*\{[^}]*padding-top:\s*0/,
-    );
-    expect(css).toMatch(/\.suggestions-card \.suggestion-row:last-child\s*\{[^}]*border-bottom:\s*none/);
   });
 
   /**

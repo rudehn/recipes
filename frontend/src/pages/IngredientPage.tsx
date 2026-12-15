@@ -12,6 +12,7 @@ import {
   type IngredientLine,
   type Reread,
 } from "../api";
+import { CARD_LIST } from "../cardList";
 import { LineFixer } from "../components/LineFixer";
 import { LoadFailure } from "../components/LoadError";
 import { MergeDialog, type Merged } from "../components/MergeDialog";
@@ -423,24 +424,22 @@ export default function IngredientPage() {
       </Card>
 
       {data.suggestions.length > 0 && (
-        <Card as="section" aria-label="Might be the same as" className="suggestions-card">
+        <Card as="section" aria-label="Might be the same as">
           <CardHeader title="Might be the same as" />
-          {data.suggestions.map((s) => (
-            <SuggestionRow
-              key={`${s.from_key}|${s.to_key}`}
-              suggestion={s}
-              merge={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMerging([s.from_key, s.to_key])}
-                >
-                  Merge
-                </Button>
-              }
-              onDismiss={() => change(() => api.dismissSuggestion(s.from_key, s.to_key))}
-            />
-          ))}
+          <ul className={CARD_LIST}>
+            {data.suggestions.map((s) => (
+              <SuggestionRow
+                key={`${s.from_key}|${s.to_key}`}
+                suggestion={s}
+                merge={
+                  <Button variant="outline" size="sm" onClick={() => setMerging([s.from_key, s.to_key])}>
+                    Merge
+                  </Button>
+                }
+                onDismiss={() => change(() => api.dismissSuggestion(s.from_key, s.to_key))}
+              />
+            ))}
+          </ul>
         </Card>
       )}
 
