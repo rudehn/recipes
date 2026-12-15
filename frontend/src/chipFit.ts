@@ -66,7 +66,7 @@ export function cardTagsThatFit(row: HTMLElement, total: number): number {
   return chipsThatFit({
     widths: chips
       .slice(0, -1)
-      .map((chip) => naturalWidth(chip, chip.firstElementChild as HTMLElement | null)),
+      .map((chip) => naturalWidth(chip, chip.firstElementChild)),
     total,
     plus: chips[chips.length - 1].offsetWidth,
     gap: parseFloat(getComputedStyle(row).columnGap) || 0,
