@@ -1,6 +1,6 @@
 import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, TextLink } from "@rudehn/ui";
 import { Pencil, ShoppingCart, Tag, Trash2 } from "lucide-react";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
@@ -9,6 +9,7 @@ import { formatWhen } from "../dates";
 import { below, PHONE } from "../layout";
 import { useAction } from "../useAction";
 import { useMediaQuery } from "../useMediaQuery";
+import { useRefocus } from "../useRefocus";
 import { errorMessage, useLoad } from "../useLoad";
 
 /**
@@ -40,13 +41,7 @@ export default function SettingsPage() {
   // what took the button's place, once the reloaded status has drawn it.
   const changeStoreButton = useRef<HTMLButtonElement>(null);
   const zipField = useRef<HTMLInputElement>(null);
-  const [refocus, setRefocus] = useState<"change store" | "zip" | null>(null);
-  useEffect(() => {
-    const target = refocus === "change store" ? changeStoreButton.current : refocus === "zip" ? zipField.current : null;
-    if (!target) return;
-    target.focus();
-    setRefocus(null);
-  }, [refocus, status]);
+  const refocus = useRefocus();
 
   async function search(e: React.FormEvent) {
     e.preventDefault();
@@ -76,7 +71,7 @@ export default function SettingsPage() {
     if (await action.run(() => api.selectStore(store.location_id))) {
       setResults(null);
       setZip("");
-      setRefocus("change store");
+      refocus(() => changeStoreButton.current);
       reload();
     }
   }
@@ -84,7 +79,7 @@ export default function SettingsPage() {
   async function changeStore() {
     if (await action.run(() => api.clearStore())) {
       setResults(null);
-      setRefocus("zip");
+      refocus(() => zipField.current);
       reload();
     }
   }
@@ -264,21 +259,14 @@ function LabelsPanel() {
   // it is on screen again (after a save, once the list holds the new name).
   // Deleting a label unmounts its row, so focus goes on down the list: the
   // next label's Rename, or the previous one's after the last, or once none
-  // is left, the note that says so ("empty").
+  // is left, the note that says so.
   const renameButtons = useRef(new Map<number, HTMLButtonElement>());
   const emptyNote = useRef<HTMLParagraphElement>(null);
-  const [refocus, setRefocus] = useState<number | "empty" | null>(null);
-  useEffect(() => {
-    const target =
-      refocus === "empty" ? emptyNote.current : refocus === null ? undefined : renameButtons.current.get(refocus);
-    if (!target) return;
-    target.focus();
-    setRefocus(null);
-  }, [refocus, renaming, labels]);
+  const refocus = useRefocus();
 
   function closeRename(label: LabelUsage) {
     setRenaming(null);
-    setRefocus(label.id);
+    refocus(() => renameButtons.current.get(label.id));
   }
 
   async function rename(label: LabelUsage) {
@@ -298,7 +286,7 @@ function LabelsPanel() {
     if (await action.run(() => api.deleteLabel(label.id))) {
       const at = labels?.indexOf(label) ?? -1;
       const neighbour = labels?.[at + 1] ?? labels?.[at - 1];
-      setRefocus(neighbour?.id ?? "empty");
+      refocus(() => (neighbour ? renameButtons.current.get(neighbour.id) : emptyNote.current));
       reload();
     }
   }
