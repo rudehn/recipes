@@ -1,7 +1,6 @@
 import { Button, PageHeader } from "@rudehn/ui";
 import { Link } from "react-router-dom";
 
-import { Chip, Chips } from "../components/ui";
 import tokenGroups, { type Token, type TokenGroup } from "virtual:design-tokens";
 
 /**
@@ -116,14 +115,6 @@ export default function StyleguidePage() {
           </Button>
         }
       />
-
-      <Section title="Chips">
-        <Chips>
-          <Chip>Neutral</Chip>
-          <Chip tone="accent">Accent</Chip>
-          <Chip tone="green">Green</Chip>
-        </Chips>
-      </Section>
 
       {groups.map((group) => (
         <Section key={group.name} title={group.name}>

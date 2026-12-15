@@ -1,3 +1,4 @@
+import { Chip } from "@rudehn/ui";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, ReactNode, Ref } from "react";
 
@@ -6,7 +7,6 @@ import type { RecentSearch, SearchSuggestions } from "../api";
 import { EMPTY_SEARCH, describe, toFilters, tokensOf, without } from "../recipeSearch";
 import type { Search, Token } from "../recipeSearch";
 import { useDebounced } from "../useDebounced";
-import { Chip } from "./ui";
 
 /** Room left under the dropdown when it is scrolled into sight. */
 const LIST_CLEARANCE = 8;
@@ -383,24 +383,17 @@ export function RecipeSearchBox({
             // An ingredient by its key: its name can arrive late, and two
             // ingredients can share one.
             key={t.kind === "ingredient" ? `ingredient:${t.key}` : `${t.kind}:${tokenLabel(t)}`}
-            tone={t.kind === "sale" ? "accent" : "green"}
             className="recipe-search-token"
             title={tokenLabel(t)}
+            removeLabel={`Remove ${tokenLabel(t)}`}
+            onRemove={() => {
+              onChange(without(search, t));
+              input.current?.focus();
+            }}
           >
             <span className="recipe-search-token-name">
               {t.kind === "ingredient" ? `🥕 ${t.name}` : tokenLabel(t)}
             </span>
-            <button
-              type="button"
-              className="tag-input-remove"
-              aria-label={`Remove ${tokenLabel(t)}`}
-              onClick={() => {
-                onChange(without(search, t));
-                input.current?.focus();
-              }}
-            >
-              ✕
-            </button>
           </Chip>
         ))}
         <input

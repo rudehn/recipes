@@ -14,7 +14,19 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { Button, Card, CardHeader, Dialog, EmptyState, Fieldset, Input, PageHeader, Textarea } from "@rudehn/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Chip,
+  Dialog,
+  EmptyState,
+  Fieldset,
+  Input,
+  PageHeader,
+  Textarea,
+} from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -42,9 +54,47 @@ describe("a design-system title", () => {
 });
 
 /**
- * The old dialog's own rules put its words on the header's edges, scrolling
- * inside it, and kept a phone sheet's last row clear of the home indicator.
- * The design system's Dialog does all three itself.
+ * A card's tags are Badges in a row of the card's own: the row's rules reach
+ * each one as a child, and TagChips measures the name inside the first.
+ */
+describe("a design-system Badge", () => {
+  it("is the element given the class and title, its content its children", () => {
+    render(
+      <div className="card-tags">
+        <Badge variant="success" icon={false} className="spare" title="spicy, weeknight">
+          <span className="card-tag-name">chinese</span>
+        </Badge>
+      </div>,
+    );
+    const badge = screen.getByTitle("spicy, weeknight");
+    expect(badge).toHaveClass("spare");
+    expect(badge.parentElement).toHaveClass("card-tags");
+    // No icon ahead of the name, so the name is the first child.
+    expect(badge.firstElementChild).toHaveClass("card-tag-name");
+  });
+});
+
+/**
+ * A token's remove button is a child of the Chip given the token's class,
+ * which the phone rule reaches to give it a 32px target.
+ */
+describe("a design-system Chip", () => {
+  it("holds its remove button as a child of the element given the class", () => {
+    render(
+      <Chip className="recipe-search-token" removeLabel="Remove dinner" onRemove={() => {}}>
+        <span>dinner</span>
+      </Chip>,
+    );
+    const remove = screen.getByRole("button", { name: "Remove dinner" });
+    expect(remove.parentElement).toHaveClass("recipe-search-token");
+    // 20px, which the phone rule's 6px reach makes 32.
+    expect(remove).toHaveClass("size-5");
+  });
+});
+
+/**
+ * A page's header keeps the old page head's phone placing: its actions on a
+ * line of their own, the buttons sharing it.
  */
 describe("a design-system PageHeader", () => {
   it("holds its actions in one wrapper, a child of the header, which the phone rule stretches", () => {
@@ -62,6 +112,11 @@ describe("a design-system PageHeader", () => {
   });
 });
 
+/**
+ * The old dialog's own rules put its words on the header's edges, scrolling
+ * inside it, and kept a phone sheet's last row clear of the home indicator.
+ * The design system's Dialog does all three itself.
+ */
 describe("a dialog", () => {
   it("is a sheet on a phone, its last row clear of the home indicator", async () => {
     render(<Dialog open title="Merge">Words</Dialog>);

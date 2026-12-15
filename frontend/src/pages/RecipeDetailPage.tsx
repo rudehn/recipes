@@ -1,4 +1,4 @@
-import { Alert, Button, Card, CardHeader, EmptyState, PageHeader } from "@rudehn/ui";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, PageHeader } from "@rudehn/ui";
 import { CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -9,7 +9,6 @@ import { ProductPickerModal } from "../components/ProductPicker";
 import { NoteMark } from "../components/NoteMark";
 import { MEAL_LABELS } from "../components/planner/plan";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
-import { Chip, Chips } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
@@ -238,23 +237,25 @@ export default function RecipeDetailPage() {
               </a>
             </p>
           )}
-          <Chips>
+          <div className="chips">
             {recipe.prep_minutes != null && (
-              <Chip tone="accent">Prep {recipe.prep_minutes} min</Chip>
+              <Badge variant="info">Prep {recipe.prep_minutes} min</Badge>
             )}
             {recipe.cook_minutes != null && (
-              <Chip tone="accent">Cook {recipe.cook_minutes} min</Chip>
+              <Badge variant="info">Cook {recipe.cook_minutes} min</Badge>
             )}
-            {recipe.servings != null && <Chip>Serves {recipe.servings}</Chip>}
+            {recipe.servings != null && <Badge>Serves {recipe.servings}</Badge>}
             {recipe.meals.map((meal) => (
-              <Chip key={meal}>{MEAL_LABELS[meal]}</Chip>
+              <Badge key={meal}>{MEAL_LABELS[meal]}</Badge>
             ))}
+            {/* Tags are not a status, so no check: green only sets them
+                apart from the facts. */}
             {recipe.tags.map((tag) => (
-              <Chip key={tag} tone="green">
+              <Badge key={tag} variant="success" icon={false}>
                 {tag}
-              </Chip>
+              </Badge>
             ))}
-          </Chips>
+          </div>
           {cost && cost.priced > 0 && (
             // Coverage is part of the number, not a footnote: "$8.40" with
             // three ingredients unpriced reads exactly like "$8.40" priced in

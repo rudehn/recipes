@@ -744,28 +744,9 @@ p:where(.text-muted-foreground) { margin: 0; }
   padding-top: var(--legacy-space-6);
 }
 
-.chip {
-  font-size: var(--legacy-text-xs);
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-ink-soft);
-  background: var(--legacy-surface-2);
-  border-radius: var(--legacy-radius-pill);
-  padding: var(--legacy-space-4) var(--legacy-space-10);
-}
-
-.chip.accent {
-  background: var(--legacy-accent-soft);
-  color: var(--legacy-accent-ink);
-}
-
-.chip.green {
-  background: var(--legacy-green-soft);
-  color: var(--legacy-green);
-}
-
 /* A recipe's tags on its card, under the title they describe - not .chips,
    which pins itself to the bottom of the card. One line: TagChips gives a
-   chip that would wrap up to the count. */
+   tag that would wrap up to the count. */
 .card-tags {
   position: relative;
   display: flex;
@@ -774,16 +755,21 @@ p:where(.text-muted-foreground) { margin: 0; }
   overflow: hidden;
 }
 
-.card-tags .chip {
+.card-tags > * {
   flex: none;
   white-space: nowrap;
 }
 
-/* A tag can be fifty characters. The first chip, which is always shown, is
+/* A tag can be fifty characters. The first tag, which is always shown, is
    the only one allowed to give way, ending in an ellipsis rather than
-   running off the card. */
-.card-tags .chip:first-child {
+   running off the card. The ellipsis is drawn on the name inside the Badge,
+   since a flex box draws none on its bare text. */
+.card-tags > :first-child {
   flex-shrink: 1;
+  min-width: 0;
+}
+
+.card-tag-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -791,9 +777,9 @@ p:where(.text-muted-foreground) { margin: 0; }
 
 /* Given up to the count, but still laid out at its own width so the row can
    be measured again when the card widens. Out of the flow, so it takes no
-   room from the chips that are shown, and hidden from sight and from screen
+   room from the tags that are shown, and hidden from sight and from screen
    readers alike - the count's title names it. */
-.card-tags .chip.spare {
+.card-tags > .spare {
   position: absolute;
   top: 0;
   left: 0;
@@ -1786,11 +1772,8 @@ button.cook-duration:hover {
   box-shadow: none;
 }
 
-.tag-input .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--legacy-space-2);
-  padding-right: var(--legacy-space-4);
+/* A token no wider than the field, so a long one is cut short below. */
+.tag-input-token {
   max-width: 100%;
 }
 
@@ -1802,20 +1785,6 @@ button.cook-duration:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.tag-input-remove {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--legacy-radius-pill);
-  font-size: var(--legacy-text-2xs);
-  line-height: 1;
-  transition: background var(--legacy-transition);
-}
-
-.tag-input-remove:hover { background: var(--legacy-green-wash); }
 
 .tag-suggestions {
   position: absolute;
@@ -1896,11 +1865,8 @@ button.cook-duration:hover {
   box-shadow: none;
 }
 
-.recipe-search-box .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--legacy-space-2);
-  padding-right: var(--legacy-space-4);
+/* A token no wider than the box, so a long one is cut short below. */
+.recipe-search-token {
   max-width: 100%;
 }
 
@@ -1911,12 +1877,6 @@ button.cook-duration:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.recipe-search-box .tag-input-remove:hover { background: var(--legacy-green-wash); }
-
-.recipe-search-box .chip.accent .tag-input-remove:hover {
-  background: color-mix(in srgb, var(--legacy-accent-ink) 14%, transparent);
 }
 
 .recipe-search-clear {
@@ -5214,12 +5174,18 @@ body.has-install-hint .page {
 
   .tag-pill { padding: var(--legacy-space-8) var(--legacy-space-16); }
 
-  /* A chip's x reaches past the chip rather than making it taller, so a
-     field of tags stays the height of every other field. */
-  .tag-input-remove {
-    width: 32px;
-    height: 32px;
-    margin: calc(var(--legacy-space-6) * -1) calc(var(--legacy-space-4) * -1) calc(var(--legacy-space-6) * -1) 0;
+  /* A token's x reaches past the token to a 32px target rather than making
+     it taller, so a field of tokens stays the height of every other field.
+     The Chip sizes its button in utilities, which outrank this sheet, so the
+     reach is an overlay on the button, 6px past its 20px on every side. */
+  :is(.tag-input-token, .recipe-search-token) > button {
+    position: relative;
+  }
+
+  :is(.tag-input-token, .recipe-search-token) > button::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--legacy-space-6) * -1);
   }
 
   .tag-suggestions li {
@@ -5238,12 +5204,6 @@ body.has-install-hint .page {
     min-width: var(--legacy-tap);
     min-height: var(--legacy-tap);
     margin-block: calc(var(--legacy-space-12) * -1);
-  }
-
-  .recipe-search-box .tag-input-remove {
-    width: 32px;
-    height: 32px;
-    margin: calc(var(--legacy-space-6) * -1) calc(var(--legacy-space-4) * -1) calc(var(--legacy-space-6) * -1) 0;
   }
 
   /* --------------------------------------------------------- recipes --- */

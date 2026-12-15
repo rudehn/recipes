@@ -1,11 +1,10 @@
-import { Alert, Button, Card, CardHeader, EmptyState, PageHeader } from "@rudehn/ui";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, PageHeader } from "@rudehn/ui";
 import { SearchX, Soup } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api, type RecipeDraft } from "../api";
 import { DescriptionParagraphs } from "../components/RecipeBits";
-import { Chip } from "../components/ui";
 import { formatQuantity } from "../quantity";
 import { useScrollEdges } from "../useScrollEdges";
 
@@ -175,7 +174,7 @@ export default function RecipeSearchPage() {
                     <span className="name">{draft.title}</span>
                     {draft.saved_recipe_id !== null && (
                       <span className="saved">
-                        <Chip tone="green">In your box</Chip>
+                        <Badge variant="success">In your box</Badge>
                       </span>
                     )}
                   </button>
@@ -185,7 +184,11 @@ export default function RecipeSearchPage() {
           </div>
 
           <div className="preview-banner">
-            <Chip tone="green">{savedId !== null ? "Already in your box" : "Preview"}</Chip>
+            {savedId !== null ? (
+              <Badge variant="success">Already in your box</Badge>
+            ) : (
+              <Badge variant="info">Preview</Badge>
+            )}
             <span>
               From{" "}
               {current.source_url ? (

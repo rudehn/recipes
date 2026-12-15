@@ -704,3 +704,61 @@ describe("a picker's search", () => {
     );
   });
 });
+
+/**
+ * The design system's Badge draws every standing label and its Chip every
+ * removable token now; a rule left on the old classes would match nothing and
+ * say something untrue about the screen.
+ */
+describe("the old chip", () => {
+  it("has no rule left for the old chip", () => {
+    expect(css).not.toMatch(/\.(?:chip|tag-input-remove)(?![\w-])/);
+  });
+});
+
+/**
+ * A card's tags keep to one line: each badge at its own width, the first one
+ * cut short with an ellipsis, and the ones given up to the count laid out out
+ * of sight so the row can be measured again.
+ */
+describe("a card's tags", () => {
+  const body = (selector: string) => {
+    const escaped = selector.replace(/[.()>:*]/g, "\\$&");
+    const match = new RegExp(`(?:^|[\\s}])${escaped}\\s*\\{([^}]*)\\}`).exec(css);
+    expect(match, `no "${selector}" rule`).not.toBeNull();
+    return match![1];
+  };
+
+  it("lays each tag out at its own width, on one line", () => {
+    expect(body(".card-tags > *")).toMatch(/flex:\s*none/);
+    expect(body(".card-tags > *")).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("cuts the first tag short with an ellipsis rather than running off the card", () => {
+    expect(body(".card-tags > :first-child")).toMatch(/min-width:\s*0/);
+    expect(body(".card-tag-name")).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it("keeps the spares out of sight and out of the flow", () => {
+    const spare = body(".card-tags > .spare");
+    expect(spare).toMatch(/position:\s*absolute/);
+    expect(spare).toMatch(/visibility:\s*hidden/);
+  });
+});
+
+/**
+ * A token's remove button on a phone is a 32px target, reaching past the token
+ * rather than making it taller, so a field of tokens stays a field's height.
+ */
+describe("a token's remove button on a phone", () => {
+  it("reaches past the token to a 32px target", () => {
+    const phone = mediaBlock(below(PHONE));
+    const after = /:is\(\.tag-input-token, \.recipe-search-token\) > button::after\s*\{([^}]*)\}/.exec(
+      phone,
+    )?.[1];
+    expect(after, "the phone block has no rule for a token's remove button").toBeDefined();
+    expect(after).toMatch(/position:\s*absolute/);
+    // 20px of button and 6px past it on every side.
+    expect(after).toMatch(/inset:\s*calc\(var\(--legacy-space-6\) \* -1\)/);
+  });
+});

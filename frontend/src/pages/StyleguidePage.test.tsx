@@ -22,4 +22,11 @@ describe("StyleguidePage", () => {
     expect(screen.getByRole("heading", { name: "Danger" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Radius" })).toBeInTheDocument();
   });
+
+  it("leaves the controls to the design system's Storybook", () => {
+    // The last control demo was the chips, now the design system's Badge.
+    renderInRouter(<StyleguidePage />);
+
+    expect(screen.queryByRole("heading", { name: "Chips" })).not.toBeInTheDocument();
+  });
 });

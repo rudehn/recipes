@@ -1,7 +1,6 @@
+import { Chip } from "@rudehn/ui";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent } from "react";
-
-import { Chip } from "./ui";
 
 /** The longest tag the server keeps. See RecipeIn.normalized_tags. */
 const MAX_TAG_LENGTH = 50;
@@ -217,19 +216,17 @@ export function TagInput({
         }}
       >
         {tags.map((tag) => (
-          <Chip key={tag} tone="green" title={tag}>
+          <Chip
+            key={tag}
+            className="tag-input-token"
+            title={tag}
+            removeLabel={`Remove ${tag}`}
+            onRemove={() => {
+              remove(tag);
+              input.current?.focus();
+            }}
+          >
             <span className="tag-input-name">{tag}</span>
-            <button
-              type="button"
-              className="tag-input-remove"
-              aria-label={`Remove ${tag}`}
-              onClick={() => {
-                remove(tag);
-                input.current?.focus();
-              }}
-            >
-              ✕
-            </button>
           </Chip>
         ))}
         <input

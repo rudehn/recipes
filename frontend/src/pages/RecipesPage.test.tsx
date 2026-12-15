@@ -87,12 +87,13 @@ function resultLine(): string {
   return document.querySelector(".recipes-result")?.textContent ?? "";
 }
 
-/** The tag chips a card shows, in order; spares wait out of sight to be measured. */
+/** The tags a card shows, by their text, in order; spares wait out of sight to be measured. */
 function cardChips(title: string): string[] {
   const card = screen.getByRole("heading", { name: title }).closest("a")!;
-  return [...card.querySelectorAll(".card-tags .chip:not(.spare)")].map(
-    (c) => c.textContent ?? "",
-  );
+  const row = card.querySelector(".card-tags");
+  return [...(row?.children ?? [])]
+    .filter((badge) => !badge.classList.contains("spare"))
+    .map((badge) => badge.textContent ?? "");
 }
 
 describe("RecipesPage", () => {
@@ -618,7 +619,7 @@ describe("RecipesPage", () => {
       await screen.findByText("Dan dan noodles");
 
       expect(cardChips("Dan dan noodles")).toEqual(["chinese", "dinner", "noodles", "+2"]);
-      expect(screen.getByText("+2")).toHaveAttribute("title", "spicy, weeknight");
+      expect(screen.getByTitle("spicy, weeknight")).toHaveTextContent(/^\+2$/);
     });
 
     it("leaves the row off a recipe with no tags", async () => {

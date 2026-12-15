@@ -1,4 +1,5 @@
-import { Dialog } from "@rudehn/ui";
+import { Badge, Dialog } from "@rudehn/ui";
+import { Clock } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { api, imageUrl, type RecipeSummary } from "../api";
@@ -9,7 +10,6 @@ import { useAppliedSearch } from "../useAppliedSearch";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { errorMessage, useLoad } from "../useLoad";
 import { RecipeSearchBox } from "./RecipeSearchBox";
-import { Chip, Chips } from "./ui";
 
 /** How many matches the picker shows before asking for a narrower search. */
 const PICKER_LIMIT = 20;
@@ -32,10 +32,14 @@ export function TimeChips({
 }) {
   const total = (recipe.prep_minutes ?? 0) + (recipe.cook_minutes ?? 0);
   return (
-    <Chips>
-      {total > 0 && <Chip tone="accent">⏱ {total} min</Chip>}
-      {recipe.servings != null && <Chip>Serves {recipe.servings}</Chip>}
-    </Chips>
+    <div className="chips">
+      {total > 0 && (
+        <Badge variant="info" icon={<Clock aria-hidden="true" />}>
+          {total} min
+        </Badge>
+      )}
+      {recipe.servings != null && <Badge>Serves {recipe.servings}</Badge>}
+    </div>
   );
 }
 
@@ -65,11 +69,12 @@ export function TagChips({ tags }: { tags: readonly string[] }) {
       const chips = [...el.children] as HTMLElement[];
       setKept(
         chipsThatFit({
-          // A chip already cut short reports its cut width; scrollWidth is
-          // the width it wants.
-          widths: chips
-            .slice(0, -1)
-            .map((chip) => Math.max(chip.offsetWidth, chip.scrollWidth)),
+          // A tag already cut short reports its cut width; its name's
+          // scrollWidth says how much more it wants.
+          widths: chips.slice(0, -1).map((chip) => {
+            const name = chip.firstElementChild as HTMLElement | null;
+            return chip.offsetWidth + (name ? name.scrollWidth - name.clientWidth : 0);
+          }),
           total: tags.length,
           plus: chips[chips.length - 1].offsetWidth,
           gap: parseFloat(getComputedStyle(el).columnGap) || 0,
@@ -89,18 +94,22 @@ export function TagChips({ tags }: { tags: readonly string[] }) {
   const counted = tags.length - kept;
   return (
     <div className="card-tags" ref={row}>
+      {/* Tags are not a status, so no check: green only sets them apart
+          from the facts. The name is a span of its own because a flex
+          box draws no ellipsis on its bare text. */}
       {candidates.map((tag, i) => (
-        <Chip key={tag} tone="green" className={i < kept ? undefined : "spare"}>
-          {tag}
-        </Chip>
+        <Badge key={tag} variant="success" icon={false} className={i < kept ? undefined : "spare"}>
+          <span className="card-tag-name">{tag}</span>
+        </Badge>
       ))}
-      <Chip
-        tone="green"
+      <Badge
+        variant="success"
+        icon={false}
         className={counted > 0 ? undefined : "spare"}
         title={counted > 0 ? tags.slice(kept).join(", ") : undefined}
       >
         +{Math.max(counted, 1)}
-      </Chip>
+      </Badge>
     </div>
   );
 }
