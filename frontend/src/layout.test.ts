@@ -9,13 +9,16 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { compile } from "@tailwindcss/node";
 import { describe, expect, it } from "vitest";
 
 import { PHONE, PICKS_PANEL, PICKS_STRIP, WEEK_GRID, below } from "./layout";
 
 // From the project root: vitest runs there, and import.meta.url is not a file
 // URL under the jsdom environment these tests share with the page tests.
-const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
+const css = read("src/styles.css");
+const appCss = read("src/app.css");
 
 /** A --legacy-space-N token's value, which is also its name. */
 function space(step: number): number {
@@ -33,6 +36,20 @@ describe("layout", () => {
     for (const width of inCss) {
       expect([PHONE, WEEK_GRID]).toContain(width);
     }
+    const inAppCss = [...appCss.matchAll(/\(max-width:\s*(\d+)px\)/g)].map((m) => Number(m[1]));
+    for (const width of inAppCss) {
+      expect([PHONE, WEEK_GRID]).toContain(width);
+    }
+  });
+
+  it("gives screens a phone: variant at the width layout.ts names", async () => {
+    const compiler = await compile(appCss, {
+      base: resolve(process.cwd(), "src"),
+      onDependency: () => {},
+    });
+    const out = compiler.build(["phone:flex-col"]);
+    const query = below(PHONE).replace(/[()]/g, "\\$&");
+    expect(out).toMatch(new RegExp(`@media ${query}\\s*\\{\\s*\\.phone\\\\:flex-col\\s*\\{`));
   });
 
   it("builds the query the stylesheet is written in", () => {
