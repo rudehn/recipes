@@ -1,7 +1,5 @@
-import { Button, EmptyState } from "@rudehn/ui";
+import { Alert, Button, EmptyState } from "@rudehn/ui";
 import { WifiOff } from "lucide-react";
-
-import { Banner } from "./ui";
 
 /**
  * The server's message as the first of the description's two sentences. A
@@ -44,12 +42,17 @@ export function LoadFailure({
 }) {
   if (showing) {
     return (
-      <Banner tone="notice" spaced role="status">
-        <span>Showing the last version that loaded. {message}</span>
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          Try again
-        </Button>
-      </Banner>
+      <Alert
+        role="status"
+        className="mb-4"
+        action={
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      >
+        Showing the last version that loaded. {message}
+      </Alert>
     );
   }
 

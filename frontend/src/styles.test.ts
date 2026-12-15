@@ -460,6 +460,17 @@ describe("the old panel rules", () => {
 });
 
 /**
+ * The design system's Alert draws every banner now, and `mb-4` gives the ones
+ * standing on their own the gap below; a rule left on the old classes would
+ * match nothing and say something untrue about the screen.
+ */
+describe("the old banner rules", () => {
+  it("has no rule left for the old banners", () => {
+    expect(css).not.toMatch(/\.(?:error-banner|notice-banner|spaced)(?![\w-])/);
+  });
+});
+
+/**
  * A description is written in paragraphs and lines, so it is shown in them,
  * and the field it is written in grows with it - but only so far, or a long
  * one would push the rest of the form off the screen.

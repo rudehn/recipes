@@ -1,4 +1,5 @@
 import {
+  Alert,
   Button,
   Field,
   Fieldset,
@@ -22,7 +23,7 @@ import {
 } from "../api";
 import { MEAL_LABELS, MEALS } from "../components/planner/plan";
 import { TagInput } from "../components/TagInput";
-import { Banner, FieldRow, PageHead } from "../components/ui";
+import { FieldRow, PageHead } from "../components/ui";
 import { formatAmount, parseQuantity } from "../quantity";
 import { moveItem } from "../reorder";
 import { useAutoGrow } from "../useAutoGrow";
@@ -115,12 +116,10 @@ function missingNotice(parts: readonly RecipePart[]): string {
  */
 function AlreadySaved({ recipeId }: { recipeId: number }) {
   return (
-    <Banner tone="notice" role="status">
-      <span>
-        Already in your box. <Link to={`/recipes/${recipeId}`}>Open the saved recipe</Link>, or
-        save a second copy below.
-      </span>
-    </Banner>
+    <Alert role="status">
+      Already in your box. <Link to={`/recipes/${recipeId}`}>Open the saved recipe</Link>, or
+      save a second copy below.
+    </Alert>
   );
 }
 
@@ -450,24 +449,20 @@ export default function RecipeFormPage() {
                 </Button>
               </div>
               {stillMissing.length > 0 && (
-                <Banner tone="notice" role="status">
-                  {missingNotice(stillMissing)}
-                </Banner>
+                <Alert role="status">{missingNotice(stillMissing)}</Alert>
               )}
             </>
           )}
-          {importError && <Banner tone="error">{importError}</Banner>}
+          {importError && <Alert variant="destructive">{importError}</Alert>}
           {savedRecipeId !== null && <AlreadySaved recipeId={savedRecipeId} />}
         </div>
       )}
 
       <form className="form" onSubmit={handleSubmit}>
         {error && (
-          <div ref={errorBanner}>
-            <Banner tone="error" role="alert">
-              {error}
-            </Banner>
-          </div>
+          <Alert ref={errorBanner} variant="destructive" role="alert">
+            {error}
+          </Alert>
         )}
 
         <Field label="Title" ref={titleField} className="max-w-none">

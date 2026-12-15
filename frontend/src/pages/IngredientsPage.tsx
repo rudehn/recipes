@@ -1,4 +1,4 @@
-import { Button, EmptyState, Switch, ToggleGroup } from "@rudehn/ui";
+import { Alert, Button, EmptyState, Switch, ToggleGroup } from "@rudehn/ui";
 import { CircleCheck, Package } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -8,7 +8,7 @@ import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, PageHead } from "../components/ui";
+import { PageHead } from "../components/ui";
 import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, summaryLine } from "../ingredients";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
@@ -139,9 +139,9 @@ export default function IngredientsPage() {
       />
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       {error && (

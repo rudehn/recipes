@@ -1,4 +1,4 @@
-import { Button } from "@rudehn/ui";
+import { Alert, Button } from "@rudehn/ui";
 import { X } from "lucide-react";
 import { useId, useState } from "react";
 
@@ -15,7 +15,6 @@ import { errorMessage } from "../useLoad";
 import { CartStepper } from "./CartStepper";
 import { ProductImage } from "./ProductImage";
 import { ProductPickerModal } from "./ProductPicker";
-import { Banner } from "./ui";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -165,7 +164,7 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
   if (plan === null) {
     return (
       <div className="cart-review paste-list">
-        {error && <Banner tone="error">{error}</Banner>}
+        {error && <Alert variant="destructive">{error}</Alert>}
         <label className="paste-label" htmlFor={fieldId}>
           Your shopping list
         </label>
@@ -208,7 +207,7 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
 
   return (
     <div className="cart-review paste-list">
-      {error && <Banner tone="error">{error}</Banner>}
+      {error && <Alert variant="destructive">{error}</Alert>}
 
       <div className="paste-summary">
         <span>

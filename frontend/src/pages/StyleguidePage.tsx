@@ -2,7 +2,6 @@ import { Button } from "@rudehn/ui";
 import { Link } from "react-router-dom";
 
 import {
-  Banner,
   Chip,
   Chips,
   PageHead,
@@ -123,21 +122,6 @@ export default function StyleguidePage() {
           <Chip tone="accent">Accent</Chip>
           <Chip tone="green">Green</Chip>
         </Chips>
-      </Section>
-
-      <Section
-        title="Banners"
-        note="Error is “that did not happen”; notice is worth knowing while the page stays usable."
-      >
-        <div className="sg-stack">
-          <Banner tone="error">Something went wrong, and here is what.</Banner>
-          <Banner tone="notice" role="status">
-            <span>Showing the last version that loaded.</span>
-            <Button variant="outline" size="sm">
-              Try again
-            </Button>
-          </Banner>
-        </div>
       </Section>
 
       {groups.map((group) => (

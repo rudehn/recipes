@@ -451,13 +451,10 @@ describe("IngredientPage: fixing lines", () => {
     });
     const link = await screen.findByRole("link", { name: "black beans, drained and rinsed" });
     expect(link).toHaveAttribute("href", "/ingredients/black-bean");
-    // One sentence in one piece: the banner lays out each of its children as
-    // a separate item, so loose words and links were spread across its width.
+    // Said, not just shown: it arrives after Save was pressed.
     expect(
-      screen.getByText(
-        (_, el) => el?.tagName === "SPAN" && el.textContent === "Now shops as black beans, drained and rinsed.",
-      ),
-    ).toBeInTheDocument();
+      screen.getAllByRole("status").map((el) => el.textContent),
+    ).toContain("Now shops as black beans, drained and rinsed.");
   });
 
   it("leaves what was happening on one ingredient behind when following a link to another", async () => {

@@ -1,4 +1,4 @@
-import { Button, Dialog } from "@rudehn/ui";
+import { Alert, Button, Dialog } from "@rudehn/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
@@ -28,7 +28,7 @@ import { useDragGuard } from "../components/planner/useDragGuard";
 import { usePlannedServings } from "../components/planner/usePlannedServings";
 import { usePlanWrites } from "../components/planner/usePlanWrites";
 import { RecipePickerModal } from "../components/RecipeBits";
-import { Banner, PageHead } from "../components/ui";
+import { PageHead } from "../components/ui";
 import { PHONE, PICKS_PANEL, WEEK_GRID, below } from "../layout";
 import { useAction } from "../useAction";
 import { dialogPresence, useDialogData } from "../useDialogData";
@@ -331,9 +331,9 @@ export default function PlannerPage() {
       )}
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       {labels && labels.length > 0 && (

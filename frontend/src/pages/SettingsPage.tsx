@@ -1,12 +1,11 @@
-import { Button, Card, CardHeader, EmptyState, Field, Input } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, EmptyState, Field, Input } from "@rudehn/ui";
 import { ShoppingCart, Tag } from "lucide-react";
 import { Fragment, useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
 import { LoadFailure } from "../components/LoadError";
-import type { BannerTone } from "../components/ui/Banner";
-import { Banner, PageHead } from "../components/ui";
+import { PageHead } from "../components/ui";
 import { formatWhen } from "../dates";
 import { useAction } from "../useAction";
 import { errorMessage, useLoad } from "../useLoad";
@@ -139,7 +138,7 @@ export default function SettingsPage() {
                 </Button>
               </form>
 
-              {searchError && <Banner tone="error">{searchError}</Banner>}
+              {searchError && <Alert variant="destructive">{searchError}</Alert>}
 
               {results?.length === 0 && (
                 <p className="list-status">No stores found near that ZIP code.</p>
@@ -184,9 +183,9 @@ export default function SettingsPage() {
       {labelsFirst ? [labelsPanel, pricingPanels] : [pricingPanels, labelsPanel]}
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4">
           {action.error}
-        </Banner>
+        </Alert>
       )}
     </div>
   );
@@ -244,7 +243,7 @@ function LabelsPanel() {
         />
       )}
 
-      {action.error && <Banner tone="error">{action.error}</Banner>}
+      {action.error && <Alert variant="destructive">{action.error}</Alert>}
 
       {labels?.length === 0 && <p className="list-status">No labels yet.</p>}
 
@@ -313,25 +312,25 @@ function LabelsPanel() {
  * into words is this page's job - it is the page that knows what the sign-in
  * was for.
  */
-const SIGN_IN_OUTCOME: Record<string, { tone: BannerTone; text: string }> = {
+const SIGN_IN_OUTCOME: Record<string, { variant: "default" | "destructive"; text: string }> = {
   connected: {
-    tone: "notice",
+    variant: "default",
     text: "Your Kroger account is connected. Grocery lists can now be sent to its cart.",
   },
   declined: {
-    tone: "notice",
+    variant: "default",
     text: "Nothing was connected, so grocery lists cannot be sent to a Kroger cart yet.",
   },
   stale: {
-    tone: "error",
+    variant: "destructive",
     text: "That sign-in took too long, or it did not start here. Try connecting again.",
   },
   failed: {
-    tone: "error",
+    variant: "destructive",
     text: "Kroger could not finish the sign-in. Try again in a moment.",
   },
   unconfigured: {
-    tone: "error",
+    variant: "destructive",
     text: "Adding to a Kroger cart is not set up on this server.",
   },
 };
@@ -382,6 +381,7 @@ function CartPanel() {
   const action = useAction();
 
   const outcome = SIGN_IN_OUTCOME[params.get("kroger") ?? ""];
+  const failure = action.error || connectError;
 
   function dismiss() {
     const next = new URLSearchParams(params);
@@ -433,17 +433,21 @@ function CartPanel() {
         ) : undefined}
       />
       {outcome && (
-        <Banner tone={outcome.tone} spaced role="status">
-          <span>{outcome.text}</span>
-          <Button variant="outline" size="sm" onClick={dismiss}>
-            Dismiss
-          </Button>
-        </Banner>
+        <Alert
+          variant={outcome.variant}
+          role="status"
+          className="mb-4"
+          action={
+            <Button variant="outline" size="sm" onClick={dismiss}>
+              Dismiss
+            </Button>
+          }
+        >
+          {outcome.text}
+        </Alert>
       )}
 
-      {(action.error || connectError) && (
-        <Banner tone="error">{action.error ?? connectError}</Banner>
-      )}
+      {failure && <Alert variant="destructive">{failure}</Alert>}
 
       {!cart.configured && (
         <EmptyState

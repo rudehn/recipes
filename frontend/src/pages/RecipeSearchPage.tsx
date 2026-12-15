@@ -1,11 +1,11 @@
-import { Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
 import { SearchX, Soup } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api, type RecipeDraft } from "../api";
 import { DescriptionParagraphs } from "../components/RecipeBits";
-import { Banner, Chip, PageHead } from "../components/ui";
+import { Chip, PageHead } from "../components/ui";
 import { formatQuantity } from "../quantity";
 import { useScrollEdges } from "../useScrollEdges";
 
@@ -126,7 +126,7 @@ export default function RecipeSearchPage() {
           Searches a handful of trusted cooking sites and pulls in each recipe so
           you can compare them side by side. Nothing is saved until you pick one.
         </span>
-        {error && <Banner tone="error">{error}</Banner>}
+        {error && <Alert variant="destructive">{error}</Alert>}
       </div>
 
       {searching && (

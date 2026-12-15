@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogClose } from "@rudehn/ui";
+import { Alert, Button, Dialog, DialogClose } from "@rudehn/ui";
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 
 import {
@@ -16,7 +16,6 @@ import {
 import { matchesSearch, proposeDirection } from "../ingredients";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
-import { Banner } from "./ui";
 
 export interface Merged {
   fromKey: string;
@@ -185,7 +184,7 @@ type Merge = ReturnType<typeof useMerge>;
 function MergePreviewPanel({ merge, onSwap }: { merge: Merge; onSwap: () => void }) {
   const { preview, choices, setChoices } = merge;
 
-  if (merge.error) return <Banner tone="error">{merge.error}</Banner>;
+  if (merge.error) return <Alert variant="destructive">{merge.error}</Alert>;
   if (!preview) return <p className="modal-note">Looking…</p>;
 
   return (
@@ -215,7 +214,7 @@ function MergePreviewPanel({ merge, onSwap }: { merge: Merge; onSwap: () => void
         <ConflictLine label="Staple" need="staple" preview={preview} describe={describeStaple} choices={choices} setChoices={setChoices} />
       </ul>
 
-      {merge.failure && <Banner tone="error">{merge.failure}</Banner>}
+      {merge.failure && <Alert variant="destructive">{merge.failure}</Alert>}
     </div>
   );
 }

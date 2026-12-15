@@ -1,4 +1,4 @@
-import { Button, EmptyState } from "@rudehn/ui";
+import { Alert, Button, EmptyState } from "@rudehn/ui";
 import { ShoppingBasket } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -24,7 +24,7 @@ import { InfoMark, NoteMark } from "../components/NoteMark";
 import { LoadFailure } from "../components/LoadError";
 import { PasteToCart } from "../components/PasteToCart";
 import { ProductImage } from "../components/ProductImage";
-import { Banner, PageHead } from "../components/ui";
+import { PageHead } from "../components/ui";
 import { addDays, formatWhen, fromISODate, startOfWeek, toISODate } from "../dates";
 import { CART_PROBLEM_LABELS, ISSUE_LABELS, unsizedLabel } from "../issues";
 import { recipeIngredientPath } from "../recipeLink";
@@ -356,21 +356,24 @@ export default function GroceryPage() {
       </div>
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       {unsaved.size > 0 && (
-        <Banner tone="notice" spaced role="status">
-          <span>
-            {unsaved.size} mark{unsaved.size === 1 ? "" : "s"} not saved yet. They are on
-            this list but not on your other devices.
-          </span>
-          <Button variant="outline" size="sm" onClick={saveUnsaved} disabled={saving}>
-            {saving ? "Saving…" : "Save now"}
-          </Button>
-        </Banner>
+        <Alert
+          role="status"
+          className="mb-4"
+          action={
+            <Button variant="outline" size="sm" onClick={saveUnsaved} disabled={saving}>
+              {saving ? "Saving…" : "Save now"}
+            </Button>
+          }
+        >
+          {unsaved.size} mark{unsaved.size === 1 ? "" : "s"} not saved yet. They are on
+          this list but not on your other devices.
+        </Alert>
       )}
 
       {error && (
@@ -617,23 +620,19 @@ function SendToCart({
           // review can leave this at nothing. Saying "0 items added" would read
           // as a success and leave the shopper waiting at a collection point
           // for an empty order.
-          <Banner tone="error">
-            <span>Nothing was added to your Kroger cart.</span>
-            {dismiss}
-          </Banner>
+          <Alert variant="destructive" action={dismiss}>
+            Nothing was added to your Kroger cart.
+          </Alert>
         ) : (
-          <Banner tone="notice">
-            <span>
-              {itemCount(sent.added)} added to your Kroger cart.
-              {/* The app cannot read the cart back, so it does not claim to
-                  know what is in there - it points at the place that does. */}{" "}
-              <a href={KROGER_CART_URL} target="_blank" rel="noreferrer">
-                Open your cart
-              </a>{" "}
-              to check it over and pick a time.
-            </span>
-            {dismiss}
-          </Banner>
+          <Alert action={dismiss}>
+            {itemCount(sent.added)} added to your Kroger cart.
+            {/* The app cannot read the cart back, so it does not claim to
+                know what is in there - it points at the place that does. */}{" "}
+            <a href={KROGER_CART_URL} target="_blank" rel="noreferrer">
+              Open your cart
+            </a>{" "}
+            to check it over and pick a time.
+          </Alert>
         )}
         {sent.left_out.length > 0 && <StillToAdd lines={sent.left_out} />}
       </div>
@@ -862,7 +861,7 @@ function CartReview({
 
   return (
     <div className="cart-review">
-      {sendError && <Banner tone="error">{sendError}</Banner>}
+      {sendError && <Alert variant="destructive">{sendError}</Alert>}
 
       {plan.lines.length === 0 && plan.sent.length === 0 ? (
         <>

@@ -1,4 +1,4 @@
-import { Button, Card, CardHeader, Dialog, DialogClose, EmptyState, Switch } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, Dialog, DialogClose, EmptyState, Switch } from "@rudehn/ui";
 import { Carrot } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -18,7 +18,7 @@ import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, PageHead } from "../components/ui";
+import { PageHead } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
@@ -195,26 +195,28 @@ export default function IngredientPage() {
       )}
 
       {merged && merged.toKey === data.key && (
-        <Banner tone="notice" spaced>
-          <span>
-            Merged {merged.fromName} into {merged.toName}.
-          </span>
-          {/* The same question as Unmerge beside the name: the old name starts
-              fresh rather than getting its picks back, and is told so first. */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setUnmerging({ key: merged.fromKey, name: merged.fromName })}
-          >
-            Unmerge
-          </Button>
-        </Banner>
+        <Alert
+          className="mb-4"
+          action={
+            // The same question as Unmerge beside the name: the old name starts
+            // fresh rather than getting its picks back, and is told so first.
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setUnmerging({ key: merged.fromKey, name: merged.fromName })}
+            >
+              Unmerge
+            </Button>
+          }
+        >
+          Merged {merged.fromName} into {merged.toName}.
+        </Alert>
       )}
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       <IngredientNote
@@ -374,19 +376,16 @@ export default function IngredientPage() {
           ) : undefined}
         />
         {moved.length > 0 && (
-          <Banner tone="notice" spaced>
-            {/* One span: the banner lays out each child as its own item. */}
-            <span>
-              Now shops as{" "}
-              {moved.map((m, n) => (
-                <Fragment key={m.key + n}>
-                  {n > 0 && ", "}
-                  <Link to={`/ingredients/${m.key}`}>{m.name}</Link>
-                </Fragment>
-              ))}
-              .
-            </span>
-          </Banner>
+          <Alert className="mb-4">
+            Now shops as{" "}
+            {moved.map((m, n) => (
+              <Fragment key={m.key + n}>
+                {n > 0 && ", "}
+                <Link to={`/ingredients/${m.key}`}>{m.name}</Link>
+              </Fragment>
+            ))}
+            .
+          </Alert>
         )}
         {data.lines.length === 0 ? (
           <p className="empty-note">No recipe uses it; it is here as a staple.</p>

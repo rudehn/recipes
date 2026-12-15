@@ -169,7 +169,7 @@ describe("connecting a Kroger cart", () => {
     renderApp("/settings?kroger=declined");
 
     const banner = await screen.findByText(/nothing was connected/i);
-    expect(banner.closest(".error-banner")).toBeNull();
+    expect(banner.closest('[role="alert"]')).toBeNull();
   });
 
   it("says to try again when a callback did not check out", async () => {

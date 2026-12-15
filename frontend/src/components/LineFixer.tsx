@@ -1,10 +1,9 @@
-import { Button } from "@rudehn/ui";
+import { Alert, Button } from "@rudehn/ui";
 import { useState } from "react";
 
 import { api, type EditedLine, type IngredientLine } from "../api";
 import { formatAmount, parseQuantity } from "../quantity";
 import { errorMessage } from "../useLoad";
-import { Banner } from "./ui";
 
 /**
  * One recipe line, edited where it is shown.
@@ -74,7 +73,7 @@ export function LineFixer({
         <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       {line.source_line && <p className="source-line">The website wrote: {line.source_line}</p>}
-      {error && <Banner tone="error">{error}</Banner>}
+      {error && <Alert variant="destructive">{error}</Alert>}
       <div className="fact-actions">
         <Button type="submit" variant="primary" size="sm" disabled={busy || !name.trim()}>
           Save

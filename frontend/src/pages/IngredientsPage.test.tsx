@@ -122,6 +122,19 @@ describe("IngredientsPage: staples", () => {
     expect(screen.getByRole("switch", { name: "rice in stock" })).toBeChecked();
   });
 
+  it("announces an action that did not go through", async () => {
+    mockBackend({
+      "GET /api/ingredients": list(staple("rice")),
+      "PUT /api/pantry/:id": new HttpError(500, "Database is down"),
+    });
+    const { user } = renderApp("/ingredients");
+    await screen.findByRole("link", { name: "rice" });
+
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Database is down");
+  });
+
   it("reports a failed load instead of claiming there are no staples", async () => {
     mockBackend({ "GET /api/ingredients": new HttpError(500, "Database is down") });
     renderApp("/ingredients");

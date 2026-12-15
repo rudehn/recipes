@@ -84,7 +84,6 @@
   --legacy-danger: #a03123;
   --legacy-danger-ink: #8c2b1e;
   --legacy-danger-soft: #f8e4e0;
-  --legacy-danger-line: #e5c2bb;
 
   /* The (!) on a line whose ingredient has a note: yellow, so it reads as
      "something to know" rather than the rust of a line that needs fixing. The
@@ -267,7 +266,6 @@
     --legacy-danger: #f09c88;
     --legacy-danger-ink: #f6b8a7;
     --legacy-danger-soft: #3a1e18;
-    --legacy-danger-line: #5d3027;
 
     /* Yellow already stands out from a dark page, so the ring matches the fill. */
     --legacy-note: #e8b53a;
@@ -2036,69 +2034,6 @@ button.cook-duration:hover {
 /* Inside a form the column's gap spaces these. After a recipe's panels, on
    the search page, nothing did, and the buttons sat against the card. */
 .detail-cols + .form-actions { margin-top: var(--legacy-space-24); }
-
-.error-banner {
-  background: var(--legacy-danger-soft);
-  border: 1px solid var(--legacy-danger-line);
-  color: var(--legacy-danger-ink);
-  border-radius: var(--legacy-radius-sm);
-  padding: var(--legacy-space-10) var(--legacy-space-16);
-}
-
-/* Banners standing on their own need the gap below; ones inside a flex
-   container whose gap already spaces them do not, so it is opt-in. */
-.error-banner.spaced,
-.notice-banner.spaced {
-  margin-bottom: var(--legacy-space-16);
-}
-
-/*
- * Something the page wants the user to know while they keep working, as
- * against .error-banner's "that did not happen". Deliberately quieter: it sits
- * above a list that is still perfectly usable.
- */
-.notice-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-12);
-  flex-wrap: wrap;
-  background: var(--legacy-surface-2);
-  border: 1px solid var(--legacy-line);
-  color: var(--legacy-ink-soft);
-  border-radius: var(--legacy-radius-sm);
-  padding: var(--legacy-space-10) var(--legacy-space-16);
-  font-size: var(--legacy-text-md);
-}
-
-/* A banner can carry its own button - "Done", "Try again" - which stands at
-   the far end in either tone, not against the end of the sentence. */
-.error-banner:has(> :is(button, a)) {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-12);
-  flex-wrap: wrap;
-}
-
-.notice-banner span,
-.error-banner > span {
-  flex: 1;
-  min-width: 200px;
-}
-
-.notice-banner button,
-.error-banner > :is(button, a) {
-  flex-shrink: 0;
-}
-
-/* The global reset takes the underline off every link, which inside a
-   sentence leaves "Open your cart" reading as plain text. */
-.notice-banner a,
-.error-banner a {
-  color: var(--legacy-accent-ink);
-  font-weight: var(--legacy-weight-semibold);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 
 /* ---------- Install hint ---------- */
 
@@ -5795,13 +5730,6 @@ body.has-install-hint .page {
   align-items: center;
   gap: var(--legacy-space-12);
   margin-bottom: var(--legacy-space-12);
-}
-
-.sg-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-12);
-  max-width: var(--legacy-width-prose);
 }
 
 /* Puts a boundary round a component that is otherwise the same colour as the

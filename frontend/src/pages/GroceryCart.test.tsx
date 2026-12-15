@@ -434,7 +434,7 @@ describe("sending the grocery list to a Kroger cart", () => {
     // "0 items added" would leave a shopper waiting at a collection point for
     // an empty order.
     const banner = await screen.findByText(/nothing was added to your kroger cart/i);
-    expect(banner.closest(".error-banner")).not.toBeNull();
+    expect(banner.closest('[role="alert"]')).not.toBeNull();
     expect(screen.queryByRole("link", { name: /open your cart/i })).not.toBeInTheDocument();
     // And what to buy instead is still spelled out.
     const card = screen.getByRole("heading", { name: "1 still to add yourself" }).closest("section")!;

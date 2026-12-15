@@ -952,7 +952,7 @@ describe("RecipeFormPage: reading a pasted recipe", () => {
     await user.click(screen.getByRole("button", { name: "Read recipe" }));
 
     // Announced, since it arrives after the button was pressed.
-    expect(await screen.findByText(notice)).toHaveAttribute("role", "status");
+    expect((await screen.findByText(notice)).closest('[role="status"]')).not.toBeNull();
   });
 
   it("stops pointing at what was missing once it is filled in", async () => {

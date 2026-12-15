@@ -1,4 +1,4 @@
-import { Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
 import { CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -9,7 +9,7 @@ import { ProductPickerModal } from "../components/ProductPicker";
 import { NoteMark } from "../components/NoteMark";
 import { MEAL_LABELS } from "../components/planner/plan";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
-import { Banner, Chip, Chips, PageHead, Toolbar } from "../components/ui";
+import { Chip, Chips, PageHead, Toolbar } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
@@ -209,9 +209,9 @@ export default function RecipeDetailPage() {
       </PageHead>
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       <div className="detail-hero">
