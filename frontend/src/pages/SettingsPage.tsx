@@ -1,12 +1,14 @@
 import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, TextLink } from "@rudehn/ui";
-import { ShoppingCart, Tag } from "lucide-react";
-import { Fragment, useCallback, useState } from "react";
+import { Pencil, ShoppingCart, Tag, Trash2 } from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
 import { LoadFailure } from "../components/LoadError";
 import { formatWhen } from "../dates";
+import { below, PHONE } from "../layout";
 import { useAction } from "../useAction";
+import { useMediaQuery } from "../useMediaQuery";
 import { errorMessage, useLoad } from "../useLoad";
 
 /**
@@ -231,15 +233,38 @@ function LabelsPanel() {
   } = useLoad(useCallback(() => api.listLabels(), []));
   const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
   const action = useAction();
+  // On a phone the row's buttons are icons, so a long name has the room. An
+  // icon button is the default control height, so the rename form takes that
+  // height too, and a row keeps its height when it opens (both are 44px on
+  // touch; 36px in a narrow window with a mouse).
+  const phone = useMediaQuery(below(PHONE));
+  const formSize = phone ? "md" : "sm";
+
+  // Opening a rename unmounts its Rename button, so closing it would drop
+  // keyboard focus to the page. Focus goes back to that label's button, once
+  // it is on screen again (after a save, once the list holds the new name).
+  const renameButtons = useRef(new Map<number, HTMLButtonElement>());
+  const [refocus, setRefocus] = useState<number | null>(null);
+  useEffect(() => {
+    const button = refocus === null ? undefined : renameButtons.current.get(refocus);
+    if (!button) return;
+    button.focus();
+    setRefocus(null);
+  }, [refocus, renaming, labels]);
+
+  function closeRename(label: LabelUsage) {
+    setRenaming(null);
+    setRefocus(label.id);
+  }
 
   async function rename(label: LabelUsage) {
     const name = renaming?.name.trim() ?? "";
     if (!name || name === label.name) {
-      setRenaming(null);
+      closeRename(label);
       return;
     }
     if (await action.run(() => api.renameLabel(label.id, name))) {
-      setRenaming(null);
+      closeRename(label);
       reload();
     }
   }
@@ -285,22 +310,22 @@ function LabelsPanel() {
                       void rename(l);
                     }}
                   >
-                    {/* size="sm" is as tall as the Save and Cancel beside it,
-                        so a row keeps its height when it opens. */}
+                    {/* As tall as the Save and Cancel beside it, and as the
+                        buttons of a closed row. */}
                     <Input
-                      size="sm"
+                      size={formSize}
                       className="min-w-0 flex-1"
                       aria-label={`New name for ${l.name}`}
                       autoFocus
                       maxLength={40}
                       value={renaming.name}
                       onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
-                      onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
+                      onKeyDown={(e) => e.key === "Escape" && closeRename(l)}
                     />
-                    <Button size="sm" variant="primary" type="submit">
+                    <Button size={formSize} variant="primary" type="submit">
                       Save
                     </Button>
-                    <Button variant="outline" size="sm" onClick={() => setRenaming(null)}>
+                    <Button variant="outline" size={formSize} onClick={() => closeRename(l)}>
                       Cancel
                     </Button>
                   </form>
@@ -309,20 +334,24 @@ function LabelsPanel() {
                     <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">{l.name}</span>
                     <span className="text-sm text-muted-foreground">{meals(l.meals)}</span>
                     <Button
+                      ref={(el) => {
+                        if (el) renameButtons.current.set(l.id, el);
+                        else renameButtons.current.delete(l.id);
+                      }}
                       variant="outline"
-                      size="sm"
+                      size={phone ? "icon" : "sm"}
                       aria-label={`Rename ${l.name}`}
                       onClick={() => setRenaming({ id: l.id, name: l.name })}
                     >
-                      Rename
+                      {phone ? <Pencil aria-hidden="true" /> : "Rename"}
                     </Button>
                     <Button
                       variant="outline"
-                      size="sm"
+                      size={phone ? "icon" : "sm"}
                       aria-label={`Delete ${l.name}`}
                       onClick={() => remove(l)}
                     >
-                      Delete
+                      {phone ? <Trash2 aria-hidden="true" /> : "Delete"}
                     </Button>
                   </>
                 )}

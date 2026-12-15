@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HttpError, mockBackend, type MockRequest } from "../test/backend";
 import { cartStatus } from "../test/fixtures";
 import { renderApp } from "../test/render";
+import { setViewportWidth } from "../test/viewport";
 
 const riverside = {
   location_id: "01400765",
@@ -410,13 +411,60 @@ describe("SettingsPage", () => {
       const { user } = renderApp("/settings");
 
       await user.click(await screen.findByRole("button", { name: "Rename Dad" }));
-      // text-control is the Input's key class (designSystemMarkup.test.tsx);
-      // the compact height is what its size="sm" renders, the height of the
-      // size="sm" Save and Cancel beside it (44px on touch, as they are).
-      expect(screen.getByRole("textbox", { name: "New name for Dad" })).toHaveClass(
-        "text-control",
-        "h-(--control-height-compact)",
-      );
+      const field = screen.getByRole("textbox", { name: "New name for Dad" });
+      // text-control is the Input's key class (designSystemMarkup.test.tsx).
+      expect(field).toHaveClass("text-control");
+      // The same height class as the Save beside it, whatever its size names.
+      const height = (el: Element) => [...el.classList].filter((c) => /^h-/.test(c));
+      const save = screen.getByRole("button", { name: "Save" });
+      expect(height(save)).toHaveLength(1);
+      expect(height(field)).toEqual(height(save));
+    });
+
+    it("opens a rename with its field focused, holding at most 40 characters", async () => {
+      backendWithLabels();
+      const { user } = renderApp("/settings");
+
+      await user.click(await screen.findByRole("button", { name: "Rename Dad" }));
+      const field = screen.getByRole("textbox", { name: "New name for Dad" });
+      expect(field).toHaveFocus();
+      expect(field).toHaveAttribute("maxlength", "40");
+    });
+
+    it.each([
+      ["Escape", async (user: ReturnType<typeof renderApp>["user"]) => user.keyboard("{Escape}")],
+      ["Cancel", async (user: ReturnType<typeof renderApp>["user"]) =>
+        user.click(screen.getByRole("button", { name: "Cancel" }))],
+    ])("closes a rename on %s, back on the label's Rename button", async (_, close) => {
+      const backend = backendWithLabels();
+      const { user } = renderApp("/settings");
+
+      await user.click(await screen.findByRole("button", { name: "Rename Dad" }));
+      await close(user);
+
+      expect(screen.queryByRole("textbox", { name: "New name for Dad" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Rename Dad" })).toHaveFocus();
+      expect(backend.requestsTo("PATCH /api/labels/:id")).toHaveLength(0);
+    });
+
+    it("puts focus on the renamed label's Rename button once the list has its new name", async () => {
+      let current = labels;
+      mockBackend({
+        "GET /api/pricing/status": { enabled: false, store: null },
+        "GET /api/labels": () => current,
+        "PATCH /api/labels/:id": (req: MockRequest) => {
+          current = [{ ...labels[0], ...(req.body as { name: string }) }, labels[1]];
+          return current[0];
+        },
+      });
+      const { user } = renderApp("/settings");
+
+      await user.click(await screen.findByRole("button", { name: "Rename Dad" }));
+      const field = screen.getByRole("textbox", { name: "New name for Dad" });
+      await user.clear(field);
+      await user.type(field, "Daddy{Enter}");
+
+      await waitFor(() => expect(screen.getByRole("button", { name: "Rename Daddy" })).toHaveFocus());
     });
 
     it("lets a long label name wrap inside its row", async () => {
@@ -463,6 +511,39 @@ describe("SettingsPage", () => {
 
       expect(await screen.findByText(/There is already a label/)).toBeInTheDocument();
       expect(screen.getByRole("textbox", { name: "New name for Dad" })).toBeInTheDocument();
+    });
+
+    it("keeps a phone's rename as tall as the icon buttons of a closed row", async () => {
+      setViewportWidth(390);
+      backendWithLabels();
+      const { user } = renderApp("/settings");
+
+      const rename = await screen.findByRole("button", { name: "Rename Dad" });
+      const height = (el: Element) => [...el.classList].filter((c) => /^h-/.test(c));
+      const closed = height(rename);
+      await user.click(rename);
+      expect(height(screen.getByRole("textbox", { name: "New name for Dad" }))).toEqual(closed);
+      expect(height(screen.getByRole("button", { name: "Save" }))).toEqual(closed);
+    });
+
+    it("draws Rename and Delete as icons on a phone, under the same names", async () => {
+      setViewportWidth(390);
+      backendWithLabels();
+      renderApp("/settings");
+
+      for (const name of ["Rename Dad", "Delete Dad"]) {
+        const button = await screen.findByRole("button", { name });
+        expect(button).toHaveTextContent(/^$/);
+        expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+      }
+    });
+
+    it("writes Rename and Delete out in words on a wider screen", async () => {
+      backendWithLabels();
+      renderApp("/settings");
+
+      expect(await screen.findByRole("button", { name: "Rename Dad" })).toHaveTextContent("Rename");
+      expect(screen.getByRole("button", { name: "Delete Dad" })).toHaveTextContent("Delete");
     });
 
     it("deletes after confirming, saying how many meals it is on", async () => {
