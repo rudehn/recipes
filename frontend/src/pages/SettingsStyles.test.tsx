@@ -177,6 +177,19 @@ describe("the Kroger cart card", () => {
     expect(oldClassesIn(card)).toEqual([]);
     expectNoBrowserMargins(card);
   });
+
+  it("reports a failed load at the card's size, under the card's own title, with no margin of its own", async () => {
+    mockBackend({ ...pricingOn, "GET /api/cart/status": new HttpError(502, "The server is having a moment.") });
+    renderApp("/settings");
+
+    const title = await screen.findByRole("heading", { level: 3, name: "Couldn't load the Kroger cart" });
+    expect(title).toHaveClass("text-sm");
+    const card = await cartCard();
+    expect(oldClassesIn(card)).toEqual([]);
+    expectNoBrowserMargins(card);
+    const failure = title.closest('[role="alert"]')!;
+    expect([...failure.classList].filter((c) => /^-?m[trblxy]?-/.test(c))).toEqual([]);
+  });
 });
 
 describe("the Settings page", () => {

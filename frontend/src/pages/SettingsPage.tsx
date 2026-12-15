@@ -429,18 +429,6 @@ const SIGN_IN_OUTCOME: Record<string, { variant: "default" | "destructive"; text
 };
 
 /**
- * Connecting a Kroger account, so the grocery list can be ordered.
- *
- * A second, separate permission from the API key that prices the list, and
- * the page says so: reading the catalog is the app's own business, while a
- * cart belongs to a person and needs them to sign in and say yes.
- *
- * The disconnect wording is careful on purpose. It ends the connection here,
- * and Kroger keeps its own record of what the account has authorised, which
- * only the account holder can revoke. Implying otherwise would be the more
- * comfortable lie.
- */
-/**
  * The callback address, laid out to be compared character by character.
  *
  * Kroger matches it exactly, and the differences that break it are the ones
@@ -452,22 +440,67 @@ const SIGN_IN_OUTCOME: Record<string, { variant: "default" | "destructive"; text
  * reads as more to the right the way any field's does.
  */
 function CallbackAddress({ uri, hint }: { uri: string; hint?: string }) {
+  // Whether the tap now under way is the one focusing the field. Its mouseup
+  // or touchend would place a caret, undoing the selection focus just made -
+  // on iOS Safari, after focus - so that one tap's is cancelled. A later tap,
+  // on the field already focused, is someone placing a caret, and keeps it.
+  const focusingTap = useRef(false);
+
   if (!uri) return null;
+
+  function selectAll(field: HTMLInputElement) {
+    // Both: iOS Safari does not always honour select() on a read-only field.
+    field.select();
+    field.setSelectionRange(0, field.value.length);
+  }
+
+  function endTap(e: React.MouseEvent<HTMLInputElement> | React.TouchEvent<HTMLInputElement>) {
+    // iOS fires touchend before the focus; the tap ends at its mouseup there.
+    if (!focusingTap.current || document.activeElement !== e.currentTarget) return;
+    focusingTap.current = false;
+    e.preventDefault();
+    selectAll(e.currentTarget);
+  }
+
   return (
     <Field label="Callback address" hint={hint} className="max-w-none">
       <Input
         readOnly
         value={uri}
         className="font-mono"
-        onFocus={(e) => e.currentTarget.select()}
+        onPointerDown={(e) => {
+          focusingTap.current = document.activeElement !== e.currentTarget;
+        }}
+        onFocus={(e) => selectAll(e.currentTarget)}
+        onMouseUp={endTap}
+        onTouchEnd={endTap}
+        onBlur={() => {
+          focusingTap.current = false;
+        }}
       />
     </Field>
   );
 }
 
+/**
+ * Connecting a Kroger account, so the grocery list can be ordered.
+ *
+ * A second, separate permission from the API key that prices the list, and
+ * the page says so: reading the catalog is the app's own business, while a
+ * cart belongs to a person and needs them to sign in and say yes.
+ *
+ * The disconnect wording is careful on purpose. It ends the connection here,
+ * and Kroger keeps its own record of what the account has authorised, which
+ * only the account holder can revoke. Implying otherwise would be the more
+ * comfortable lie.
+ *
+ * A status that could not be loaded is reported in the card, as the Labels
+ * card reports its own: without the card, the page would read as having no
+ * cart feature at all.
+ */
 function CartPanel() {
   const [params, setParams] = useSearchParams();
-  const { data: cart, reload } = useLoad(useCallback(() => api.cartStatus(), []));
+  const { data: cart, error, reload } = useLoad(useCallback(() => api.cartStatus(), []));
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const action = useAction();
@@ -511,14 +544,14 @@ function CartPanel() {
     }
   }
 
-  if (!cart) return null;
+  if (!cart && !error) return null;
 
   return (
     <Card as="section">
       <CardHeader
         title="Kroger cart"
         actions={
-          cart.connected ? (
+          cart?.connected ? (
             <Button variant="outline" size="sm" onClick={disconnect}>
               Disconnect
             </Button>
@@ -526,6 +559,18 @@ function CartPanel() {
         }
       />
       <div className="flex flex-col gap-3">
+        {error && (
+          <LoadFailure
+            what="the Kroger cart"
+            message={error}
+            onRetry={reload}
+            showing={cart !== null}
+            // No mb-4: the column's gap spaces the notice.
+            className=""
+            inCard
+          />
+        )}
+
         {outcome && (
           <Alert
             variant={outcome.variant}
@@ -543,7 +588,7 @@ function CartPanel() {
 
         {failure && <Alert variant="destructive" className="max-w-none">{failure}</Alert>}
 
-        {!cart.configured && (
+        {cart && !cart.configured && (
           <>
             <EmptyState
               as="h3"
@@ -564,7 +609,7 @@ function CartPanel() {
           </>
         )}
 
-        {cart.configured && !cart.connected && (
+        {cart?.configured && !cart.connected && (
           <>
             <p className="m-0 text-sm text-muted-foreground">
               Prices are read with this server&rsquo;s own API key. A cart belongs to a
@@ -586,7 +631,7 @@ function CartPanel() {
           </>
         )}
 
-        {cart.connected && (
+        {cart?.connected && (
           <div className="flex flex-col gap-1">
             <p className="m-0 text-sm font-medium">
               Connected

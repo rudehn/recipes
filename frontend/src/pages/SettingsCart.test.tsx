@@ -12,7 +12,7 @@
  * outcome - including changing your mind - into something readable.
  */
 
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HttpError, mockBackend } from "../test/backend";
@@ -121,6 +121,26 @@ describe("connecting a Kroger cart", () => {
     // browser's own click is checked for in the Browser check.
     act(() => field.focus());
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+  });
+
+  it("keeps the whole address selected through the tap that focused it, and only that tap", async () => {
+    mockBackend({ "GET /api/pricing/status": PRICING, "GET /api/cart/status": cartStatus() });
+    renderApp("/settings");
+    const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Callback address" });
+    const selection = () => [field.selectionStart, field.selectionEnd];
+
+    // The focusing tap: iOS Safari and others place a caret on its mouseup or
+    // touchend, collapsing the selection focus just made.
+    fireEvent.pointerDown(field);
+    act(() => field.focus());
+    expect(fireEvent.touchEnd(field)).toBe(false);
+    expect(fireEvent.mouseUp(field)).toBe(true);
+    expect(selection()).toEqual([0, field.value.length]);
+
+    // A later tap, on the field already focused, is someone placing a caret.
+    fireEvent.pointerDown(field);
+    expect(fireEvent.touchEnd(field)).toBe(true);
+    expect(fireEvent.mouseUp(field)).toBe(true);
   });
 
   it("keeps the address as the server gave it", async () => {
@@ -254,5 +274,45 @@ describe("connecting a Kroger cart", () => {
     // offering it first would be a dead end.
     await screen.findByRole("heading", { name: "Pricing is switched off" });
     expect(screen.queryByText("Kroger cart")).not.toBeInTheDocument();
+  });
+
+  /** The Kroger cart card, once its heading is on screen. */
+  const cartCard = async () => (await screen.findByRole("heading", { name: "Kroger cart" })).closest("section")!;
+
+  it("reports a cart status that could not be loaded in its own card, rather than vanishing", async () => {
+    let fail = true;
+    mockBackend({
+      "GET /api/pricing/status": PRICING,
+      "GET /api/cart/status": () => (fail ? new HttpError(502, "The server is having a moment.") : cartStatus()),
+    });
+
+    const { user } = renderApp("/settings");
+
+    // Missing, the card would read as an app with no cart feature at all.
+    const card = await cartCard();
+    expect(await within(card).findByRole("heading", { level: 3, name: "Couldn't load the Kroger cart" })).toBeInTheDocument();
+
+    fail = false;
+    await user.click(within(card).getByRole("button", { name: "Try again" }));
+    expect(await within(card).findByRole("button", { name: /connect kroger account/i })).toBeInTheDocument();
+  });
+
+  it("keeps the cart it has when a reload fails, and says so", async () => {
+    let fail = false;
+    mockBackend({
+      "GET /api/pricing/status": PRICING,
+      "GET /api/cart/status": () =>
+        fail ? new HttpError(502, "The server is having a moment.") : cartStatus({ connected: true }),
+      "DELETE /api/cart/connection": () => {
+        fail = true;
+      },
+    });
+
+    const { user } = renderApp("/settings");
+    await user.click(await screen.findByRole("button", { name: "Disconnect" }));
+
+    const card = await cartCard();
+    expect(await within(card).findByText(/Showing the last version that loaded/)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Disconnect" })).toBeInTheDocument();
   });
 });
