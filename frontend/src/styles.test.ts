@@ -207,30 +207,17 @@ describe("the Recipes page controls", () => {
 });
 
 /**
- * The Ingredients switcher on a phone. In the phone's equal thirds, "Needs a
- * look 47" broke over two lines beside an "All 107" with room to spare, and
- * the control stopped short of the row's end. Each option sized to its label
- * fits all three on one line, which only a laid-out page can show.
+ * The Ingredients switcher on a phone. Its fill is the design system's
+ * ToggleGroup `fill` now, which the page turns on below PHONE; the old
+ * stylesheet keeps no rule for the page's frame, its switchers or its staples.
  */
 describe("the Ingredients switcher on a phone", () => {
-  const rule = (selector: string) => {
-    const match = new RegExp(`(?:^|[\\s}])${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`).exec(
-      mediaBlock(below(PHONE)),
-    );
-    expect(match, `the phone block has no ${selector} rule`).not.toBeNull();
-    return match![1];
-  };
-
-  it("takes the whole row", () => {
-    expect(rule(".ingredients-controls .ingredients-switcher")).toMatch(/flex-basis:\s*100%/);
-  });
-
-  it("sizes each option by its label rather than in equal thirds", () => {
-    expect(rule(".ingredients-switcher > button")).toMatch(/flex:\s*1 1 auto/);
-  });
-
   it("has no rule left for the old segmented track", () => {
     expect(css).not.toMatch(/\.segmented\b/);
+  });
+
+  it("has no rule left for the Ingredients frame or its staples", () => {
+    expect(css).not.toMatch(/\.(ingredients-layout|ingredients-controls|ingredients-switcher|pantry-add|pantry-item|searchbar|page-note)\b/);
   });
 });
 

@@ -225,6 +225,101 @@ describe("IngredientsPage: staples", () => {
     expect(screen.queryByText(/Couldn't load your ingredients/)).not.toBeInTheDocument();
   });
 
+  it("keeps keyboard focus on a staple's switch when it moves to the other group", async () => {
+    // The server keeps what it is told, so the reload after the save agrees.
+    let inStock = false;
+    mockBackend({
+      "GET /api/ingredients": () => list(staple("rice", inStock)),
+      "PUT /api/pantry/:id": () => {
+        inStock = true;
+        return { id: 1, name: "rice", in_stock: true };
+      },
+    });
+    const { user } = renderApp("/ingredients");
+
+    const toggle = await screen.findByRole("switch", { name: "rice in stock" });
+    await user.click(toggle);
+
+    const moved = within(screen.getByRole("region", { name: "In stock" })).getByRole("switch", {
+      name: "rice in stock",
+    });
+    expect(moved).toHaveFocus();
+  });
+
+  it("keeps keyboard focus on the switch when the server puts it back", async () => {
+    mockBackend({
+      "GET /api/ingredients": list(staple("rice", false)),
+      "PUT /api/pantry/:id": new HttpError(502, "The server is having a moment."),
+    });
+    const { user } = renderApp("/ingredients");
+
+    await user.click(await screen.findByRole("switch", { name: "rice in stock" }));
+    await screen.findByRole("alert");
+
+    const back = within(screen.getByRole("region", { name: "To restock" })).getByRole("switch", {
+      name: "rice in stock",
+    });
+    expect(back).toHaveFocus();
+  });
+
+  it("reports a failed switch in the Staples column, and clears it when the next action starts", async () => {
+    let added: () => void = () => {};
+    mockBackend({
+      "GET /api/ingredients": list(staple("rice")),
+      "PUT /api/pantry/:id": new HttpError(502, "The server is having a moment."),
+      "POST /api/pantry": () =>
+        new Promise((resolve) => {
+          added = () => resolve({ id: 9, name: "flour", in_stock: true });
+        }),
+    });
+    const { user } = renderApp("/ingredients");
+    await user.click(await screen.findByRole("switch", { name: "rice in stock" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The server is having a moment.");
+    // The add form is unnamed (ruling F1): its field already carries the name.
+    const form = screen.getByRole("textbox", { name: "Add a staple" }).closest("form")!;
+    expect(form.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+    // In the view's part of the column, under the controls, not at the page's top.
+    const search = screen.getByRole("searchbox", { name: "Search ingredients" });
+    expect(search.compareDocumentPosition(alert)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+
+    await user.type(screen.getByRole("textbox", { name: "Add a staple" }), "flour");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    // Gone once the add starts, before the server has answered it.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    added();
+  });
+
+  it("lets a long staple name wrap inside its row", async () => {
+    const longName = "Supercalifragilisticexpialidocious" + "flour";
+    mockBackend({ "GET /api/ingredients": list(staple(longName)) });
+    renderApp("/ingredients");
+
+    const name = await screen.findByRole("link", { name: longName });
+    expect(name).toHaveClass("min-w-0", "wrap-anywhere");
+  });
+
+  it("draws an out-of-stock staple's name muted", async () => {
+    mockBackend({ "GET /api/ingredients": list(staple("rice", false), staple("salt")) });
+    renderApp("/ingredients");
+
+    const restock = await screen.findByRole("region", { name: "To restock" });
+    const inStock = screen.getByRole("region", { name: "In stock" });
+    expect(within(restock).getByRole("link", { name: "rice" })).toHaveClass("text-muted-foreground");
+    expect(within(inStock).getByRole("link", { name: "salt" })).not.toHaveClass("text-muted-foreground");
+  });
+
+  it("lets the search shrink to a row of its own on a phone", async () => {
+    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    renderApp("/ingredients");
+    await screen.findByRole("link", { name: "rice" });
+
+    // The switcher's fill is the design system's, measured in the Browser check, not pinned here.
+    expect(screen.getByRole("searchbox", { name: "Search ingredients" })).toHaveClass("phone:min-w-0", "flex-1");
+  });
+
   it("is where the old pantry address goes", async () => {
     mockBackend({ "GET /api/ingredients": list(staple("rice")) });
     renderApp("/pantry");

@@ -617,12 +617,6 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
 /* Pushes whatever follows it to the trailing edge of a flex row. */
 .spacer { flex: 1; }
 
-/* A page's opening paragraph, sitting directly under its header. */
-.page-note {
-  margin-top: 0;
-  color: var(--legacy-muted);
-}
-
 /* ---------- Recipe grid ---------- */
 
 .recipe-grid {
@@ -4439,35 +4433,6 @@ body.has-install-hint .page {
 
 /* ---------- Pantry ---------- */
 
-.ingredients-layout { max-width: var(--legacy-width-compact); }
-
-.pantry-add {
-  display: flex;
-  gap: var(--legacy-space-10);
-  margin-bottom: var(--legacy-space-24);
-}
-
-.pantry-add input { flex: 1; }
-
-.pantry-item {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-16);
-  padding: var(--legacy-space-12) var(--legacy-space-16);
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line-soft);
-  border-radius: var(--legacy-radius-sm);
-  margin-bottom: var(--legacy-space-8);
-}
-
-.pantry-item .name { flex: 1; font-weight: var(--legacy-weight-semibold); }
-
-.pantry-item.out .name { color: var(--legacy-muted); }
-
-/* A staple's name opens its ingredient's page; quiet until it is pointed at,
-   so the list still reads as a list of things in the cupboard. */
-.pantry-item a.name:hover { text-decoration: underline; }
-
 .ingredient-group h2 {
   font-family: var(--legacy-font-body);
   font-size: var(--legacy-text-2xs);
@@ -4477,16 +4442,6 @@ body.has-install-hint .page {
   color: var(--legacy-muted);
   margin: var(--legacy-space-20) 0 var(--legacy-space-8);
 }
-
-.ingredients-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--legacy-space-12);
-  margin-bottom: var(--legacy-space-16);
-}
-
-.ingredients-controls .searchbar { flex: 1; min-width: 0; }
 
 /* A row in All and Needs a look: the name, one muted line, then its tags.
    Not .ingredient-row, which is the recipe form's row of amount, unit, name
@@ -4629,11 +4584,6 @@ body.has-install-hint .page {
 .reread-list .unchanged { color: var(--legacy-muted); font-size: var(--legacy-text-sm); }
 
 /* ---------- Misc ---------- */
-
-.searchbar {
-  /* Wide enough for the placeholder, which was clipping mid-word at 240px. */
-  min-width: 280px;
-}
 
 /* What a panel or list says when it has nothing to list. */
 .empty-note {
@@ -4966,8 +4916,6 @@ body.has-install-hint .page {
   .page-header > :has(> .page-actions) { flex: 0 0 100%; }
   .page-actions { flex: 1; }
   .page-actions > :is(button, a) { flex: 1; }
-
-  .searchbar { min-width: 0; }
 
   /* ---------------------------------------------------------- targets --- */
 
@@ -5389,14 +5337,6 @@ body.has-install-hint .page {
   .form > * {
     scroll-margin-bottom: calc(var(--legacy-tabbar) + var(--legacy-space-16) + env(safe-area-inset-bottom, 0px));
   }
-
-  /* The Ingredients switcher has the row to itself, and each option is as
-     wide as its label plus a share of what is left. In equal thirds "Needs
-     a look 45" broke over two lines while "All 106" had room to spare;
-     sized to their labels all three stay on one line down to a 360px phone. */
-  .ingredients-controls .ingredients-switcher { flex-basis: 100%; }
-
-  .ingredients-switcher > button { flex: 1 1 auto; }
 
   /* Beside the photo the file input gets under two thirds of the width it
      asks for, and squeezed into that the browser cuts "No file chosen" down
