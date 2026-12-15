@@ -35,11 +35,26 @@ export default function SettingsPage() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const action = useAction();
 
+  // Choosing a store unmounts its row's button, and changing it unmounts
+  // Change store, which would drop keyboard focus to the page. Focus goes to
+  // what took the button's place, once the reloaded status has drawn it.
+  const changeStoreButton = useRef<HTMLButtonElement>(null);
+  const zipField = useRef<HTMLInputElement>(null);
+  const [refocus, setRefocus] = useState<"change store" | "zip" | null>(null);
+  useEffect(() => {
+    const target = refocus === "change store" ? changeStoreButton.current : refocus === "zip" ? zipField.current : null;
+    if (!target) return;
+    target.focus();
+    setRefocus(null);
+  }, [refocus, status]);
+
   async function search(e: React.FormEvent) {
     e.preventDefault();
-    // The last search's stores answered another ZIP code; left up beside this
-    // one's error or answer, they would read as this one's.
+    // The last search's stores answered another ZIP code, and a store that
+    // could not be chosen was one of them; left up beside this search's error
+    // or answer, either would read as this one's.
     setResults(null);
+    action.clear();
     const trimmed = zip.trim();
     if (!/^\d{5}$/.test(trimmed)) {
       setSearchError("Enter a 5-digit ZIP code.");
@@ -60,6 +75,7 @@ export default function SettingsPage() {
     if (await action.run(() => api.selectStore(store.location_id))) {
       setResults(null);
       setZip("");
+      setRefocus("change store");
       reload();
     }
   }
@@ -67,6 +83,7 @@ export default function SettingsPage() {
   async function changeStore() {
     if (await action.run(() => api.clearStore())) {
       setResults(null);
+      setRefocus("zip");
       reload();
     }
   }
@@ -101,7 +118,7 @@ export default function SettingsPage() {
             title="Grocery pricing"
             actions={
               store ? (
-                <Button variant="outline" size="sm" onClick={changeStore}>
+                <Button ref={changeStoreButton} variant="outline" size="sm" onClick={changeStore}>
                   Change store
                 </Button>
               ) : undefined
@@ -133,6 +150,7 @@ export default function SettingsPage() {
                 <form className="flex items-end gap-2" onSubmit={search}>
                   <Field label="ZIP code" className="max-w-none flex-1">
                     <Input
+                      ref={zipField}
                       inputMode="numeric"
                       placeholder="45431"
                       value={zip}

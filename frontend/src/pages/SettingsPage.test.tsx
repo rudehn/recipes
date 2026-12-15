@@ -154,17 +154,20 @@ describe("SettingsPage", () => {
 
     await user.click(await screen.findByRole("button", { name: "Change store" }));
 
-    expect(await screen.findByLabelText("ZIP code")).toBeInTheDocument();
+    // The button is gone with the store; focus goes where the next store is asked for.
+    await waitFor(() => expect(screen.getByLabelText("ZIP code")).toHaveFocus());
   });
 
-  // The page runs on, past the cart and the labels; at the foot of it, on a
-  // phone, the refusal would land out of sight of the button that caused it.
-  it("reports a store that could not be saved in the pricing card, by the stores", async () => {
+  it("puts focus on Change store once a store is chosen", async () => {
+    let store: unknown = null;
     mockBackend({
       "GET /api/cart/status": cartStatus({ configured: false }),
-      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/status": () => ({ enabled: true, store }),
       "GET /api/pricing/stores": [riverside, beavercreek],
-      "PUT /api/pricing/store": new HttpError(409, "That store could not be saved."),
+      "PUT /api/pricing/store": () => {
+        store = riverside;
+        return riverside;
+      },
     });
 
     const { user } = renderApp("/settings");
@@ -173,22 +176,85 @@ describe("SettingsPage", () => {
     const result = await screen.findByText(riverside.name);
     await user.click(within(result.closest("li")!).getByRole("button", { name: "Use this store" }));
 
-    const card = screen.getByRole("heading", { name: "Grocery pricing" }).closest("section")!;
-    expect(await within(card).findByText("That store could not be saved.")).toBeInTheDocument();
+    // The row and its button go with the search; focus goes to the store's own control.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Change store" })).toHaveFocus());
   });
 
-  it("reports a store that could not be cleared in the pricing card", async () => {
+  /** The Grocery pricing card. */
+  const pricingCard = () => screen.getByRole("heading", { name: "Grocery pricing" }).closest("section")!;
+
+  // The page runs on, past the cart and the labels; at the foot of it, on a
+  // phone, the refusal would land out of sight of the button that caused it.
+  it("reports a store that could not be saved in the pricing card, until one is", async () => {
+    let refuse = true;
     mockBackend({
       "GET /api/cart/status": cartStatus({ configured: false }),
-      "GET /api/pricing/status": { enabled: true, store: riverside },
-      "DELETE /api/pricing/store": new HttpError(502, "Could not reach the server"),
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/stores": [riverside, beavercreek],
+      "PUT /api/pricing/store": () =>
+        refuse ? new HttpError(409, "That store could not be saved.") : riverside,
+    });
+
+    const { user } = renderApp("/settings");
+    await user.type(await screen.findByLabelText("ZIP code"), "45431");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+    const useRiverside = () =>
+      within(screen.getByText(riverside.name).closest("li")!).getByRole("button", { name: "Use this store" });
+    await user.click(await waitFor(useRiverside));
+
+    const alert = await within(pricingCard()).findByRole("alert");
+    expect(alert).toHaveTextContent("That store could not be saved.");
+
+    refuse = false;
+    await user.click(useRiverside());
+    await waitFor(() => expect(within(pricingCard()).queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("drops a store that could not be saved once a new search starts", async () => {
+    mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/stores": [riverside, beavercreek],
+      "PUT /api/pricing/store": new HttpError(409, "That store could not be saved."),
+    });
+
+    const { user } = renderApp("/settings");
+    const zip = await screen.findByLabelText("ZIP code");
+    await user.type(zip, "45431");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+    const result = await screen.findByText(riverside.name);
+    await user.click(within(result.closest("li")!).getByRole("button", { name: "Use this store" }));
+    await within(pricingCard()).findByText("That store could not be saved.");
+
+    // Left up, it would read as about the next search's stores.
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+    await screen.findByRole("list", { name: "Stores" });
+    expect(screen.queryByText("That store could not be saved.")).not.toBeInTheDocument();
+  });
+
+  it("reports a store that could not be cleared in the pricing card, until it is", async () => {
+    let refuse = true;
+    let store: unknown = riverside;
+    mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": () => ({ enabled: true, store }),
+      "DELETE /api/pricing/store": () => {
+        if (refuse) return new HttpError(502, "Could not reach the server");
+        store = null;
+        return undefined;
+      },
     });
 
     const { user } = renderApp("/settings");
     await user.click(await screen.findByRole("button", { name: "Change store" }));
 
-    const card = screen.getByRole("heading", { name: "Grocery pricing" }).closest("section")!;
-    expect(await within(card).findByText("Could not reach the server")).toBeInTheDocument();
+    const alert = await within(pricingCard()).findByRole("alert");
+    expect(alert).toHaveTextContent("Could not reach the server");
+
+    refuse = false;
+    await user.click(screen.getByRole("button", { name: "Change store" }));
+    await screen.findByLabelText("ZIP code");
+    expect(within(pricingCard()).queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("reports a failed lookup instead of showing an empty result list", async () => {

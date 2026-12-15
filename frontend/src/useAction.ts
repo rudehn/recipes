@@ -26,6 +26,11 @@ export interface Action {
    * did, so a caller only navigates or reloads on success.
    */
   run: (write: () => Promise<unknown>, undo?: () => void) => Promise<boolean>;
+  /**
+   * Forget the last failure, for when the screen has moved on from the thing
+   * that failed and the message would read as about whatever replaced it.
+   */
+  clear: () => void;
 }
 
 export function useAction(): Action {
@@ -43,5 +48,7 @@ export function useAction(): Action {
     }
   }, []);
 
-  return { error, run };
+  const clear = useCallback(() => setError(null), []);
+
+  return { error, run, clear };
 }
