@@ -228,6 +228,30 @@ describe("SettingsPage", () => {
     /** The parent of the card headed `name`. */
     const column = (name: string) => screen.getByRole("heading", { name }).closest("section")!.parentElement;
 
+    it("leaves the space around a stale-data notice to its column", async () => {
+      let fail = false;
+      mockBackend({
+        "GET /api/pricing/status": () =>
+          fail ? new HttpError(502, "Could not reach the server") : { enabled: true, store: riverside },
+        "DELETE /api/pricing/store": () => {
+          fail = true;
+          return undefined;
+        },
+        "GET /api/cart/status": cartStatus({ configured: false }),
+        "GET /api/labels": [],
+      });
+      const { user } = renderApp("/settings");
+
+      // Changing the store reloads the status; failing, it keeps the store
+      // showing and puts the notice above it.
+      await user.click(await screen.findByRole("button", { name: "Change store" }));
+      const alert = (await screen.findByText(/Showing the last version that loaded/)).closest(
+        '[role="status"]',
+      )!;
+      expect(alert.parentElement).toBe(column("Labels"));
+      expect([...alert.classList].filter((c) => /^-?m[trblxy]?-/.test(c))).toEqual([]);
+    });
+
     it("stacks its cards in one column, a gap apart, whichever comes first", async () => {
       // Pricing off: Labels come first.
       mockBackend({

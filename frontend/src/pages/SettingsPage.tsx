@@ -180,6 +180,7 @@ export default function SettingsPage() {
             message={loadError}
             onRetry={reload}
             showing={status !== null}
+            className=""
           />
         )}
 
