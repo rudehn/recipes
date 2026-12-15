@@ -11,19 +11,21 @@ describe("TimeChips", () => {
   it("adds prep and cook into one total", async () => {
     render(<TimeChips recipe={{ prep_minutes: 10, cook_minutes: 20, servings: 4 }} />);
 
-    expect(screen.getByText("⏱ 30 min")).toBeInTheDocument();
+    // The clock is drawn, not read: the time says "30 min" aloud.
+    const time = screen.getByText("30 min");
+    expect(time.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByText("Serves 4")).toBeInTheDocument();
   });
 
   it("counts the half of the time that was stated", async () => {
     render(<TimeChips recipe={{ prep_minutes: null, cook_minutes: 20, servings: null }} />);
 
-    expect(screen.getByText("⏱ 20 min")).toBeInTheDocument();
+    expect(screen.getByText("20 min")).toBeInTheDocument();
     expect(screen.queryByText(/Serves/)).not.toBeInTheDocument();
   });
 
   it("shows no chip at all when neither time is known", async () => {
-    // "⏱ 0 min" would be a claim the recipe never made.
+    // "0 min" would be a claim the recipe never made.
     render(<TimeChips recipe={{ prep_minutes: null, cook_minutes: null, servings: null }} />);
 
     expect(screen.queryByText(/min/)).not.toBeInTheDocument();
@@ -31,22 +33,29 @@ describe("TimeChips", () => {
 });
 
 describe("TagChips", () => {
-  /** The chips a reader sees: the ones not given up to the count. */
+  /**
+   * The tags a reader sees, by their text: the ones not given up to the
+   * count, which wait out of sight to be measured.
+   */
   function shown(): string[] {
-    return [...document.querySelectorAll(".card-tags .chip:not(.spare)")].map(
-      (c) => c.textContent ?? "",
-    );
+    const row = document.querySelector(".card-tags")!;
+    return [...row.children]
+      .filter((badge) => !badge.classList.contains("spare"))
+      .map((badge) => badge.textContent ?? "");
   }
 
   /**
-   * Lay the card out as a browser would, which jsdom never does: a chip 10px
-   * a character plus 20px of padding, on a line `line` wide.
+   * Lay the card out as a browser would, which jsdom never does: a badge 10px
+   * a character plus 20px of padding, found by its text (a tag's name, or the
+   * "+N" count), on a line `line` wide.
    */
-  function layout(line: number) {
+  function layout(line: number, tags: readonly string[]) {
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
       this: HTMLElement,
     ) {
-      return this.classList.contains("chip") ? (this.textContent ?? "").length * 10 + 20 : 0;
+      const text = this.textContent ?? "";
+      const badge = this.parentElement?.classList.contains("card-tags") ?? false;
+      return badge && (tags.includes(text) || /^\+\d+$/.test(text)) ? text.length * 10 + 20 : 0;
     });
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
       this: HTMLElement,
@@ -61,22 +70,24 @@ describe("TagChips", () => {
     render(<TagChips tags={["chinese", "dinner", "noodles", "spicy", "weeknight"]} />);
 
     expect(shown()).toEqual(["chinese", "dinner", "noodles", "+2"]);
-    expect(screen.getByText("+2")).toHaveAttribute("title", "spicy, weeknight");
+    expect(screen.getByTitle("spicy, weeknight")).toHaveTextContent(/^\+2$/);
   });
 
   it("gives a chip that would wrap up to the count instead", () => {
     // 90 + 80 + 90 and a 40px count is 300; the line is 220, which holds
     // two chips and the count.
-    layout(220);
-    render(<TagChips tags={["chinese", "dinner", "noodles", "spicy"]} />);
+    const tags = ["chinese", "dinner", "noodles", "spicy"];
+    layout(220, tags);
+    render(<TagChips tags={tags} />);
 
     expect(shown()).toEqual(["chinese", "dinner", "+2"]);
-    expect(screen.getByText("+2")).toHaveAttribute("title", "noodles, spicy");
+    expect(screen.getByTitle("noodles, spicy")).toHaveTextContent(/^\+2$/);
   });
 
   it("counts a tag it had no room for even when there were only three", () => {
-    layout(250);
-    render(<TagChips tags={["chinese", "dinner", "noodles"]} />);
+    const tags = ["chinese", "dinner", "noodles"];
+    layout(250, tags);
+    render(<TagChips tags={tags} />);
 
     expect(shown()).toEqual(["chinese", "dinner", "+1"]);
   });
@@ -196,13 +207,13 @@ describe("RecipePickerModal", () => {
   it("closes on the close button, the backdrop, and Escape", async () => {
     mockBackend({ "GET /api/recipes": page([curry]) });
     const onClose = vi.fn();
-    const { user, container } = renderPicker({ onClose });
+    const { user } = renderPicker({ onClose });
     await screen.findByRole("button", { name: /Weeknight chicken curry/ });
 
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    await user.click(container.querySelector(".modal-backdrop")!);
+    await user.click(document.body);
     expect(onClose).toHaveBeenCalledTimes(2);
 
     await user.keyboard("{Escape}");
@@ -272,16 +283,16 @@ describe("RecipePickerModal", () => {
     // The backdrop closes on click; the dialog on top of it must not.
     mockBackend({ "GET /api/recipes": page([curry]) });
     const onClose = vi.fn();
-    const { user, container } = renderPicker({ onClose });
+    const { user } = renderPicker({ onClose });
     await screen.findByRole("button", { name: /Weeknight chicken curry/ });
 
-    await user.click(container.querySelector(".modal")!);
+    await user.click(screen.getByRole("dialog"));
 
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it("stops listening for Escape once it is gone", async () => {
-    // The listener is on window, so a leaked one would close the next modal.
+    // A listener left behind would close the next dialog.
     mockBackend({ "GET /api/recipes": page([curry]) });
     const onClose = vi.fn();
     const { user, unmount } = renderPicker({ onClose });
@@ -293,13 +304,24 @@ describe("RecipePickerModal", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("is a dialog assistive tech can name", async () => {
+  it("is a dialog assistive tech can name, with the page behind it hidden", async () => {
+    mockBackend({ "GET /api/recipes": page([curry]) });
+    const { container } = renderPicker();
+
+    await screen.findByRole("dialog", { name: "Add to dinner" });
+
+    // Modal: what is behind it is out of reach until it closes.
+    expect(container).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("keeps its search on the dialog's own ground, covering the rows that scroll under it", async () => {
+    // The search is held at the top of the scrolling body (styles.test.ts);
+    // without a ground of its own the rows would show through it.
     mockBackend({ "GET /api/recipes": page([curry]) });
     renderPicker();
 
-    const dialog = await screen.findByRole("dialog", { name: "Add to dinner" });
-
-    expect(dialog).toHaveAttribute("aria-modal", "true");
+    const box = await screen.findByRole("combobox", { name: "Search recipes" });
+    expect(box.closest(".modal-search")).toHaveClass("bg-popover");
   });
 
   it("moves focus to the box the cook came here to type in", async () => {

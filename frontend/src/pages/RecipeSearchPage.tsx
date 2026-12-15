@@ -1,9 +1,10 @@
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, Input, PageHeader } from "@rudehn/ui";
+import { SearchX, Soup } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api, type RecipeDraft } from "../api";
 import { DescriptionParagraphs } from "../components/RecipeBits";
-import { Banner, Button, Chip, EmptyState, LinkButton, PageHead, Panel } from "../components/ui";
 import { formatQuantity } from "../quantity";
 import { useScrollEdges } from "../useScrollEdges";
 
@@ -40,10 +41,12 @@ function ResultActions({ savedId, onUse }: { savedId: number | null; onUse: () =
   }
   return (
     <>
-      <LinkButton variant="primary" to={`/recipes/${savedId}`}>
+      <Button variant="primary" render={<Link to={`/recipes/${savedId}`} />}>
         Open saved recipe
-      </LinkButton>
-      <Button onClick={onUse}>Use this recipe</Button>
+      </Button>
+      <Button variant="outline" onClick={onUse}>
+        Use this recipe
+      </Button>
     </>
   );
 }
@@ -92,14 +95,21 @@ export default function RecipeSearchPage() {
 
   return (
     <>
-      <PageHead title="Find a recipe">
-        <LinkButton to="/recipes">Back to recipes</LinkButton>
-      </PageHead>
+      <PageHeader
+        className="page-header"
+        title="Find a recipe"
+        actions={
+          <Button variant="outline" render={<Link to="/recipes" />}>
+            Back to recipes
+          </Button>
+        }
+      />
 
       <div className="import-box">
         <div className="import-row">
-          <input
+          <Input
             autoFocus
+            aria-label="What do you want to cook?"
             placeholder="What do you want to cook? e.g. banana bread"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -122,13 +132,15 @@ export default function RecipeSearchPage() {
           Searches a handful of trusted cooking sites and pulls in each recipe so
           you can compare them side by side. Nothing is saved until you pick one.
         </span>
-        {error && <Banner tone="error">{error}</Banner>}
+        {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
       </div>
 
       {searching && (
-        <EmptyState glyph="🥣" title="Gathering recipes…">
-          <p>Reading a few cooking sites at once.</p>
-        </EmptyState>
+        <EmptyState
+          icon={<Soup aria-hidden="true" />}
+          title="Gathering recipes…"
+          description="Reading a few cooking sites at once."
+        />
       )}
 
       {drafts && drafts.length > 0 && current && (
@@ -163,7 +175,7 @@ export default function RecipeSearchPage() {
                     <span className="name">{draft.title}</span>
                     {draft.saved_recipe_id !== null && (
                       <span className="saved">
-                        <Chip tone="green">In your box</Chip>
+                        <Badge variant="success">In your box</Badge>
                       </span>
                     )}
                   </button>
@@ -173,7 +185,11 @@ export default function RecipeSearchPage() {
           </div>
 
           <div className="preview-banner">
-            <Chip tone="green">{savedId !== null ? "Already in your box" : "Preview"}</Chip>
+            {savedId !== null ? (
+              <Badge variant="success">Already in your box</Badge>
+            ) : (
+              <Badge variant="info">Preview</Badge>
+            )}
             <span>
               From{" "}
               {current.source_url ? (
@@ -222,7 +238,8 @@ export default function RecipeSearchPage() {
           </div>
 
           <div className="detail-cols">
-            <Panel title="Ingredients">
+            <Card as="section">
+              <CardHeader title="Ingredients" />
               <ul className="ingredient-list">
                 {current.ingredients.map((ing, i) => (
                   <li key={i}>
@@ -234,8 +251,9 @@ export default function RecipeSearchPage() {
                   <li className="empty-note">No ingredients listed.</li>
                 )}
               </ul>
-            </Panel>
-            <Panel title="Instructions">
+            </Card>
+            <Card as="section">
+              <CardHeader title="Instructions" />
               <ol className="steps">
                 {steps.map((step, i) => (
                   <li key={i}>{step}</li>
@@ -244,7 +262,7 @@ export default function RecipeSearchPage() {
               {steps.length === 0 && (
                 <p className="empty-note">No instructions found.</p>
               )}
-            </Panel>
+            </Card>
           </div>
 
           <div className="form-actions">
@@ -259,15 +277,16 @@ export default function RecipeSearchPage() {
       )}
 
       {drafts && drafts.length === 0 && (
-        <EmptyState glyph="🔍" title={`No recipes for “${searched}”`}>
-          <p>
-            Try the dish name on its own, or{" "}
-            <Link to="/recipes/new" className="inline-link">
-              write the recipe yourself
-            </Link>
-            .
-          </p>
-        </EmptyState>
+        <EmptyState
+          icon={<SearchX aria-hidden="true" />}
+          title={`No recipes for “${searched}”`}
+          description={
+            <>
+              Try the dish name on its own, or{" "}
+              <Link to="/recipes/new">write the recipe yourself</Link>.
+            </>
+          }
+        />
       )}
     </>
   );

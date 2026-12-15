@@ -1,5 +1,7 @@
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, PageHeader } from "@rudehn/ui";
+import { CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { api, type CostLine, type FoodChoice, type NutritionLine } from "../api";
 import { FoodPickerModal, NutritionBreakdown, NutritionStatus } from "../components/Nutrition";
@@ -7,22 +9,12 @@ import { ProductPickerModal } from "../components/ProductPicker";
 import { NoteMark } from "../components/NoteMark";
 import { MEAL_LABELS } from "../components/planner/plan";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
-import {
-  Banner,
-  Button,
-  Chip,
-  Chips,
-  EmptyState,
-  LinkButton,
-  PageHead,
-  Panel,
-  Toolbar,
-} from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
 import { recipeSteps } from "../steps";
 import { useAction } from "../useAction";
+import { useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -80,6 +72,9 @@ export default function RecipeDetailPage() {
   const [explaining, setExplaining] = useState(() => nutritionLine !== null);
   const [choosingFor, setChoosingFor] = useState<NutritionLine | null>(null);
   const [pricingFor, setPricingFor] = useState<CostLine | null>(null);
+  // Each picker keeps its line while it slides out.
+  const foodDialog = useDialogData(choosingFor);
+  const productDialog = useDialogData(pricingFor);
   const nutritionSection = useRef<HTMLDetailsElement | null>(null);
   const action = useAction();
   // Cook-time scaling of the displayed ingredient amounts.
@@ -114,14 +109,21 @@ export default function RecipeDetailPage() {
   // them apart from it.
   if (error && !recipe) {
     return (
-      <EmptyState glyph="🤷" title={error} role="alert">
-        <Toolbar center>
-          <Button variant="primary" onClick={reload}>
-            Try again
-          </Button>
-          <LinkButton to="/recipes">Back to recipes</LinkButton>
-        </Toolbar>
-      </EmptyState>
+      <EmptyState
+        icon={<CircleAlert aria-hidden="true" />}
+        title={error}
+        actions={
+          <>
+            <Button variant="primary" onClick={reload}>
+              Try again
+            </Button>
+            <Button variant="outline" render={<Link to="/recipes" />}>
+              Back to recipes
+            </Button>
+          </>
+        }
+        role="alert"
+      />
     );
   }
   if (!recipe) return null;
@@ -152,20 +154,23 @@ export default function RecipeDetailPage() {
   }
 
   async function chooseFood(food: FoodChoice | null) {
-    const line = choosingFor!;
+    const line = foodDialog.data;
+    if (!line) return;
     setChoosingFor(null);
     if (await action.run(() => api.chooseFood(line.key, food?.fdc_id ?? null))) reloadNutrition();
   }
 
   /** Pin a product, or say the ingredient is not to be priced. The grocery list's correction. */
   async function pickProduct(productId: string | null) {
-    const line = pricingFor!;
+    const line = productDialog.data;
+    if (!line) return;
     setPricingFor(null);
     if (await action.run(() => api.setMatch(line.key, productId))) reloadCost();
   }
 
   async function forgetProduct() {
-    const line = pricingFor!;
+    const line = productDialog.data;
+    if (!line) return;
     setPricingFor(null);
     if (await action.run(() => api.forgetMatch(line.key))) reloadCost();
   }
@@ -183,24 +188,33 @@ export default function RecipeDetailPage() {
 
   return (
     <>
-      <PageHead title={recipe.title}>
-        <Toolbar>
-          {steps.length > 0 && (
-            <LinkButton variant="primary" to={cookLink}>
-              Start cooking
-            </LinkButton>
-          )}
-          <LinkButton to={`/recipes/${recipe.id}/edit`}>Edit</LinkButton>
-          <Button variant="danger" onClick={handleDelete}>
-            Delete
-          </Button>
-        </Toolbar>
-      </PageHead>
+      <PageHeader
+        className="page-header"
+        title={recipe.title}
+        actions={
+          <div className="page-actions">
+            {steps.length > 0 && (
+              <Button variant="primary" render={<Link to={cookLink} />}>
+                Start cooking
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              render={<Link to={`/recipes/${recipe.id}/edit`} />}
+            >
+              Edit
+            </Button>
+            <Button variant="destructive" onClick={handleDelete}>
+              Delete
+            </Button>
+          </div>
+        }
+      />
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       <div className="detail-hero">
@@ -223,23 +237,25 @@ export default function RecipeDetailPage() {
               </a>
             </p>
           )}
-          <Chips>
+          <div className="chips">
             {recipe.prep_minutes != null && (
-              <Chip tone="accent">Prep {recipe.prep_minutes} min</Chip>
+              <Badge variant="info">Prep {recipe.prep_minutes} min</Badge>
             )}
             {recipe.cook_minutes != null && (
-              <Chip tone="accent">Cook {recipe.cook_minutes} min</Chip>
+              <Badge variant="info">Cook {recipe.cook_minutes} min</Badge>
             )}
-            {recipe.servings != null && <Chip>Serves {recipe.servings}</Chip>}
+            {recipe.servings != null && <Badge>Serves {recipe.servings}</Badge>}
             {recipe.meals.map((meal) => (
-              <Chip key={meal}>{MEAL_LABELS[meal]}</Chip>
+              <Badge key={meal}>{MEAL_LABELS[meal]}</Badge>
             ))}
+            {/* Tags are not a status, so no check: green only sets them
+                apart from the facts. */}
             {recipe.tags.map((tag) => (
-              <Chip key={tag} tone="green">
+              <Badge key={tag} variant="success" icon={false}>
                 {tag}
-              </Chip>
+              </Badge>
             ))}
-          </Chips>
+          </div>
           {cost && cost.priced > 0 && (
             // Coverage is part of the number, not a footnote: "$8.40" with
             // three ingredients unpriced reads exactly like "$8.40" priced in
@@ -260,37 +276,38 @@ export default function RecipeDetailPage() {
       </div>
 
       <div className="detail-cols">
-        <Panel
-          title="Ingredients"
-          action={
-            recipe.servings != null ? (
-              <div className="servings-stepper">
-                <button
-                  aria-label="Fewer servings"
-                  onClick={() =>
-                    setScaledServings(
-                      Math.max(1, (scaledServings ?? recipe.servings!) - 1),
-                    )
-                  }
-                >
-                  −
-                </button>
-                <span>
-                  {scaledServings ?? recipe.servings} serving
-                  {(scaledServings ?? recipe.servings) === 1 ? "" : "s"}
-                </span>
-                <button
-                  aria-label="More servings"
-                  onClick={() =>
-                    setScaledServings((scaledServings ?? recipe.servings!) + 1)
-                  }
-                >
-                  +
-                </button>
-              </div>
-            ) : undefined
-          }
-        >
+        <Card as="section">
+          <CardHeader
+            title="Ingredients"
+            actions={
+              recipe.servings != null ? (
+                <div className="servings-stepper">
+                  <button
+                    aria-label="Fewer servings"
+                    onClick={() =>
+                      setScaledServings(
+                        Math.max(1, (scaledServings ?? recipe.servings!) - 1),
+                      )
+                    }
+                  >
+                    −
+                  </button>
+                  <span>
+                    {scaledServings ?? recipe.servings} serving
+                    {(scaledServings ?? recipe.servings) === 1 ? "" : "s"}
+                  </span>
+                  <button
+                    aria-label="More servings"
+                    onClick={() =>
+                      setScaledServings((scaledServings ?? recipe.servings!) + 1)
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              ) : undefined
+            }
+          />
           <ul className="ingredient-list">
             {recipe.ingredients.map((ing) => {
               const factor =
@@ -404,15 +421,16 @@ export default function RecipeDetailPage() {
               <li className="empty-note">No ingredients listed.</li>
             )}
           </ul>
-        </Panel>
-        <Panel title="Instructions">
+        </Card>
+        <Card as="section">
+          <CardHeader title="Instructions" />
           <ol className="steps">
             {steps.map((step, i) => (
               <li key={i}>{step}</li>
             ))}
           </ol>
           {steps.length === 0 && <p className="empty-note">No instructions yet.</p>}
-        </Panel>
+        </Card>
       </div>
 
       {nutrition && (
@@ -431,20 +449,22 @@ export default function RecipeDetailPage() {
         />
       )}
 
-      {pricingFor && (
+      {productDialog.data && (
         <ProductPickerModal
-          line={pricingFor}
-          ingredientKey={pricingFor.key}
+          {...productDialog.dialog}
+          line={productDialog.data}
+          ingredientKey={productDialog.data.key}
           onPick={pickProduct}
           onForget={forgetProduct}
           onClose={() => setPricingFor(null)}
         />
       )}
 
-      {choosingFor && (
+      {foodDialog.data && (
         <FoodPickerModal
-          line={choosingFor}
-          ingredientKey={choosingFor.ingredient_key}
+          {...foodDialog.dialog}
+          line={foodDialog.data}
+          ingredientKey={foodDialog.data.ingredient_key}
           recipeId={recipe.id}
           onPick={chooseFood}
           onClose={() => setChoosingFor(null)}

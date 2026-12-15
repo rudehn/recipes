@@ -1,8 +1,8 @@
+import { Button } from "@rudehn/ui";
 import type { ReactNode } from "react";
 
 import type { MergeSuggestion } from "../api";
 import { capitalized } from "../text";
-import { Button } from "./ui";
 
 /**
  * A suggested merge, put as a question with its two answers.
@@ -28,7 +28,7 @@ export function SuggestionRow({
       </span>
       <span className="answers">
         {merge}
-        <Button size="small" onClick={onDismiss}>
+        <Button variant="outline" size="sm" onClick={onDismiss}>
           Not the same
         </Button>
       </span>

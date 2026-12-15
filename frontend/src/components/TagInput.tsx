@@ -1,7 +1,6 @@
+import { Chip } from "@rudehn/ui";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent } from "react";
-
-import { Chip } from "./ui";
 
 /** The longest tag the server keeps. See RecipeIn.normalized_tags. */
 const MAX_TAG_LENGTH = 50;
@@ -65,13 +64,13 @@ function Highlighted({ text, typed }: { text: string; typed: string }) {
  * which on a phone is quicker than typing.
  */
 export function TagInput({
-  id,
+  label,
   tags,
   onChange,
   suggestions,
 }: {
-  /** The text field's id, for the label that names it. */
-  id: string;
+  /** The text field's accessible name: the form shows it as the legend of the Fieldset it sits in. */
+  label: string;
   tags: readonly string[];
   onChange: (tags: string[]) => void;
   /** Tags already in the recipe box. */
@@ -217,23 +216,21 @@ export function TagInput({
         }}
       >
         {tags.map((tag) => (
-          <Chip key={tag} tone="green" title={tag}>
+          <Chip
+            key={tag}
+            className="tag-input-token"
+            title={tag}
+            removeLabel={`Remove ${tag}`}
+            onRemove={() => {
+              remove(tag);
+              input.current?.focus();
+            }}
+          >
             <span className="tag-input-name">{tag}</span>
-            <button
-              type="button"
-              className="tag-input-remove"
-              aria-label={`Remove ${tag}`}
-              onClick={() => {
-                remove(tag);
-                input.current?.focus();
-              }}
-            >
-              ✕
-            </button>
           </Chip>
         ))}
         <input
-          id={id}
+          aria-label={label}
           ref={input}
           role="combobox"
           aria-autocomplete="list"

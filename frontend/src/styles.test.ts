@@ -118,7 +118,11 @@ describe("date fields", () => {
   it("keeps a backstop on every control, and the calendar glyph off touch", () => {
     // Weaker than min-width, but it catches the ordinary case of a control
     // simply being given too much room.
-    expect(css).toMatch(/input,\s*select,\s*textarea\s*\{[^}]*max-width:\s*100%/);
+    // The design system's Input and Textarea are w-full, so the old rule's
+    // backstop has only the old controls left to hold.
+    expect(css).toMatch(
+      /:where\(input:not\(\.text-control\), select, textarea:not\(\.text-control\)\)\s*\{[^}]*max-width:\s*100%/,
+    );
     // Scoped to a coarse pointer: a mouse-driven browser draws a calendar icon
     // for itself, and resetting the appearance there would throw it away.
     const outside = css.replace(touch(), "");
@@ -218,11 +222,29 @@ describe("the Ingredients switcher on a phone", () => {
   };
 
   it("takes the whole row", () => {
-    expect(rule(".ingredients-controls .segmented")).toMatch(/flex-basis:\s*100%/);
+    expect(rule(".ingredients-controls .ingredients-switcher")).toMatch(/flex-basis:\s*100%/);
   });
 
   it("sizes each option by its label rather than in equal thirds", () => {
-    expect(rule(".ingredients-controls .segmented button")).toMatch(/flex:\s*1 1 auto/);
+    expect(rule(".ingredients-switcher > button")).toMatch(/flex:\s*1 1 auto/);
+  });
+
+  it("has no rule left for the old segmented track", () => {
+    expect(css).not.toMatch(/\.segmented\b/);
+  });
+});
+
+describe("the import switcher", () => {
+  it("hugs its options beside the import box's column", () => {
+    const match = /\.import-box \.import-switcher\s*\{([^}]*)\}/.exec(css);
+    expect(match, "no base .import-box .import-switcher rule").not.toBeNull();
+    expect(match![1]).toMatch(/align-self:\s*flex-start/);
+  });
+
+  it("stretches on a phone with each option a share of the row", () => {
+    const phone = mediaBlock(below(PHONE));
+    expect(/\.import-box \.import-switcher\s*\{([^}]*)\}/.exec(phone)?.[1]).toMatch(/align-self:\s*stretch/);
+    expect(/\.import-switcher > button\s*\{([^}]*)\}/.exec(phone)?.[1]).toMatch(/flex:\s*1\s*;/);
   });
 });
 
@@ -346,6 +368,20 @@ describe("a planned meal's title", () => {
 });
 
 /**
+ * A recipe's title on its card. The card clips what overflows it, so a title
+ * that is one long word lost its end instead of wrapping. It breaks plainly,
+ * with no hyphen added to the recipe's name.
+ */
+describe("a recipe card's title", () => {
+  const rule = /(?:^|\n)\.recipe-card h3\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+  it("breaks a word that cannot fit rather than losing its end, with no hyphen", () => {
+    expect(rule).toMatch(/overflow-wrap:\s*break-word/);
+    expect(rule).not.toMatch(/hyphens/);
+  });
+});
+
+/**
  * A tap on a phone. Chrome and Safari flash their own translucent blue over
  * whatever was tapped, which is nobody's colour in this app; the app's own
  * pressed states say the same thing in its own terms.
@@ -373,23 +409,6 @@ describe("a tap", () => {
  * header's edges, which on a phone also keeps its answers clear of the home
  * indicator.
  */
-describe("a dialog's own words", () => {
-  const body = /\.modal \.modal-body\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-
-  it("sit on the header's edges", () => {
-    expect(css).toMatch(/\.modal header\s*\{[^}]*padding:[^;]*var\(--legacy-space-20\)/);
-    expect(body).toMatch(/padding:\s*0 var\(--legacy-space-20\)/);
-  });
-
-  it("keep their answers clear of the home indicator", () => {
-    expect(body).toContain("env(safe-area-inset-bottom)");
-  });
-
-  it("scroll inside the dialog when they run long", () => {
-    expect(body).toMatch(/overflow-y:\s*auto/);
-  });
-});
-
 /**
  * An ingredient's page lays each panel out as a grid, and a grid stretches
  * what it holds: "Keep stocked" and "Stop keeping stocked" were drawn as
@@ -424,23 +443,65 @@ describe("an ingredient's panels", () => {
 
   /**
    * The suggested merges are the list page's rows, which are inset and
-   * ruled off; in a panel that started them a step in from the heading and
-   * left a stray rule just inside the panel's bottom edge.
+   * ruled off; in a card that started them a step in from the heading and
+   * left a stray rule just inside the card's bottom edge.
    */
   it("hold the suggested merges on their own edges, with no rule under the last", () => {
-    expect(css).toMatch(/\.panel \.suggestion-row\s*\{[^}]*padding-inline:\s*0/);
-    expect(css).toMatch(/\.panel \.suggestion-row:last-child\s*\{[^}]*border-bottom:\s*none/);
+    expect(css).toMatch(/\.suggestions-card \.suggestion-row\s*\{[^}]*padding-inline:\s*0/);
+    // The first question, not the card body's first child: the heading's
+    // sentence can come before it.
+    expect(css).toMatch(
+      /\.suggestions-card \.suggestion-row:nth-child\(1 of \.suggestion-row\)\s*\{[^}]*padding-top:\s*0/,
+    );
+    expect(css).toMatch(/\.suggestions-card \.suggestion-row:last-child\s*\{[^}]*border-bottom:\s*none/);
+  });
+
+  /**
+   * A merge question's answers are control-height rows 8px apart, so the
+   * plain 8px between the list's items put the next question as close to
+   * the last answer as the answers are to each other, and it floated
+   * between two groups instead of heading its own.
+   */
+  it("stand each merge question off the answers above it, further than its answers stand apart", () => {
+    expect(css).toMatch(
+      /\.merge-changes > li:has\(\[role="radiogroup"\]\)\s*\{[^}]*margin-top:\s*var\(--legacy-space-20\)/,
+    );
   });
 });
 
 /**
- * Settings stacks its panels, and nothing in a panel keeps it off the next:
+ * Settings stacks its cards, and nothing in a card keeps it off the next:
  * the store and the Kroger account were drawn touching whenever nothing
  * stood between them.
  */
 describe("the settings page", () => {
   it("keeps its panels apart", () => {
-    expect(css).toMatch(/\.settings-layout \.panel \+ \.panel\s*\{[^}]*margin-top:\s*var\(--legacy-space-/);
+    expect(css).toMatch(/\.settings-layout \.settings-card \+ \.settings-card\s*\{[^}]*margin-top:\s*var\(--legacy-space-/);
+  });
+
+  it("closes the Labels card at the card's own padding, not a row's as well", () => {
+    expect(css).toMatch(/\.label-list li:last-child\s*\{[^}]*padding-bottom:\s*0/);
+  });
+});
+
+/**
+ * The design system's Card draws every titled card now; a rule left on the
+ * old classes would match nothing and say something untrue about the screen.
+ */
+describe("the old panel rules", () => {
+  it("has no rule left for the old panel", () => {
+    expect(css).not.toMatch(/\.panel(?:-head)?(?![\w-])/);
+  });
+});
+
+/**
+ * The design system's Alert draws every banner now, and `mb-4` gives the ones
+ * standing on their own the gap below; a rule left on the old classes would
+ * match nothing and say something untrue about the screen.
+ */
+describe("the old banner rules", () => {
+  it("has no rule left for the old banners", () => {
+    expect(css).not.toMatch(/\.(?:error-banner|notice-banner|spaced)(?![\w-])/);
   });
 });
 
@@ -456,23 +517,6 @@ describe("a description", () => {
 
   it("is written in a field that stops growing and scrolls", () => {
     expect(css).toMatch(/\.description-input\s*\{[^}]*max-height/);
-  });
-});
-
-/**
- * A button that cannot be pressed has to look it. Without a rule of its own a
- * disabled .btn kept its full colour and still lit up under the pointer, so
- * an empty import box's "Import" read as ready to go.
- */
-describe("a disabled button", () => {
-  it("is drawn faded", () => {
-    expect(css).toMatch(/(?:^|\n)\.btn:disabled\s*\{[^}]*opacity/);
-  });
-
-  it("neither lights up nor presses in", () => {
-    const states = css.match(/(?:^|\n)\.btn[^{\n]*:(?:hover|active)[^{\n]*/g) ?? [];
-    expect(states.length).toBeGreaterThan(0);
-    for (const selector of states) expect(selector).toContain(":not(:disabled)");
   });
 });
 
@@ -518,6 +562,18 @@ describe("the label filter's row on a phone", () => {
   });
 });
 
+describe("a phone sheet's last word", () => {
+  it("is as wide as the sheet", () => {
+    expect(css).toMatch(/\.meal-sheet-remove,\s*\.place-sheet-place\s*\{\s*flex:\s*1;\s*\}/);
+  });
+
+  it("stands Move or Copy off the day and meal above it, in a row it can stretch across", () => {
+    expect(css).toMatch(
+      /\.place-sheet-actions\s*\{[^}]*display:\s*flex;[^}]*margin-top:\s*var\(--legacy-space-12\)/,
+    );
+  });
+});
+
 /** Every checkbox in the app is its green, never the browser's blue. */
 describe("a checkbox on the planner", () => {
   it("is the app's green", () => {
@@ -545,5 +601,231 @@ describe("the old stylesheet's custom properties", () => {
     const declared = [...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]);
     const used = [...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]);
     expect([...declared, ...used].filter((name) => !name.startsWith("--legacy-"))).toEqual([]);
+  });
+});
+
+/**
+ * Preflight is off, so the old element rules still reach the design system's
+ * markup. Each rule that keeps one off steps around a component by a class it
+ * always renders (pinned in designSystemMarkup.test.tsx), and goes when
+ * preflight is turned on.
+ */
+describe("design-system markup beside the old element rules", () => {
+  it("leaves no margin above a dialog's first words or below its last", () => {
+    expect(css).toMatch(
+      /\[data-slot="dialog-body"\] > :first-child\s*\{[^}]*margin-top:\s*0/,
+    );
+    expect(css).toMatch(
+      /\[data-slot="dialog-body"\] > :last-child\s*\{[^}]*margin-bottom:\s*0/,
+    );
+  });
+
+  it("leaves a design-system Button's press to the Button", () => {
+    expect(css).toContain(
+      String.raw`:where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active`,
+    );
+  });
+
+  it("keeps the old control rules off design-system text controls", () => {
+    expect(css).toMatch(/:where\(input:not\(\.text-control\), select, textarea:not\(\.text-control\)\)\s*\{[^}]*padding:/);
+    expect(css).toMatch(/:where\(input:not\(\.text-control\), select, textarea:not\(\.text-control\)\):focus\s*\{/);
+  });
+
+  it("writes design-system text controls in the page's type, not the browser's", () => {
+    expect(css).toMatch(/:where\(\.text-control\)\s*\{[^}]*font:\s*inherit/);
+  });
+
+  it("takes the browser's frame off a design-system fieldset", () => {
+    expect(css).toMatch(/fieldset:where\(\.min-w-0\)\s*\{[^}]*border:\s*0/);
+  });
+
+  it("keeps the old heading font off design-system titles", () => {
+    expect(css).toMatch(/:where\(h1, h2, h3\)\.tracking-tight\s*\{[^}]*font-family:\s*inherit/);
+  });
+
+  it("takes the browser's margins off design-system paragraphs, a fieldset's error among them", () => {
+    expect(css).toMatch(
+      /p:where\(\.text-muted-foreground, \.text-destructive-text\)\s*\{[^}]*margin:\s*0/,
+    );
+  });
+});
+
+/**
+ * The design system's Dialog draws every dialog now; a rule left on the old
+ * classes would match nothing and say something untrue about the screen.
+ */
+describe("the old dialog", () => {
+  it("has no rule left for the old dialog", () => {
+    expect(css).not.toMatch(/\.modal(?:-backdrop)?(?![\w-])/);
+  });
+});
+
+/**
+ * The design system's EmptyState draws every empty state now, its icon
+ * included; a rule left on the old classes would match nothing.
+ */
+describe("the old empty state", () => {
+  it("has no rule left for the old empty state", () => {
+    expect(css).not.toMatch(/\.empty-state(?![\w-])/);
+  });
+});
+
+/**
+ * The design system's PageHeader opens every page now, its description under
+ * the title and its actions in a row of their own; a rule left on the old
+ * classes would match nothing and say something untrue about the screen.
+ */
+describe("the old page head", () => {
+  it("has no rule left for the old page head or toolbar", () => {
+    expect(css).not.toMatch(/\.(?:page-head|toolbar|sub)(?![\w-])/);
+  });
+});
+
+/**
+ * A page's header keeps the old page head's placing: the gap below it, and on
+ * a phone a tighter one and its actions on a line of their own, two or three
+ * buttons splitting the width - a row you can hit.
+ */
+describe("a page's header", () => {
+  const body = (block: string, selector: string) => {
+    const escaped = selector.replace(/[.()>:]/g, "\\$&");
+    const match = new RegExp(`(?:^|[\\s}])${escaped}\\s*\\{([^}]*)\\}`).exec(block);
+    expect(match, `no "${selector}" rule`).not.toBeNull();
+    return match![1];
+  };
+
+  it("leaves a gap below it", () => {
+    expect(body(css, ".page-header")).toMatch(/margin-bottom:\s*var\(--legacy-space-24\)/);
+  });
+
+  it("wraps its actions row rather than letting it run off a narrow page", () => {
+    expect(body(css, ".page-actions")).toMatch(/flex-wrap:\s*wrap/);
+  });
+
+  it("sits tighter on a phone", () => {
+    const phone = body(mediaBlock(below(PHONE)), ".page-header");
+    expect(phone).toMatch(/margin-bottom:\s*var\(--legacy-space-16\)/);
+    expect(phone).toMatch(/row-gap:\s*var\(--legacy-space-8\)\s*!important/);
+  });
+
+  it("gives its actions a line of their own on a phone, the buttons sharing it", () => {
+    const phone = mediaBlock(below(PHONE));
+    expect(body(phone, ".page-header > :has(> .page-actions)")).toMatch(/flex:\s*0 0 100%/);
+    expect(body(phone, ".page-actions")).toMatch(/flex:\s*1/);
+    expect(body(phone, ".page-actions > :is(button, a)")).toMatch(/flex:\s*1/);
+  });
+});
+
+/**
+ * The design system's Button draws every button now; a rule left on the old
+ * classes would match nothing and say something untrue about the screen.
+ */
+describe("the old button rules", () => {
+  it("are gone", () => {
+    expect(css).not.toMatch(/\.(btn|icon-btn)(?![\w-])/);
+  });
+});
+
+/**
+ * A picker's search stays put above its list: the Dialog's body scrolls as a
+ * whole, so the search is held at its top while the rows scroll under it.
+ */
+describe("a picker's search", () => {
+  const rule = /\.modal-search\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+  it("stays at the top of the dialog while its list scrolls", () => {
+    expect(rule).toMatch(/position:\s*sticky/);
+    // Held flush with the body's edge, above the body's own 4px top
+    // padding: held at 0 it stopped 4px down, and the rows showed above it.
+    expect(rule).toMatch(/top:\s*calc\(-1 \* var\(--legacy-space-4\)\)/);
+    expect(rule).toMatch(/z-index:\s*var\(--legacy-z-raised\)/);
+  });
+
+  it("beats the dialog body's first-child reset, which it equals in weight, by coming after it", () => {
+    const reset = css.indexOf('[data-slot="dialog-body"] > :first-child');
+    expect(reset).toBeGreaterThan(-1);
+    expect(css.indexOf(".modal-search:first-child")).toBeGreaterThan(reset);
+  });
+
+  it("takes in the body's top padding, so no row shows above it and its ring is not cut", () => {
+    // Its ground is the dialog's bg-popover, set on the element (see
+    // RecipeBits.test.tsx): this sheet keeps to its own properties.
+    expect(rule).toMatch(/padding-top:\s*var\(--legacy-space-4\)/);
+    expect(css).toMatch(
+      /\.modal-search:first-child\s*\{[^}]*margin-top:\s*calc\(-1 \* var\(--legacy-space-4\)\)/,
+    );
+  });
+});
+
+/**
+ * A picker holds one height while its search narrows, rather than shrinking
+ * under the search's suggestions and jumping about with every letter, and its
+ * body fills what the title leaves.
+ */
+describe("a picker dialog", () => {
+  it.each([
+    ["picks-sheet-dialog", "min(88vh, 640px)"],
+    ["recipe-picker-dialog", "min(76vh, 640px)"],
+  ])("%s keeps one height, its body filling it", (dialog, height) => {
+    expect(css).toContain(`.${dialog} { height: ${height}; }`);
+    expect(css).toContain(`.${dialog} > [data-slot="dialog-body"] { flex: 1; }`);
+  });
+});
+
+/**
+ * The design system's Badge draws every standing label and its Chip every
+ * removable token now; a rule left on the old classes would match nothing and
+ * say something untrue about the screen.
+ */
+describe("the old chip", () => {
+  it("has no rule left for the old chip", () => {
+    expect(css).not.toMatch(/\.(?:chip|tag-input-remove)(?![\w-])/);
+  });
+});
+
+/**
+ * A card's tags keep to one line: each badge at its own width, the first one
+ * cut short with an ellipsis, and the ones given up to the count laid out out
+ * of sight so the row can be measured again.
+ */
+describe("a card's tags", () => {
+  const body = (selector: string) => {
+    const escaped = selector.replace(/[.()>:*]/g, "\\$&");
+    const match = new RegExp(`(?:^|[\\s}])${escaped}\\s*\\{([^}]*)\\}`).exec(css);
+    expect(match, `no "${selector}" rule`).not.toBeNull();
+    return match![1];
+  };
+
+  it("lays each tag out at its own width, on one line", () => {
+    expect(body(".card-tags > *")).toMatch(/flex:\s*none/);
+    expect(body(".card-tags > *")).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("cuts the first tag short with an ellipsis rather than running off the card", () => {
+    expect(body(".card-tags > :first-child")).toMatch(/min-width:\s*0/);
+    expect(body(".card-tag-name")).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it("keeps the spares out of sight and out of the flow", () => {
+    const spare = body(".card-tags > .spare");
+    expect(spare).toMatch(/position:\s*absolute/);
+    expect(spare).toMatch(/visibility:\s*hidden/);
+  });
+});
+
+/**
+ * A token's remove button on a phone is a 32px target, reaching past the token
+ * rather than making it taller, so a field of tokens stays a field's height.
+ */
+describe("a token's remove button on a phone", () => {
+  it("reaches past the token to a 32px target", () => {
+    const phone = mediaBlock(below(PHONE));
+    const after = /:is\(\.tag-input-token, \.recipe-search-token\) > button::after\s*\{([^}]*)\}/.exec(
+      phone,
+    )?.[1];
+    expect(after, "the phone block has no rule for a token's remove button").toBeDefined();
+    expect(after).toMatch(/position:\s*absolute/);
+    // 20px of button and 6px past it on every side.
+    expect(after).toMatch(/inset:\s*calc\(var\(--legacy-space-6\) \* -1\)/);
   });
 });

@@ -180,8 +180,55 @@ function designTokens(): Plugin {
   };
 }
 
+/**
+ * The packages each vendor chunk holds, by the name they are installed under.
+ *
+ * Everything still loads at start - there are no lazy routes - but the app's
+ * own code changes far more often than its libraries, so keeping them apart
+ * lets a browser keep the libraries cached across a deploy. It also keeps
+ * every chunk under Vite's 500 kB warning, which one bundle of everything
+ * passed when the design system's components arrived.
+ */
+const VENDOR_CHUNKS: Record<string, readonly string[]> = {
+  react: ["react", "react-dom", "scheduler", "react-router", "react-router-dom", "@remix-run/router"],
+  "design-system": [
+    "@rudehn/ui",
+    "@base-ui/react",
+    "@base-ui/utils",
+    "@floating-ui",
+    "tailwind-merge",
+    "clsx",
+    "class-variance-authority",
+    "lucide-react",
+  ],
+};
+
+/**
+ * The installed package a module belongs to: "react-dom", "@floating-ui/dom".
+ * Rollup hands over ids with forward slashes on every platform.
+ */
+function packageOf(id: string): string | undefined {
+  return /\/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(id)?.[1];
+}
+
+function vendorChunk(id: string): string | undefined {
+  const name = packageOf(id);
+  if (!name) return undefined;
+  for (const [chunk, packages] of Object.entries(VENDOR_CHUNKS)) {
+    if (packages.some((p) => name === p || name.startsWith(`${p}/`))) return chunk;
+  }
+  return undefined;
+}
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), brandMetadata(), designTokens()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: vendorChunk,
+      },
+    },
+  },
   server: {
     proxy: {
       // In dev the backend runs separately on :8000.

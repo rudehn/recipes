@@ -1,6 +1,7 @@
+import { Button } from "@rudehn/ui";
+import { X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
-import { IconButton } from "./ui";
 import {
   canOfferInstall,
   dismissInstallHint,
@@ -87,9 +88,9 @@ export function InstallHint() {
           <span className="install-hint-label">“Add to Home Screen”.</span>
         </span>
       </span>
-      <IconButton label="Dismiss" onClick={dismiss}>
-        ✕
-      </IconButton>
+      <Button size="icon" variant="ghost" aria-label="Dismiss" onClick={dismiss}>
+        <X aria-hidden="true" />
+      </Button>
     </aside>
   );
 }

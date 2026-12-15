@@ -1,9 +1,10 @@
+import { Button, Dialog } from "@rudehn/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import type { EntryCost, Label, Meal, PlannedMeal, Scope } from "../../api";
 import { formatWeekday, fromISODate } from "../../dates";
-import { Button, Modal } from "../ui";
+import { dialogPresence, type DialogPresence } from "../../useDialogData";
 import { CellChooser } from "./CellChooser";
 import { PlanFigure } from "./PlanFigure";
 import { allowsFrom, asksScope, type MealChange } from "./mealEdits";
@@ -51,7 +52,9 @@ export function MealSheet({
   onRepeat,
   onPlace,
   onClose,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresence & {
   /** The meal as shown, with a one-off's stepped count in it. */
   meal: PlannedMeal;
   /** The week's seven days, Monday first, for Move to… and Copy to…. */
@@ -70,7 +73,7 @@ export function MealSheet({
   onClose: () => void;
 }) {
   const [view, setView] = useState<View>("meal");
-  const body = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const forId = useId();
   const pastId = useId();
   const waitingId = useId();
@@ -108,11 +111,11 @@ export function MealSheet({
   const from = useRef<Screen>("meal");
   useEffect(() => {
     if (screen === "remove" || screen === "save") {
-      body.current?.querySelector<HTMLElement>(".scope-choice")?.focus();
+      sheet.current?.querySelector<HTMLElement>(".scope-choice")?.focus();
     } else if (screen === "move" || screen === "copy") {
-      body.current?.querySelector<HTMLElement>(".place-chip[aria-pressed=true]")?.focus();
+      sheet.current?.querySelector<HTMLElement>(".place-chip[aria-pressed=true]")?.focus();
     } else if (screen === "meal" && from.current !== "meal") {
-      body.current?.querySelector<HTMLElement>(`[data-opens="${from.current}"]`)?.focus();
+      sheet.current?.querySelector<HTMLElement>(`[data-opens="${from.current}"]`)?.focus();
     }
     from.current = screen;
   }, [screen]);
@@ -185,8 +188,23 @@ export function MealSheet({
   const repeatBlocked = past || waiting;
 
   return (
-    <Modal title={`${weekday} ${meal.meal}`} onClose={close}>
-      <div className="modal-body meal-sheet" ref={body}>
+    <Dialog
+      ref={sheet}
+      title={`${weekday} ${meal.meal}`}
+      {...dialogPresence({ open, onOpenChangeComplete })}
+      onOpenChange={(next) => {
+        if (!next) close();
+      }}
+      // Removing is the meal's last word, below whatever the sheet scrolls.
+      footer={
+        screen === "meal" && (
+          <Button className="meal-sheet-remove" variant="destructive" onClick={remove} data-opens="remove">
+            Remove from {weekday}
+          </Button>
+        )
+      }
+    >
+      <div className="meal-sheet">
         {pending.question && <ScopePrompt question={pending.question} />}
 
         {screen === "meal" && (
@@ -255,6 +273,7 @@ export function MealSheet({
             <div className="meal-sheet-row meal-sheet-place">
               {(["move", "copy"] as const).map((verb) => (
                 <Button
+                  variant="outline"
                   key={verb}
                   data-opens={verb}
                   aria-disabled={waiting}
@@ -270,12 +289,6 @@ export function MealSheet({
                 Close to save the changes above, then change its days, move or copy it.
               </p>
             )}
-
-            <div className="meal-sheet-remove">
-              <Button variant="danger" onClick={remove} data-opens="remove">
-                Remove from {weekday}
-              </Button>
-            </div>
           </>
         )}
 
@@ -288,7 +301,7 @@ export function MealSheet({
               onChoose={(weekdays) => void repeat(weekdays)}
             />
             <div className="meal-sheet-back">
-              <Button size="small" onClick={() => setView("meal")}>
+              <Button variant="outline" size="sm" onClick={() => setView("meal")}>
                 Back
               </Button>
             </div>
@@ -305,7 +318,7 @@ export function MealSheet({
           />
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -334,12 +347,17 @@ function PlaceMeal({
     <div className="place-sheet">
       <CellChooser days={days} date={date} meal={slot} onDate={setDate} onMeal={setSlot} />
       <div className="place-sheet-actions">
-        <Button variant="primary" disabled={own} onClick={() => onPlace({ date, meal: slot })}>
+        <Button
+          className="place-sheet-place"
+          variant="primary"
+          disabled={own}
+          onClick={() => onPlace({ date, meal: slot })}
+        >
           {copy ? "Copy" : "Move"}
         </Button>
       </div>
       <div className="meal-sheet-back">
-        <Button size="small" onClick={onBack}>
+        <Button variant="outline" size="sm" onClick={onBack}>
           Back
         </Button>
       </div>
@@ -413,8 +431,10 @@ function NewLabel({ choice }: { choice: LabelChoice }) {
             e.preventDefault();
             void create();
           } else if (e.key === "Escape") {
-            // Spent here, so the sheet does not close on it too.
+            // Spent here, so the sheet does not close on it too: the sheet
+            // closes on an Escape that reaches the document.
             e.preventDefault();
+            e.stopPropagation();
             stop(true);
           }
         }}

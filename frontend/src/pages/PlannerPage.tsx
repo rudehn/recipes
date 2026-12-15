@@ -1,6 +1,8 @@
+import { Alert, Button, Dialog, PageHeader } from "@rudehn/ui";
+import { ChevronLeft, ChevronRight, ShoppingCart } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type PlannedMeal, type RecipeSummary } from "../api";
 import { LoadFailure } from "../components/LoadError";
@@ -27,9 +29,9 @@ import { useDragGuard } from "../components/planner/useDragGuard";
 import { usePlannedServings } from "../components/planner/usePlannedServings";
 import { usePlanWrites } from "../components/planner/usePlanWrites";
 import { RecipePickerModal } from "../components/RecipeBits";
-import { Banner, Button, LinkButton, Modal, PageHead } from "../components/ui";
 import { PHONE, PICKS_PANEL, WEEK_GRID, below } from "../layout";
 import { useAction } from "../useAction";
+import { dialogPresence, useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { useMediaQuery } from "../useMediaQuery";
 import { addDays, formatRange, startOfWeek, toISODate } from "../dates";
@@ -198,10 +200,20 @@ export default function PlannerPage() {
   // The meal whose sheet is open, by key, so the sheet shows each change to
   // it as it lands, and goes once the meal does.
   const [sheetKey, setSheetKey] = useState<string | null>(null);
-  const sheetMeal =
-    phone && sheetKey !== null
-      ? (shown(entries ?? []).find((e) => e.key === sheetKey) ?? null)
-      : null;
+  const sheetMeal = useMemo(
+    () =>
+      phone && sheetKey !== null
+        ? (shown(entries ?? []).find((e) => e.key === sheetKey) ?? null)
+        : null,
+    [phone, sheetKey, entries, shown],
+  );
+
+  // Each sheet keeps what it shows while it slides out.
+  const mealSheet = useDialogData(sheetMeal);
+  const picksDialog = useDialogData(phone && picksSheet);
+  const placeSheet = useDialogData(phone && toPlace);
+  const pickerDialog = useDialogData(picker);
+  const picksSearch = useRef<HTMLInputElement>(null);
 
   /**
    * A pick chosen in the Picks sheet is placed from a sheet of its own. The
@@ -250,46 +262,62 @@ export default function PlannerPage() {
   // .planner-page in styles.css), whatever the page shows.
   return (
     <div className="planner-page">
-      <PageHead title="Planner" sub={formatRange(weekStart, weekEnd)}>
-        <div className="planner-controls">
-          {/* The three that move the same thing, grouped so they stay on one
-              line together when the row wraps under a narrow heading. */}
-          <div className="week-step">
+      <PageHeader
+        className="page-header"
+        title="Planner"
+        description={formatRange(weekStart, weekEnd)}
+        actions={
+          <div className="page-actions planner-controls">
+            {/* The three that move the same thing, grouped so they stay on one
+                line together when the row wraps under a narrow heading. */}
+            <div className="week-step">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setWeekStart((d) => addDays(d, -7))}
+                aria-label="Previous week"
+              >
+                <ChevronLeft aria-hidden="true" />
+                Prev
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setWeekStart(startOfWeek(new Date()))}
+              >
+                Today
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setWeekStart((d) => addDays(d, 7))}
+                aria-label="Next week"
+              >
+                Next
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </div>
+            {phone && (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-haspopup="dialog"
+                onClick={() => setPicksSheet(true)}
+              >
+                Picks
+              </Button>
+            )}
             <Button
-              size="small"
-              onClick={() => setWeekStart((d) => addDays(d, -7))}
-              aria-label="Previous week"
+              variant="primary"
+              size="sm"
+              render={<Link to={`/groceries?start=${toISODate(weekStart)}&end=${toISODate(weekEnd)}`} />}
             >
-              ← Prev
-            </Button>
-            <Button
-              size="small"
-              onClick={() => setWeekStart(startOfWeek(new Date()))}
-            >
-              Today
-            </Button>
-            <Button
-              size="small"
-              onClick={() => setWeekStart((d) => addDays(d, 7))}
-              aria-label="Next week"
-            >
-              Next →
+              <ShoppingCart aria-hidden="true" />
+              Grocery list
             </Button>
           </div>
-          {phone && (
-            <Button size="small" aria-haspopup="dialog" onClick={() => setPicksSheet(true)}>
-              Picks
-            </Button>
-          )}
-          <LinkButton
-            variant="primary"
-            size="small"
-            to={`/groceries?start=${toISODate(weekStart)}&end=${toISODate(weekEnd)}`}
-          >
-            🛒 Grocery list
-          </LinkButton>
-        </div>
-      </PageHead>
+        }
+      />
 
       {cost && cost.priced > 0 && (
         // Two numbers on purpose. Cooking prices the share of each package the
@@ -311,9 +339,9 @@ export default function PlannerPage() {
       )}
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       {labels && labels.length > 0 && (
@@ -392,18 +420,19 @@ export default function PlannerPage() {
           <span>
             Choose a day and meal for <strong>{placingTitle(placing)}</strong>
           </span>
-          <Button size="small" onClick={() => setPlacing(null)}>
+          <Button variant="outline" size="sm" onClick={() => setPlacing(null)}>
             Cancel
           </Button>
         </div>
       )}
 
-      {sheetMeal && (
+      {mealSheet.data && (
         <MealSheet
-          key={sheetMeal.key}
-          meal={sheetMeal}
+          key={mealSheet.data.key}
+          {...mealSheet.dialog}
+          meal={mealSheet.data}
           days={days}
-          cost={costs.entries.get(sheetMeal.key)}
+          cost={costs.entries.get(mealSheet.data.key)}
           labels={labels ?? []}
           onCreateLabel={writes.createLabel}
           onStepServings={servings.step}
@@ -415,23 +444,33 @@ export default function PlannerPage() {
         />
       )}
 
-      {phone && picksSheet && (
-        <Modal title="Picks" onClose={() => setPicksSheet(false)}>
-          <div className="modal-body picks-sheet-body">
+      {picksDialog.data && (
+        <Dialog
+          title="Picks"
+          className="picks-sheet-dialog"
+          {...dialogPresence(picksDialog.dialog)}
+          initialFocus={picksSearch}
+          onOpenChange={(open) => {
+            if (!open) setPicksSheet(false);
+          }}
+        >
+          <div className="picks-sheet-body">
             <PicksPanel
               week={week}
               meals={weekMeals}
               placing={null}
               onPlacing={choosePick}
+              searchRef={picksSearch}
             />
           </div>
-        </Modal>
+        </Dialog>
       )}
 
-      {phone && toPlace && (
+      {placeSheet.data && (
         <PlaceSheet
-          key={toPlace.id}
-          recipe={toPlace}
+          key={placeSheet.data.id}
+          {...placeSheet.dialog}
+          recipe={placeSheet.data}
           days={days}
           error={action.error}
           onPlace={placePick}
@@ -439,9 +478,10 @@ export default function PlannerPage() {
         />
       )}
 
-      {picker && (
+      {pickerDialog.data && (
         <RecipePickerModal
-          title={`Add to ${picker.meal}`}
+          {...pickerDialog.dialog}
+          title={`Add to ${pickerDialog.data.meal}`}
           onPick={(r) => addEntry(r.id)}
           onClose={() => setPicker(null)}
         />

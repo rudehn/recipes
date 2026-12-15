@@ -131,11 +131,11 @@ describe("QuickRow", () => {
     // first chip, squeezed by the browser to 60px, reports that width with its
     // name cut (20px shown of 60px); counted at 60 the four would seem to fit.
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains("quick-row") ? 460 : 0;
+      if (this.classList.contains("quick-row")) return 460;
+      return this.classList.contains("quick-name") && this.textContent === "dinner" ? 20 : 0;
     });
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
       if (this.classList.contains("quick-tail")) return 100;
-      if (this.classList.contains("quick-name")) return this.textContent === "dinner" ? 20 : 0;
       if (this.classList.contains("tag-pill")) return this.textContent?.startsWith("dinner") ? 60 : 100;
       return 0;
     });

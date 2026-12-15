@@ -54,6 +54,14 @@ describe("RecipeSearchPage", () => {
     expect(screen.getByRole("button", { name: "Search" })).toBeEnabled();
   });
 
+  it("asks in a design-system text control, the height of Search beside it", () => {
+    mockBackend({});
+    renderApp("/recipes/search");
+    const box = screen.getByRole("textbox", { name: /what do you want to cook/i });
+    expect(box).toHaveClass("text-control");
+    expect(box).toHaveFocus();
+  });
+
   it("searches the trimmed query", async () => {
     const backend = mockBackend({ "POST /api/import/search": [] });
     const { user } = renderApp("/recipes/search");
@@ -89,7 +97,7 @@ describe("RecipeSearchPage", () => {
 
     await search(user, "banana bread");
 
-    expect(screen.getByText("Gathering recipes…")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Gathering recipes…" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Searching…" })).toBeDisabled();
 
     release([budgetBytes]);
@@ -216,11 +224,12 @@ describe("RecipeSearchPage", () => {
       await search(user, "banana bread");
       await screen.findAllByRole("tab");
 
-      for (const use of screen.getAllByRole("button", { name: "Use this recipe" })) {
-        expect(use).not.toHaveClass("primary");
-      }
+      // Which of the two stands out is drawn, so it is checked in the browser.
       for (const open of screen.getAllByRole("link", { name: "Open saved recipe" })) {
-        expect(open).toHaveClass("primary");
+        expect(open).toHaveAttribute("href", "/recipes/12");
+      }
+      for (const use of screen.getAllByRole("button", { name: "Use this recipe" })) {
+        expect(use).toBeEnabled();
       }
 
       await user.click(screen.getAllByRole("button", { name: "Use this recipe" })[0]);
@@ -274,11 +283,15 @@ describe("RecipeSearchPage", () => {
     const { user } = renderApp("/recipes/search");
 
     await search(user, "kohlrabi gratin");
-    expect(await screen.findByText(/No recipes for “kohlrabi gratin”/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /No recipes for “kohlrabi gratin”/ }),
+    ).toBeInTheDocument();
 
     await user.clear(screen.getByPlaceholderText(/what do you want to cook/i));
     await user.type(screen.getByPlaceholderText(/what do you want to cook/i), "something else");
-    expect(screen.getByText(/No recipes for “kohlrabi gratin”/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /No recipes for “kohlrabi gratin”/ }),
+    ).toBeInTheDocument();
   });
 
   it("offers writing the recipe by hand when the search comes back empty", async () => {

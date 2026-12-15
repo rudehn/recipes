@@ -1,13 +1,15 @@
+import { Badge, Dialog } from "@rudehn/ui";
+import { Clock } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { api, imageUrl, type RecipeSummary } from "../api";
-import { chipsThatFit } from "../chipFit";
+import { cardTagsThatFit } from "../chipFit";
 import { descriptionParagraphs } from "../description";
 import { EMPTY_SEARCH, toFilters, type Search } from "../recipeSearch";
 import { useAppliedSearch } from "../useAppliedSearch";
+import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { errorMessage, useLoad } from "../useLoad";
 import { RecipeSearchBox } from "./RecipeSearchBox";
-import { Chip, Chips, Modal } from "./ui";
 
 /** How many matches the picker shows before asking for a narrower search. */
 const PICKER_LIMIT = 20;
@@ -30,10 +32,14 @@ export function TimeChips({
 }) {
   const total = (recipe.prep_minutes ?? 0) + (recipe.cook_minutes ?? 0);
   return (
-    <Chips>
-      {total > 0 && <Chip tone="accent">⏱ {total} min</Chip>}
-      {recipe.servings != null && <Chip>Serves {recipe.servings}</Chip>}
-    </Chips>
+    <div className="chips">
+      {total > 0 && (
+        <Badge variant="info" icon={<Clock aria-hidden="true" />}>
+          {total} min
+        </Badge>
+      )}
+      {recipe.servings != null && <Badge>Serves {recipe.servings}</Badge>}
+    </div>
   );
 }
 
@@ -59,22 +65,7 @@ export function TagChips({ tags }: { tags: readonly string[] }) {
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
-    const measure = () => {
-      const chips = [...el.children] as HTMLElement[];
-      setKept(
-        chipsThatFit({
-          // A chip already cut short reports its cut width; scrollWidth is
-          // the width it wants.
-          widths: chips
-            .slice(0, -1)
-            .map((chip) => Math.max(chip.offsetWidth, chip.scrollWidth)),
-          total: tags.length,
-          plus: chips[chips.length - 1].offsetWidth,
-          gap: parseFloat(getComputedStyle(el).columnGap) || 0,
-          room: el.clientWidth,
-        }),
-      );
-    };
+    const measure = () => setKept(cardTagsThatFit(el, tags.length));
     measure();
     // Absent under jsdom, which lays nothing out to measure anyway.
     if (typeof ResizeObserver === "undefined") return;
@@ -87,18 +78,22 @@ export function TagChips({ tags }: { tags: readonly string[] }) {
   const counted = tags.length - kept;
   return (
     <div className="card-tags" ref={row}>
+      {/* Tags are not a status, so no check: green only sets them apart
+          from the facts. The name is a span of its own because a flex
+          box draws no ellipsis on its bare text. */}
       {candidates.map((tag, i) => (
-        <Chip key={tag} tone="green" className={i < kept ? undefined : "spare"}>
-          {tag}
-        </Chip>
+        <Badge key={tag} variant="success" icon={false} className={i < kept ? undefined : "spare"}>
+          <span className="card-tag-name">{tag}</span>
+        </Badge>
       ))}
-      <Chip
-        tone="green"
+      <Badge
+        variant="success"
+        icon={false}
         className={counted > 0 ? undefined : "spare"}
         title={counted > 0 ? tags.slice(kept).join(", ") : undefined}
       >
         +{Math.max(counted, 1)}
-      </Chip>
+      </Badge>
     </div>
   );
 }
@@ -128,7 +123,9 @@ export function RecipePickerModal({
   title,
   onPick,
   onClose,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresence & {
   title: string;
   onPick: (recipe: RecipeSummary) => void;
   onClose: () => void;
@@ -162,12 +159,23 @@ export function RecipePickerModal({
     }
   }
 
-  // Escape, the focus trap and the focus restore belong to Modal.
+  const searchBox = useRef<HTMLInputElement>(null);
+
+  // Escape, the focus trap and the focus restore belong to the Dialog.
   return (
-    <Modal title={title} onClose={onClose}>
-      <div className="modal-search">
+    <Dialog
+      title={title}
+      className="recipe-picker-dialog"
+      {...dialogPresence({ open, onOpenChangeComplete })}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      initialFocus={searchBox}
+    >
+      <div className="modal-search bg-popover">
         <RecipeSearchBox
-          autoFocus
+          inputRef={searchBox}
+          quietFocus
           search={search}
           onChange={setSearch}
           draft={draft}
@@ -198,6 +206,6 @@ export function RecipePickerModal({
           </p>
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

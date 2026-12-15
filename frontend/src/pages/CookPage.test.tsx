@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ringAlarm } from "../alarm";
 import { PHONE } from "../layout";
-import { mockBackend } from "../test/backend";
+import { HttpError, mockBackend } from "../test/backend";
 import { recipe } from "../test/fixtures";
 import { renderApp } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
@@ -312,6 +312,23 @@ describe("CookPage", () => {
       await user.click(screen.getByRole("button", { name: /Next step/ }));
       expect(stepHeading()).toHaveTextContent("Step 2 of 3");
     });
+  });
+
+  it("reads at the comfortable density on every device", async () => {
+    // Read from arm's length with flour on the hands, so its controls are the
+    // roomy ones whatever the screen.
+    backend();
+    const { unmount } = await cook();
+    expect(screen.getByRole("button", { name: /Next step/ }).closest("[data-density]")).toHaveAttribute(
+      "data-density",
+      "comfortable",
+    );
+    unmount();
+
+    mockBackend({ "GET /api/recipes/:id": new HttpError(500, "boom") });
+    renderApp("/recipes/11/cook");
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(retry.closest("[data-density]")).toHaveAttribute("data-density", "comfortable");
   });
 
   it("says a recipe with no steps has none", async () => {

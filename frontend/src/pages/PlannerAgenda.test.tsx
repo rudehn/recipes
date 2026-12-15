@@ -7,9 +7,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { PHONE, WEEK_GRID } from "../layout";
+import { holdAnimations } from "../test/animations";
 import { HttpError, mockBackend, type MockRequest } from "../test/backend";
 import { plannedMeal, page, planCost, recipeSummary } from "../test/fixtures";
 import { MEAL_ORDER, loadedRange, onWednesday } from "../test/planner";
@@ -329,6 +330,58 @@ describe("PlannerPage", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       });
 
+      it("closes cleanly when what opened it is gone", async () => {
+        // Removing the meal takes its card, and the button that opened the
+        // sheet, with it: focus has nowhere of its own to go back to.
+        setViewportWidth(375);
+        const errors = vi.spyOn(console, "error");
+        onTestFinished(() => errors.mockRestore());
+        const meal = plannedMeal({ entry_id: 3, plan_date: "2026-07-30", recipe: curry });
+        let meals = [meal];
+        mockBackend({
+          "GET /api/meal-plan": () => meals,
+          "DELETE /api/meal-plan/:id": () => {
+            meals = [];
+          },
+        });
+        const { user } = renderApp("/planner");
+
+        await user.click(await screen.findByRole("button", { name: "Weeknight chicken curry" }));
+        await user.click(
+          within(await sheet("Thursday dinner")).getByRole("button", { name: "Remove from Thursday" }),
+        );
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("button", { name: "Weeknight chicken curry" }),
+          ).not.toBeInTheDocument(),
+        );
+        const active = document.activeElement;
+        expect(
+          active === document.body || document.querySelector(".planner-page")!.contains(active),
+        ).toBe(true);
+        expect(errors).not.toHaveBeenCalled();
+      });
+
+      it("takes no second tap while the sheet slides out", async () => {
+        // A tap on Remove closes the sheet; until it has slid away, a second
+        // tap must not land on Remove again.
+        setViewportWidth(375);
+        holdAnimations();
+        const meal = plannedMeal({ entry_id: 3, plan_date: "2026-07-30", recipe: curry });
+        mockBackend({ "GET /api/meal-plan": [meal], "DELETE /api/meal-plan/:id": undefined });
+        const { user } = renderApp("/planner");
+
+        await user.click(await screen.findByRole("button", { name: "Weeknight chicken curry" }));
+        const dialog = await sheet("Thursday dinner");
+        await user.click(within(dialog).getByRole("button", { name: "Remove from Thursday" }));
+
+        // Still on screen, sliding out, and out of reach.
+        expect(dialog).toBeInTheDocument();
+        expect(dialog).toHaveAttribute("inert");
+      });
+
       it("makes a label from the sheet and puts it on the meal", async () => {
         setViewportWidth(375);
         const meal = plannedMeal({ entry_id: 3, plan_date: "2026-07-30", recipe: curry });
@@ -601,7 +654,7 @@ describe("PlannerPage", () => {
         expect(moves()[0].body).toEqual({ plan_date: "2026-07-31", meal: "dinner" });
       });
 
-      it("saves a one-off's waiting labels before moving it, and holds a repeated meal's", async () => {
+      it("saves a one-off's waiting labels before moving it", async () => {
         setViewportWidth(375);
         const backend = mockBackend({
           "GET /api/labels": labelRows,
@@ -615,7 +668,7 @@ describe("PlannerPage", () => {
         const { user } = renderApp("/planner");
 
         await user.click(await screen.findByRole("button", { name: /^Weeknight chicken curry$/ }));
-        let dialog = await sheet("Thursday dinner");
+        const dialog = await sheet("Thursday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Kids" }));
         await user.click(within(dialog).getByRole("button", { name: "Copy to…" }));
         await user.click(within(dialog).getByRole("button", { name: "Lunch" }));
@@ -629,9 +682,42 @@ describe("PlannerPage", () => {
           recipe_id: 5,
           label_ids: [2],
         });
+      });
+
+      it("ends Move to… and Copy to… on a button as wide as the sheet, like Place", async () => {
+        setViewportWidth(375);
+        mockBackend({
+          "GET /api/labels": labelRows,
+          "GET /api/meal-plan": [repeatDay("2026-07-28")],
+        });
+        const { user } = renderApp("/planner");
+
+        for (const [verb, action] of [
+          ["Move to…", "Move"],
+          ["Copy to…", "Copy"],
+        ]) {
+          await user.click(await screen.findByRole("button", { name: /^Repeats/ }));
+          const dialog = await sheet("Tuesday dinner");
+          await user.click(within(dialog).getByRole("button", { name: verb }));
+          const button = within(dialog).getByRole("button", { name: action });
+          // The class that stretches Place in its own sheet, inside the row that lets it.
+          expect(button).toHaveClass("place-sheet-place");
+          expect(button.parentElement).toHaveClass("place-sheet-actions");
+          await user.click(within(dialog).getByRole("button", { name: "Close" }));
+          await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        }
+      });
+
+      it("keeps Move and Copy focusable but inert while changes wait", async () => {
+        setViewportWidth(375);
+        mockBackend({
+          "GET /api/labels": labelRows,
+          "GET /api/meal-plan": [repeatDay("2026-07-28")],
+        });
+        const { user } = renderApp("/planner");
 
         await user.click(await screen.findByRole("button", { name: /^Repeats/ }));
-        dialog = await sheet("Tuesday dinner");
+        const dialog = await sheet("Tuesday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Kids" }));
         for (const name of ["Move to…", "Copy to…"]) {
           const button = within(dialog).getByRole("button", { name });
@@ -639,9 +725,55 @@ describe("PlannerPage", () => {
           expect(button).toHaveAccessibleDescription(
             "Close to save the changes above, then change its days, move or copy it.",
           );
+          // Still reachable, so it can still say why it waits.
+          button.focus();
+          expect(button).toHaveFocus();
           await user.click(button);
         }
         expect(within(dialog).queryByRole("group", { name: "Day" })).not.toBeInTheDocument();
+      });
+
+      it("opens the picks sheet on its search, without dropping its suggestions over the picks", async () => {
+        setViewportWidth(375);
+        mockBackend({
+          "GET /api/meal-plan": [],
+          "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
+          "GET /api/recipes/searches": [],
+        });
+        const { user } = renderApp("/planner");
+        await screen.findByText("Jul 27 – Aug 2, 2026");
+
+        await user.click(screen.getByRole("button", { name: "Picks" }));
+        const picks = await sheet("Picks");
+
+        const search = within(picks).getByRole("combobox", { name: "Search recipes" });
+        await waitFor(() => expect(search).toHaveFocus());
+        // Long enough for the recent searches to have been asked for and shown.
+        await new Promise((done) => setTimeout(done, 50));
+        expect(search).toHaveAttribute("aria-expanded", "false");
+        expect(within(picks).queryByText(/Searches you open a recipe from/)).not.toBeInTheDocument();
+      });
+
+      it("hands focus back to Picks once a pick's place sheet closes", async () => {
+        // The pick's row went with the Picks sheet, so the place sheet hands
+        // focus to the button that opened Picks rather than to nowhere.
+        setViewportWidth(375);
+        mockBackend({
+          "GET /api/meal-plan": [],
+          "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
+        });
+        const { user } = renderApp("/planner");
+        await screen.findByText("Jul 27 – Aug 2, 2026");
+
+        await user.click(screen.getByRole("button", { name: "Picks" }));
+        await user.click(
+          await within(await sheet("Picks")).findByRole("button", { name: /^Weeknight chicken curry/ }),
+        );
+        const place = await sheet("Place Weeknight chicken curry");
+        await user.click(within(place).getByRole("button", { name: "Close" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        await waitFor(() => expect(screen.getByRole("button", { name: "Picks" })).toHaveFocus());
       });
 
       it("places a pick on a day and meal from the picks sheet", async () => {

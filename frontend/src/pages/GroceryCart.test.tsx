@@ -434,11 +434,42 @@ describe("sending the grocery list to a Kroger cart", () => {
     // "0 items added" would leave a shopper waiting at a collection point for
     // an empty order.
     const banner = await screen.findByText(/nothing was added to your kroger cart/i);
-    expect(banner.closest(".error-banner")).not.toBeNull();
+    expect(banner.closest('[role="alert"]')).not.toBeNull();
     expect(screen.queryByRole("link", { name: /open your cart/i })).not.toBeInTheDocument();
     // And what to buy instead is still spelled out.
     const card = screen.getByRole("heading", { name: "1 still to add yourself" }).closest("section")!;
     expect(within(card).getByText("out of stock today")).toBeInTheDocument();
+    // One live region, said at once, holding both.
+    const live = '[role="status"], [role="alert"]';
+    const region = banner.closest(live)!;
+    expect(region).toHaveAttribute("role", "alert");
+    expect(region.parentElement!.closest(live)).toBeNull();
+    expect(region.querySelector(live)).toBeNull();
+    expect(region).toContainElement(card);
+  });
+
+  it("announces what a send did in one live region, with what was left out", async () => {
+    withCart({
+      "GET /api/cart/preview": cartPlan({ lines: [cartLine(), cartLine({ key: "sugar", name: "sugar" })] }),
+      "POST /api/cart/add": {
+        added: 1,
+        left_out: [leftOut({ key: "sugar", name: "sugar", problem: "out_of_stock" })],
+        sent_at: "2026-07-29T16:05:00Z",
+      },
+    });
+
+    const { user } = renderApp(WEEK);
+    await openReview(user);
+    await user.click(await screen.findByRole("button", { name: /send 2 items to kroger/i }));
+
+    // A live region inside another is announced twice by some screen readers,
+    // or not at all; the outcome and what is left to buy are one message.
+    const live = '[role="status"], [role="alert"]';
+    const region = (await screen.findByText(/added to your kroger cart/i)).closest(live)!;
+    expect(region).toHaveAttribute("role", "status");
+    expect(region.parentElement!.closest(live)).toBeNull();
+    expect(region.querySelector(live)).toBeNull();
+    expect(region).toContainElement(screen.getByRole("heading", { name: "1 still to add yourself" }));
   });
 
   it("says so plainly when nothing on the list can be ordered", async () => {

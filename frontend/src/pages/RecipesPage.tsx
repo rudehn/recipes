@@ -1,3 +1,5 @@
+import { Button, EmptyState, PageHeader } from "@rudehn/ui";
+import { CookingPot, Plus, Search as SearchIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -14,7 +16,6 @@ import { NoMatches } from "../components/NoMatches";
 import { QuickRow, QuickRowPlaceholder } from "../components/QuickRow";
 import { RecipePhoto, TagChips, TimeChips } from "../components/RecipeBits";
 import { RecipeSearchBox } from "../components/RecipeSearchBox";
-import { Button, EmptyState, LinkButton, PageHead, Toolbar } from "../components/ui";
 import {
   describe,
   isEmpty,
@@ -27,7 +28,6 @@ import {
 } from "../recipeSearch";
 import { useAppliedSearch } from "../useAppliedSearch";
 import { useLoad } from "../useLoad";
-import pot from "../assets/pot.svg";
 
 const PER_PAGE = 24;
 
@@ -237,14 +237,23 @@ export default function RecipesPage() {
 
   return (
     <>
-      <PageHead title="Recipes" sub={saved === null ? "" : `${saved} saved`}>
-        <Toolbar>
-          <LinkButton to="/recipes/search">🔍 Find online</LinkButton>
-          <LinkButton to="/recipes/new" variant="primary">
-            + New recipe
-          </LinkButton>
-        </Toolbar>
-      </PageHead>
+      <PageHeader
+        className="page-header"
+        title="Recipes"
+        description={saved === null ? undefined : `${saved} saved`}
+        actions={
+          <div className="page-actions">
+            <Button variant="outline" render={<Link to="/recipes/search" />}>
+              <SearchIcon aria-hidden="true" />
+              Find online
+            </Button>
+            <Button variant="primary" render={<Link to="/recipes/new" />}>
+              <Plus aria-hidden="true" />
+              New recipe
+            </Button>
+          </div>
+        }
+      />
 
       {/* An empty box has nothing to search or sort; its empty state says
           how to fill it. */}
@@ -305,15 +314,23 @@ export default function RecipesPage() {
       {!blank && !listing && loading && <p className="list-status">Loading recipes…</p>}
 
       {!blank && emptyBox && (
-        <EmptyState glyph={<img src={pot} alt="" />} title="Your recipe box is empty">
-          <p>Search for a dish to fill one in for you, or write your own.</p>
-          <Toolbar center>
-            <LinkButton to="/recipes/search" variant="primary">
-              🔍 Find a recipe online
-            </LinkButton>
-            <LinkButton to="/recipes/new">+ New recipe</LinkButton>
-          </Toolbar>
-        </EmptyState>
+        <EmptyState
+          icon={<CookingPot aria-hidden="true" />}
+          title="Your recipe box is empty"
+          description="Search for a dish to fill one in for you, or write your own."
+          actions={
+            <>
+              <Button variant="primary" render={<Link to="/recipes/search" />}>
+                <SearchIcon aria-hidden="true" />
+                Find a recipe online
+              </Button>
+              <Button variant="outline" render={<Link to="/recipes/new" />}>
+                <Plus aria-hidden="true" />
+                New recipe
+              </Button>
+            </>
+          }
+        />
       )}
 
       {!blank && listing && answered && shown > 0 && (
@@ -350,10 +367,10 @@ export default function RecipesPage() {
         <div className="load-more">
           {/* Not while the next search loads: the page it would add belongs
               to the results about to be replaced. */}
-          <Button onClick={loadMore} disabled={loadingMore || loading}>
+          <Button variant="outline" onClick={loadMore} disabled={loadingMore || loading}>
             {loadingMore ? "Loading…" : "Load more"}
           </Button>
-          <span className="sub">
+          <span className="load-more-count">
             Showing {shown} of {total}
           </span>
         </div>

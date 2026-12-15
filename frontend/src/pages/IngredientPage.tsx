@@ -1,3 +1,5 @@
+import { Alert, Button, Card, CardHeader, Dialog, DialogClose, EmptyState, PageHeader, Switch } from "@rudehn/ui";
+import { Carrot } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -16,12 +18,12 @@ import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, Button, EmptyState, LinkButton, Modal, PageHead, Panel, Switch } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
 import { useAction } from "../useAction";
 import { useAutoGrow } from "../useAutoGrow";
+import { dialogPresence, useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -83,6 +85,13 @@ export default function IngredientPage() {
   // to take it back.
   const merged = (location.state as { merged?: Merged } | null)?.merged ?? null;
 
+  // Each dialog keeps what it shows while it slides out.
+  const productDialog = useDialogData(choosing === "product");
+  const foodDialog = useDialogData(choosing !== "product" && choosing);
+  const mergeDialog = useDialogData(merging);
+  const rereadDialog = useDialogData(rereads);
+  const unmergeDialog = useDialogData(unmerging);
+
   // Opened under a merged-away name: show the target's address, so a link
   // copied from here is the one that keeps working.
   useEffect(() => {
@@ -135,10 +144,16 @@ export default function IngredientPage() {
 
   if (missing) {
     return (
-      <EmptyState glyph="🥕" title="No ingredient called that">
-        <p>No recipe or staple uses it any more.</p>
-        <LinkButton to="/ingredients?view=all">All ingredients</LinkButton>
-      </EmptyState>
+      <EmptyState
+        icon={<Carrot aria-hidden="true" />}
+        title="No ingredient called that"
+        description="No recipe or staple uses it any more."
+        actions={
+          <Button variant="outline" render={<Link to="/ingredients?view=all" />}>
+            All ingredients
+          </Button>
+        }
+      />
     );
   }
   if (error && !data) {
@@ -148,14 +163,20 @@ export default function IngredientPage() {
 
   const staple = data.staple;
   const standing = data.product;
-  const changedReads = (rereads ?? []).filter(
+  const choosingFood = foodDialog.data;
+  const unmergingShown = unmergeDialog.data;
+  const changedReads = (rereadDialog.data ?? []).filter(
     (r) =>
       r.after.name !== r.before.name || r.after.quantity !== r.before.quantity || r.after.unit !== r.before.unit,
   );
 
   return (
     <div className="ingredient-layout">
-      <PageHead title={data.name} sub={`${data.recipe_count} recipe${data.recipe_count === 1 ? "" : "s"}`} />
+      <PageHeader
+        className="page-header"
+        title={data.name}
+        description={`${data.recipe_count} recipe${data.recipe_count === 1 ? "" : "s"}`}
+      />
 
       {data.merged.length > 0 && (
         <div className="also-called">
@@ -163,7 +184,12 @@ export default function IngredientPage() {
           {data.merged.map((m) => (
             <span key={m.key} className="merged-name">
               {m.name}
-              <Button size="small" aria-label={`Unmerge ${m.name}`} onClick={() => setUnmerging(m)}>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Unmerge ${m.name}`}
+                onClick={() => setUnmerging(m)}
+              >
                 Unmerge
               </Button>
             </span>
@@ -172,22 +198,28 @@ export default function IngredientPage() {
       )}
 
       {merged && merged.toKey === data.key && (
-        <Banner tone="notice" spaced>
-          <span>
-            Merged {merged.fromName} into {merged.toName}.
-          </span>
-          {/* The same question as Unmerge beside the name: the old name starts
-              fresh rather than getting its picks back, and is told so first. */}
-          <Button size="small" onClick={() => setUnmerging({ key: merged.fromKey, name: merged.fromName })}>
-            Unmerge
-          </Button>
-        </Banner>
+        <Alert
+          className="mb-4 max-w-none"
+          action={
+            // The same question as Unmerge beside the name: the old name starts
+            // fresh rather than getting its picks back, and is told so first.
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setUnmerging({ key: merged.fromKey, name: merged.fromName })}
+            >
+              Unmerge
+            </Button>
+          }
+        >
+          Merged {merged.fromName} into {merged.toName}.
+        </Alert>
       )}
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       <IngredientNote
@@ -196,213 +228,234 @@ export default function IngredientPage() {
         onSave={(text) => change(() => api.setIngredientNote(data.key, text))}
       />
 
-      <section aria-label="Pantry">
-        <Panel title="Pantry">
-          <div className="ingredient-facts">
-            {!staple && (
-              <Button size="small" onClick={() => change(() => api.addPantryItem(data.name, true))}>
-                Keep stocked
-              </Button>
-            )}
-            {staple && (
-              <Switch
-                on={staple.in_stock}
-                onToggle={() => change(() => api.updatePantryItem(staple.id, { in_stock: !staple.in_stock }))}
-              >
-                {staple.in_stock ? "In stock" : "Out of stock"}
-              </Switch>
-            )}
-            {staple && (
-              <Button size="small" variant="danger" onClick={() => stopStocking(staple.id)}>
-                Stop keeping stocked
-              </Button>
-            )}
-          </div>
-        </Panel>
-      </section>
+      <Card as="section" aria-label="Pantry">
+        <CardHeader title="Pantry" />
+        <div className="ingredient-facts">
+          {!staple && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => change(() => api.addPantryItem(data.name, true))}
+            >
+              Keep stocked
+            </Button>
+          )}
+          {staple && (
+            <Switch
+              label="In stock"
+              checked={staple.in_stock}
+              onCheckedChange={(checked) => change(() => api.updatePantryItem(staple.id, { in_stock: checked }))}
+            />
+          )}
+          {staple && (
+            <Button size="sm" variant="destructive" onClick={() => stopStocking(staple.id)}>
+              Stop keeping stocked
+            </Button>
+          )}
+        </div>
+      </Card>
 
       {standing && (
-        <section aria-label="At your store">
-          <Panel title="At your store">
-            <div className="ingredient-facts">
-              {standing.product ? (
-                <p className="fact">
-                  <span className="what">{standing.product.description}</span>
-                  <span className="detail">
-                    {standing.product.size} · {money(standing.product.promo ?? standing.product.regular)}
-                    {standing.status === "picked" && <span className="chosen-by"> · your pick</span>}
-                    {standing.status === "auto" && <span> · automatic</span>}
-                  </span>
-                </p>
-              ) : (
-                <p className="fact muted">
-                  {standing.status === "not_priced"
-                    ? "Not priced, by your choice"
-                    : standing.status === "no_match"
-                      ? "Nothing at your store matched"
-                      : standing.status === "unseen"
-                        ? "Not priced yet: it is matched the first time a list needs it"
-                        : standing.status === "auto"
-                          ? "Matched automatically; its price could not be fetched"
-                          : "Your pick; its price could not be fetched"}
-                </p>
-              )}
-              <div className="fact-actions">
-                <Button size="small" onClick={() => setChoosing("product")}>
-                  Change product
+        <Card as="section" aria-label="At your store">
+          <CardHeader title="At your store" />
+          <div className="ingredient-facts">
+            {standing.product ? (
+              <p className="fact">
+                <span className="what">{standing.product.description}</span>
+                <span className="detail">
+                  {standing.product.size} · {money(standing.product.promo ?? standing.product.regular)}
+                  {standing.status === "picked" && <span className="chosen-by"> · your pick</span>}
+                  {standing.status === "auto" && <span> · automatic</span>}
+                </span>
+              </p>
+            ) : (
+              <p className="fact muted">
+                {standing.status === "not_priced"
+                  ? "Not priced, by your choice"
+                  : standing.status === "no_match"
+                    ? "Nothing at your store matched"
+                    : standing.status === "unseen"
+                      ? "Not priced yet: it is matched the first time a list needs it"
+                      : standing.status === "auto"
+                        ? "Matched automatically; its price could not be fetched"
+                        : "Your pick; its price could not be fetched"}
+              </p>
+            )}
+            <div className="fact-actions">
+              <Button variant="outline" size="sm" onClick={() => setChoosing("product")}>
+                Change product
+              </Button>
+              {standing.status !== "not_priced" && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => change(() => api.setMatch(data.key, null))}
+                >
+                  Don&rsquo;t price this
                 </Button>
-                {standing.status !== "not_priced" && (
-                  <Button size="small" onClick={() => change(() => api.setMatch(data.key, null))}>
-                    Don&rsquo;t price this
-                  </Button>
-                )}
-                {(standing.status === "picked" || standing.status === "not_priced") && (
-                  <Button size="small" onClick={() => change(() => api.forgetMatch(data.key))}>
-                    Back to automatic
-                  </Button>
-                )}
-              </div>
+              )}
+              {(standing.status === "picked" || standing.status === "not_priced") && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => change(() => api.forgetMatch(data.key))}
+                >
+                  Back to automatic
+                </Button>
+              )}
             </div>
-          </Panel>
-        </section>
+          </div>
+        </Card>
       )}
 
-      <section aria-label="Nutrition">
-        <Panel title="Nutrition">
-          {/* One row per food the lines are counted as: a "cooked rice" line
-              is a food of its own (ADR 8), and its "no food" is cleared on
-              that row, never on rice's. A cooked row is always named, even
-              alone, so a food chosen there is plainly the cooked one. */}
-          <div className="ingredient-foods">
-            {data.foods.map((entry) => {
-              const label = foodLabel(data.name, entry);
-              // A choice kept on a key none of the lines is counted under:
-              // shown so it can be undone, and said to reach nothing here.
-              const unused = entry.line_count === 0 && data.lines.length > 0;
-              return (
-                <div key={entry.key} className="ingredient-facts" role="group" aria-label={label}>
-                  <p className={`fact${entry.food ? "" : " muted"}`}>
-                    {(data.foods.length > 1 || entry.state) && <span className="for">{label}</span>}
-                    <span className="what">
-                      {entry.status === "skipped"
-                        ? "Doesn't count"
-                        : entry.food
-                          ? entry.food.description
-                          : "No food chosen"}
+      <Card as="section" aria-label="Nutrition">
+        <CardHeader title="Nutrition" />
+        {/* One row per food the lines are counted as: a "cooked rice" line
+            is a food of its own (ADR 8), and its "no food" is cleared on
+            that row, never on rice's. A cooked row is always named, even
+            alone, so a food chosen there is plainly the cooked one. */}
+        <div className="ingredient-foods">
+          {data.foods.map((entry) => {
+            const label = foodLabel(data.name, entry);
+            // A choice kept on a key none of the lines is counted under:
+            // shown so it can be undone, and said to reach nothing here.
+            const unused = entry.line_count === 0 && data.lines.length > 0;
+            return (
+              <div key={entry.key} className="ingredient-facts" role="group" aria-label={label}>
+                <p className={`fact${entry.food ? "" : " muted"}`}>
+                  {(data.foods.length > 1 || entry.state) && <span className="for">{label}</span>}
+                  <span className="what">
+                    {entry.status === "skipped"
+                      ? "Doesn't count"
+                      : entry.food
+                        ? entry.food.description
+                        : "No food chosen"}
+                  </span>
+                  {(entry.status === "picked" || unused) && (
+                    <span className="detail">
+                      {entry.status === "picked" && <span className="chosen-by">your choice</span>}
+                      {entry.status === "picked" && unused && " · "}
+                      {unused && "No recipe line is counted as this"}
                     </span>
-                    {(entry.status === "picked" || unused) && (
-                      <span className="detail">
-                        {entry.status === "picked" && <span className="chosen-by">your choice</span>}
-                        {entry.status === "picked" && unused && " · "}
-                        {unused && "No recipe line is counted as this"}
-                      </span>
-                    )}
-                  </p>
-                  <div className="fact-actions">
-                    <Button size="small" onClick={() => setChoosing(entry)}>
-                      {entry.food ? "Change food" : "Choose food"}
+                  )}
+                </p>
+                <div className="fact-actions">
+                  <Button variant="outline" size="sm" onClick={() => setChoosing(entry)}>
+                    {entry.food ? "Change food" : "Choose food"}
+                  </Button>
+                  {entry.status !== "skipped" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => change(() => api.chooseFood(entry.key, null))}
+                    >
+                      It doesn&rsquo;t count
                     </Button>
-                    {entry.status !== "skipped" && (
-                      <Button size="small" onClick={() => change(() => api.chooseFood(entry.key, null))}>
-                        It doesn&rsquo;t count
-                      </Button>
-                    )}
-                    {(entry.status === "picked" || entry.status === "skipped") && (
-                      <Button size="small" onClick={() => change(() => api.forgetFood(entry.key))}>
-                        Back to default
-                      </Button>
-                    )}
-                  </div>
+                  )}
+                  {(entry.status === "picked" || entry.status === "skipped") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => change(() => api.forgetFood(entry.key))}
+                    >
+                      Back to default
+                    </Button>
+                  )}
                 </div>
-              );
-            })}
-          </div>
-        </Panel>
-      </section>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
 
-      <section aria-label="Used in">
-        <Panel
+      <Card as="section" aria-label="Used in">
+        <CardHeader
           title="Used in"
-          action={
+          actions={
             data.lines.length > 1 ? (
-              <Button size="small" onClick={readAll}>
+              <Button variant="outline" size="sm" onClick={readAll}>
                 Read all {data.lines.length} lines again
               </Button>
             ) : undefined
           }
-        >
-          {moved.length > 0 && (
-            <Banner tone="notice" spaced>
-              {/* One span: the banner lays out each child as its own item. */}
-              <span>
-                Now shops as{" "}
-                {moved.map((m, n) => (
-                  <Fragment key={m.key + n}>
-                    {n > 0 && ", "}
-                    <Link to={`/ingredients/${m.key}`}>{m.name}</Link>
-                  </Fragment>
-                ))}
-                .
-              </span>
-            </Banner>
-          )}
-          {data.lines.length === 0 ? (
-            <p className="empty-note">No recipe uses it; it is here as a staple.</p>
-          ) : (
-            <ul className="ingredient-lines">
-              {data.lines.map((line) =>
-                fixing === line.ingredient_id ? (
-                  <li key={line.ingredient_id}>
-                    <span className="recipe">{line.recipe_title}</span>
-                    <LineFixer line={line} onSaved={(edited) => saved([edited])} onCancel={() => setFixing(null)} />
-                  </li>
-                ) : (
-                  <li key={line.ingredient_id}>
-                    <span className="recipe">{line.recipe_title}</span>
-                    <span className="line">
-                      <Link to={recipeIngredientPath(line.recipe_id, [line.ingredient_id])}>{lineText(line)}</Link>
-                      {line.issue && <span className="issue-tag">{ISSUE_LABELS[line.issue]}</span>}
-                      <Button
-                        size="small"
-                        variant={line.issue ? "primary" : undefined}
-                        onClick={() => setFixing(line.ingredient_id)}
-                      >
-                        Fix
-                      </Button>
-                    </span>
-                  </li>
-                ),
-              )}
-            </ul>
-          )}
-        </Panel>
-      </section>
+        />
+        {moved.length > 0 && (
+          <Alert className="mb-4 max-w-none">
+            Now shops as{" "}
+            {moved.map((m, n) => (
+              <Fragment key={m.key + n}>
+                {n > 0 && ", "}
+                <Link to={`/ingredients/${m.key}`}>{m.name}</Link>
+              </Fragment>
+            ))}
+            .
+          </Alert>
+        )}
+        {data.lines.length === 0 ? (
+          <p className="empty-note">No recipe uses it; it is here as a staple.</p>
+        ) : (
+          <ul className="ingredient-lines">
+            {data.lines.map((line) =>
+              fixing === line.ingredient_id ? (
+                <li key={line.ingredient_id}>
+                  <span className="recipe">{line.recipe_title}</span>
+                  <LineFixer line={line} onSaved={(edited) => saved([edited])} onCancel={() => setFixing(null)} />
+                </li>
+              ) : (
+                <li key={line.ingredient_id}>
+                  <span className="recipe">{line.recipe_title}</span>
+                  <span className="line">
+                    <Link to={recipeIngredientPath(line.recipe_id, [line.ingredient_id])}>{lineText(line)}</Link>
+                    {line.issue && <span className="issue-tag">{ISSUE_LABELS[line.issue]}</span>}
+                    <Button
+                      size="sm"
+                      variant={line.issue ? "primary" : "outline"}
+                      onClick={() => setFixing(line.ingredient_id)}
+                    >
+                      Fix
+                    </Button>
+                  </span>
+                </li>
+              ),
+            )}
+          </ul>
+        )}
+      </Card>
 
       {data.suggestions.length > 0 && (
-        <section aria-label="Might be the same as">
-          <Panel title="Might be the same as">
-            {data.suggestions.map((s) => (
-              <SuggestionRow
-                key={`${s.from_key}|${s.to_key}`}
-                suggestion={s}
-                merge={
-                  <Button size="small" onClick={() => setMerging([s.from_key, s.to_key])}>
-                    Merge
-                  </Button>
-                }
-                onDismiss={() => change(() => api.dismissSuggestion(s.from_key, s.to_key))}
-              />
-            ))}
-          </Panel>
-        </section>
+        <Card as="section" aria-label="Might be the same as" className="suggestions-card">
+          <CardHeader title="Might be the same as" />
+          {data.suggestions.map((s) => (
+            <SuggestionRow
+              key={`${s.from_key}|${s.to_key}`}
+              suggestion={s}
+              merge={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMerging([s.from_key, s.to_key])}
+                >
+                  Merge
+                </Button>
+              }
+              onDismiss={() => change(() => api.dismissSuggestion(s.from_key, s.to_key))}
+            />
+          ))}
+        </Card>
       )}
 
       <div className="ingredient-merge">
-        <Button onClick={() => setMerging("pick")}>Same as another ingredient…</Button>
+        <Button
+          variant="outline"
+          onClick={() => setMerging("pick")}
+        >
+          Same as another ingredient…
+        </Button>
       </div>
 
-      {choosing === "product" && standing && (
+      {productDialog.data && standing && (
         <ProductPickerModal
+          {...productDialog.dialog}
           line={{
             key: data.key,
             name: data.name,
@@ -414,17 +467,19 @@ export default function IngredientPage() {
           onClose={() => setChoosing(null)}
         />
       )}
-      {choosing !== null && choosing !== "product" && (
+      {choosingFood && (
         <FoodPickerModal
-          line={{ key: choosing.key, name: foodLabel(data.name, choosing), food: choosing.food }}
-          onPick={(chosen) => change(() => api.chooseFood(choosing.key, chosen?.fdc_id ?? null))}
+          {...foodDialog.dialog}
+          line={{ key: choosingFood.key, name: foodLabel(data.name, choosingFood), food: choosingFood.food }}
+          onPick={(chosen) => change(() => api.chooseFood(choosingFood.key, chosen?.fdc_id ?? null))}
           onClose={() => setChoosing(null)}
         />
       )}
-      {merging && (
+      {mergeDialog.data && (
         <MergeDialog
+          {...mergeDialog.dialog}
           ingredient={data}
-          pair={merging === "pick" ? undefined : merging}
+          pair={mergeDialog.data === "pick" ? undefined : mergeDialog.data}
           onClose={() => setMerging(null)}
           onMerged={(done) => {
             setMerging(null);
@@ -435,25 +490,16 @@ export default function IngredientPage() {
           }}
         />
       )}
-      {rereads && (
-        <Modal title="Read the lines again" onClose={() => setRereads(null)}>
-          <div className="modal-body">
-            <ul className="reread-list">
-              {rereads.map((r) => {
-                const changed = changedReads.includes(r);
-                return (
-                  <li key={r.id}>
-                    <span className="before">{lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.before })}</span>
-                    {changed ? (
-                      <span className="after">→ {lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.after })}</span>
-                    ) : (
-                      <span className="unchanged">unchanged</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="modal-actions">
+      {rereadDialog.data && (
+        <Dialog
+          title="Read the lines again"
+          {...dialogPresence(rereadDialog.dialog)}
+          onOpenChange={(open) => {
+            if (!open) setRereads(null);
+          }}
+          footer={
+            <>
+              <DialogClose render={<Button variant="outline">Cancel</Button>} />
               <Button
                 variant="primary"
                 disabled={changedReads.length === 0}
@@ -465,24 +511,40 @@ export default function IngredientPage() {
               >
                 Save changes
               </Button>
-              <Button onClick={() => setRereads(null)}>Cancel</Button>
-            </div>
-          </div>
-        </Modal>
+            </>
+          }
+        >
+          <ul className="reread-list">
+            {rereadDialog.data.map((r) => {
+              const changed = changedReads.includes(r);
+              return (
+                <li key={r.id}>
+                  <span className="before">{lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.before })}</span>
+                  {changed ? (
+                    <span className="after">→ {lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.after })}</span>
+                  ) : (
+                    <span className="unchanged">unchanged</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Dialog>
       )}
-      {unmerging && (
-        <Modal title={`Unmerge ${unmerging.name}?`} onClose={() => setUnmerging(null)}>
-          <div className="modal-body">
-            <p>
-              “{unmerging.name}” goes back to being its own ingredient, with its own grocery line. It
-              starts fresh: an automatic product, and its default food if it has one. What moved to{" "}
-              {data.name} stays with it.
-            </p>
-            <div className="modal-actions">
+      {unmergingShown && (
+        <Dialog
+          title={`Unmerge ${unmergingShown.name}?`}
+          {...dialogPresence(unmergeDialog.dialog)}
+          onOpenChange={(open) => {
+            if (!open) setUnmerging(null);
+          }}
+          footer={
+            <>
+              <DialogClose render={<Button variant="outline">Cancel</Button>} />
               <Button
                 variant="primary"
                 onClick={() => {
-                  const going = unmerging;
+                  const going = unmergingShown;
                   setUnmerging(null);
                   // The banner offers to undo a merge; once any name is unmerged it
                   // may be stale, so drop it.
@@ -494,10 +556,15 @@ export default function IngredientPage() {
               >
                 Unmerge
               </Button>
-              <Button onClick={() => setUnmerging(null)}>Cancel</Button>
-            </div>
-          </div>
-        </Modal>
+            </>
+          }
+        >
+          <p>
+            “{unmergingShown.name}” goes back to being its own ingredient, with its own grocery line. It
+            starts fresh: an automatic product, and its default food if it has one. What moved to{" "}
+            {data.name} stays with it.
+          </p>
+        </Dialog>
       )}
     </div>
   );
@@ -521,32 +588,31 @@ function IngredientNote({
   const field = useAutoGrow(text);
   const changed = text.trim() !== saved.trim();
   return (
-    <section aria-label="Note">
-      <Panel title="Note">
-        <div className="ingredient-facts ingredient-note">
-          <textarea
-            ref={field}
-            className="note-input"
-            aria-label="Note"
-            rows={2}
-            maxLength={2000}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Advice for every recipe that uses this, like what to look for on the label"
-          />
-          <p className="fact muted">Shown as a (!) beside this ingredient in every recipe and on the grocery list.</p>
-          <div className="fact-actions">
-            <Button size="small" disabled={!changed || saving}
-              onClick={async () => {
-                setSaving(true);
-                await onSave(text);
-                setSaving(false);
-              }}>
-              Save note
-            </Button>
-          </div>
+    <Card as="section" aria-label="Note">
+      <CardHeader title="Note" />
+      <div className="ingredient-facts ingredient-note">
+        <textarea
+          ref={field}
+          className="note-input"
+          aria-label="Note"
+          rows={2}
+          maxLength={2000}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="Advice for every recipe that uses this, like what to look for on the label"
+        />
+        <p className="fact muted">Shown as a (!) beside this ingredient in every recipe and on the grocery list.</p>
+        <div className="fact-actions">
+          <Button variant="outline" size="sm" disabled={!changed || saving}
+            onClick={async () => {
+              setSaving(true);
+              await onSave(text);
+              setSaving(false);
+            }}>
+            Save note
+          </Button>
         </div>
-      </Panel>
-    </section>
+      </div>
+    </Card>
   );
 }

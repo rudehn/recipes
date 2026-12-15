@@ -1,4 +1,16 @@
-import { Banner, Button, EmptyState } from "./ui";
+import { Alert, Button, EmptyState } from "@rudehn/ui";
+import { WifiOff } from "lucide-react";
+
+/**
+ * The server's message as a sentence of its own. A message is often a bare
+ * phrase ("Database is down"), which run straight into the next sentence would
+ * read as one; one that already ends a sentence, perhaps inside a closing quote
+ * or bracket, keeps its own stop rather than gaining a second.
+ */
+function asSentence(message: string): string {
+  const trimmed = message.trimEnd();
+  return /[.!?…]["'”’)\]]*$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
 
 /**
  * What a page shows when it could not load its data.
@@ -32,26 +44,31 @@ export function LoadFailure({
 }) {
   if (showing) {
     return (
-      <Banner tone="notice" spaced role="status">
-        <span>Showing the last version that loaded. {message}</span>
-        <Button size="small" onClick={onRetry}>
-          Try again
-        </Button>
-      </Banner>
+      <Alert
+        role="status"
+        className="mb-4 max-w-none"
+        action={
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      >
+        Showing the last version that loaded. {asSentence(message)}
+      </Alert>
     );
   }
 
   return (
-    <EmptyState glyph="📡" title={`Couldn't load ${what}`} role="alert">
-      <p>{message}</p>
-      <p className="hint">
-        Nothing has been lost - the app could not reach the server.
-      </p>
-      <p>
+    <EmptyState
+      icon={<WifiOff aria-hidden="true" />}
+      title={`Couldn't load ${what}`}
+      description={`${asSentence(message)} Nothing has been lost.`}
+      actions={
         <Button variant="primary" onClick={onRetry}>
           Try again
         </Button>
-      </p>
-    </EmptyState>
+      }
+      role="alert"
+    />
   );
 }

@@ -1,8 +1,9 @@
+import { Button, Dialog } from "@rudehn/ui";
 import { useState } from "react";
 
 import type { Meal, RecipeSummary } from "../../api";
 import { toISODate } from "../../dates";
-import { Button, Modal } from "../ui";
+import { dialogPresence, type DialogPresence } from "../../useDialogData";
 import { CellChooser } from "./CellChooser";
 import type { CellRef } from "./placing";
 
@@ -19,7 +20,9 @@ export function PlaceSheet({
   error,
   onPlace,
   onClose,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresence & {
   recipe: RecipeSummary;
   /** The week's seven days, Monday first. */
   days: Date[];
@@ -48,8 +51,19 @@ export function PlaceSheet({
   }
 
   return (
-    <Modal title={`Place ${recipe.title}`} onClose={onClose}>
-      <div className="modal-body place-sheet">
+    <Dialog
+      title={`Place ${recipe.title}`}
+      {...dialogPresence({ open, onOpenChangeComplete })}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      footer={
+        <Button className="place-sheet-place" variant="primary" disabled={!date || placing} onClick={place}>
+          Place
+        </Button>
+      }
+    >
+      <div className="place-sheet">
         <CellChooser days={days} date={date} meal={meal} onDate={setDate} onMeal={setMeal} />
 
         {failed && error && (
@@ -57,13 +71,7 @@ export function PlaceSheet({
             {error}
           </p>
         )}
-
-        <div className="place-sheet-actions">
-          <Button variant="primary" disabled={!date || placing} onClick={place}>
-            Place
-          </Button>
-        </div>
       </div>
-    </Modal>
+    </Dialog>
   );
 }

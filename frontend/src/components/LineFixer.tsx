@@ -1,9 +1,9 @@
+import { Alert, Button, Input } from "@rudehn/ui";
 import { useState } from "react";
 
 import { api, type EditedLine, type IngredientLine } from "../api";
 import { formatAmount, parseQuantity } from "../quantity";
 import { errorMessage } from "../useLoad";
-import { Banner, Button } from "./ui";
 
 /**
  * One recipe line, edited where it is shown.
@@ -68,20 +68,20 @@ export function LineFixer({
   return (
     <form className="line-fixer" onSubmit={save} aria-label={`Fix ${line.name}`}>
       <div className="line-fixer-fields">
-        <input aria-label="Quantity" placeholder="Qty" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-        <input aria-label="Unit" placeholder="Unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
-        <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input aria-label="Quantity" placeholder="Qty" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+        <Input aria-label="Unit" placeholder="Unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
+        <Input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       {line.source_line && <p className="source-line">The website wrote: {line.source_line}</p>}
-      {error && <Banner tone="error">{error}</Banner>}
+      {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
       <div className="fact-actions">
-        <Button type="submit" variant="primary" size="small" disabled={busy || !name.trim()}>
+        <Button type="submit" variant="primary" size="sm" disabled={busy || !name.trim()}>
           Save
         </Button>
-        <Button size="small" onClick={readAgain}>
+        <Button variant="outline" size="sm" onClick={readAgain}>
           Read it again
         </Button>
-        <Button size="small" onClick={onCancel}>
+        <Button variant="outline" size="sm" onClick={onCancel}>
           Cancel
         </Button>
       </div>

@@ -1,10 +1,11 @@
+import { Button, EmptyState } from "@rudehn/ui";
+import { SearchX } from "lucide-react";
 import { useCallback } from "react";
 
 import { api } from "../api";
 import { EMPTY_SEARCH, describe, toFilters, tokensOf, without } from "../recipeSearch";
 import type { Search, Token } from "../recipeSearch";
 import { useLoad } from "../useLoad";
-import { Button, EmptyState, Toolbar } from "./ui";
 
 /** A token as the way out names it: bare, without the box's glyph or quotes. */
 function label(t: Token): string {
@@ -69,19 +70,21 @@ export function NoMatches({
   const token = removal ? tokensOf(search)[removal.at] : undefined;
 
   return (
-    <EmptyState glyph="🔍" title="No matches">
-      <p>No recipes match {describe(search)}.</p>
-      {answered && (
-        <Toolbar center>
-          {removal && token ? (
-            <Button onClick={() => onChange(without(search, token))}>
-              Remove “{label(token)}” to see {removal.count}
-            </Button>
-          ) : (
-            <Button onClick={() => onChange(EMPTY_SEARCH)}>Clear the search</Button>
-          )}
-        </Toolbar>
-      )}
-    </EmptyState>
+    <EmptyState
+      icon={<SearchX aria-hidden="true" />}
+      title="No matches"
+      description={<>No recipes match {describe(search)}.</>}
+      actions={
+        !answered ? undefined : removal && token ? (
+          <Button variant="outline" onClick={() => onChange(without(search, token))}>
+            Remove “{label(token)}” to see {removal.count}
+          </Button>
+        ) : (
+          <Button variant="outline" onClick={() => onChange(EMPTY_SEARCH)}>
+            Clear the search
+          </Button>
+        )
+      }
+    />
   );
 }

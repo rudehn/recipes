@@ -1,10 +1,10 @@
+import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader } from "@rudehn/ui";
+import { ShoppingCart, Tag } from "lucide-react";
 import { Fragment, useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
 import { LoadFailure } from "../components/LoadError";
-import type { BannerTone } from "../components/ui/Banner";
-import { Banner, Button, EmptyState, Field, PageHead, Panel } from "../components/ui";
 import { formatWhen } from "../dates";
 import { useAction } from "../useAction";
 import { errorMessage, useLoad } from "../useLoad";
@@ -72,28 +72,35 @@ export default function SettingsPage() {
   const pricingPanels = (
     <Fragment key="pricing">
       {status && !status.enabled && (
-        <Panel title="Grocery pricing">
-          <EmptyState glyph="🏷️" title="Pricing is switched off">
-            <p>
-              Prices come from Kroger, which needs an API key. Set{" "}
-              <code>KROGER_CLIENT_ID</code> and <code>KROGER_CLIENT_SECRET</code>, then
-              restart. Everything else works without one.
-            </p>
-          </EmptyState>
-        </Panel>
+        <Card as="section" className="settings-card">
+          <CardHeader title="Grocery pricing" />
+          <EmptyState
+            as="h3"
+            icon={<Tag aria-hidden="true" />}
+            title="Pricing is switched off"
+            description={
+              <>
+                Prices come from Kroger, which needs an API key. Set{" "}
+                <code>KROGER_CLIENT_ID</code> and <code>KROGER_CLIENT_SECRET</code>, then
+                restart. Everything else works without one.
+              </>
+            }
+          />
+        </Card>
       )}
 
       {status?.enabled && (
-        <Panel
-          title="Grocery pricing"
-          action={
-            store ? (
-              <Button size="small" onClick={changeStore}>
-                Change store
-              </Button>
-            ) : undefined
-          }
-        >
+        <Card as="section" className="settings-card">
+          <CardHeader
+            title="Grocery pricing"
+            actions={
+              store ? (
+                <Button variant="outline" size="sm" onClick={changeStore}>
+                  Change store
+                </Button>
+              ) : undefined
+            }
+          />
           {store ? (
             <>
               <div className="store-current">
@@ -118,9 +125,8 @@ export default function SettingsPage() {
               </p>
 
               <form className="store-search" onSubmit={search}>
-                <Field label="ZIP code" htmlFor="store-zip">
-                  <input
-                    id="store-zip"
+                <Field label="ZIP code" className="max-w-none store-zip-field">
+                  <Input
                     inputMode="numeric"
                     placeholder="45431"
                     value={zip}
@@ -132,7 +138,7 @@ export default function SettingsPage() {
                 </Button>
               </form>
 
-              {searchError && <Banner tone="error">{searchError}</Banner>}
+              {searchError && <Alert variant="destructive" className="max-w-none">{searchError}</Alert>}
 
               {results?.length === 0 && (
                 <p className="list-status">No stores found near that ZIP code.</p>
@@ -144,14 +150,14 @@ export default function SettingsPage() {
                     <span className="name">{s.name}</span>
                     <span className="address">{s.address}</span>
                   </div>
-                  <Button size="small" onClick={() => choose(s)}>
+                  <Button variant="outline" size="sm" onClick={() => choose(s)}>
                     Use this store
                   </Button>
                 </div>
               ))}
             </>
           )}
-        </Panel>
+        </Card>
       )}
 
       {status?.enabled && <CartPanel />}
@@ -160,7 +166,7 @@ export default function SettingsPage() {
 
   return (
     <div className="settings-layout">
-      <PageHead title="Settings" />
+      <PageHeader className="page-header" title="Settings" />
 
       {loadError && (
         <LoadFailure
@@ -177,9 +183,9 @@ export default function SettingsPage() {
       {labelsFirst ? [labelsPanel, pricingPanels] : [pricingPanels, labelsPanel]}
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
-        </Banner>
+        </Alert>
       )}
     </div>
   );
@@ -221,7 +227,8 @@ function LabelsPanel() {
   }
 
   return (
-    <Panel title="Labels">
+    <Card as="section" className="settings-card">
+      <CardHeader title="Labels" />
       <p className="page-note">
         Markers you put on planned meals, such as who a meal is for. Make one from a
         meal&rsquo;s ⋯ menu in the planner.
@@ -236,7 +243,7 @@ function LabelsPanel() {
         />
       )}
 
-      {action.error && <Banner tone="error">{action.error}</Banner>}
+      {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
 
       {labels?.length === 0 && <p className="list-status">No labels yet.</p>}
 
@@ -260,10 +267,10 @@ function LabelsPanel() {
                     onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
                     onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
                   />
-                  <Button size="small" variant="primary" type="submit">
+                  <Button size="sm" variant="primary" type="submit">
                     Save
                   </Button>
-                  <Button size="small" onClick={() => setRenaming(null)}>
+                  <Button variant="outline" size="sm" onClick={() => setRenaming(null)}>
                     Cancel
                   </Button>
                 </form>
@@ -272,14 +279,16 @@ function LabelsPanel() {
                   <span className="name">{l.name}</span>
                   <span className="count">{meals(l.meals)}</span>
                   <Button
-                    size="small"
+                    variant="outline"
+                    size="sm"
                     aria-label={`Rename ${l.name}`}
                     onClick={() => setRenaming({ id: l.id, name: l.name })}
                   >
                     Rename
                   </Button>
                   <Button
-                    size="small"
+                    variant="outline"
+                    size="sm"
                     aria-label={`Delete ${l.name}`}
                     onClick={() => remove(l)}
                   >
@@ -291,7 +300,7 @@ function LabelsPanel() {
           ))}
         </ul>
       )}
-    </Panel>
+    </Card>
   );
 }
 
@@ -303,25 +312,25 @@ function LabelsPanel() {
  * into words is this page's job - it is the page that knows what the sign-in
  * was for.
  */
-const SIGN_IN_OUTCOME: Record<string, { tone: BannerTone; text: string }> = {
+const SIGN_IN_OUTCOME: Record<string, { variant: "default" | "destructive"; text: string }> = {
   connected: {
-    tone: "notice",
+    variant: "default",
     text: "Your Kroger account is connected. Grocery lists can now be sent to its cart.",
   },
   declined: {
-    tone: "notice",
+    variant: "default",
     text: "Nothing was connected, so grocery lists cannot be sent to a Kroger cart yet.",
   },
   stale: {
-    tone: "error",
+    variant: "destructive",
     text: "That sign-in took too long, or it did not start here. Try connecting again.",
   },
   failed: {
-    tone: "error",
+    variant: "destructive",
     text: "Kroger could not finish the sign-in. Try again in a moment.",
   },
   unconfigured: {
-    tone: "error",
+    variant: "destructive",
     text: "Adding to a Kroger cart is not set up on this server.",
   },
 };
@@ -346,10 +355,18 @@ const SIGN_IN_OUTCOME: Record<string, { tone: BannerTone; text: string }> = {
  * a hostname that is nearly right. So it gets its own line, in monospace, with
  * nothing wrapped around it that could be mistaken for part of the string.
  */
-function CallbackAddress({ uri, lede }: { uri: string; lede?: string }) {
+function CallbackAddress({
+  uri,
+  lede,
+  className,
+}: {
+  uri: string;
+  lede?: string;
+  className?: string;
+}) {
   if (!uri) return null;
   return (
-    <div className="callback-address">
+    <div className={["callback-address", className].filter(Boolean).join(" ")}>
       {lede && <p className="section-note">{lede}</p>}
       <code>{uri}</code>
     </div>
@@ -364,6 +381,7 @@ function CartPanel() {
   const action = useAction();
 
   const outcome = SIGN_IN_OUTCOME[params.get("kroger") ?? ""];
+  const failure = action.error || connectError;
 
   function dismiss() {
     const next = new URLSearchParams(params);
@@ -404,40 +422,56 @@ function CartPanel() {
   if (!cart) return null;
 
   return (
-    <Panel
-      title="Kroger cart"
-      action={
-        cart.connected ? (
-          <Button size="small" onClick={disconnect}>
-            Disconnect
-          </Button>
-        ) : undefined
-      }
-    >
+    <Card as="section" className="settings-card">
+      <CardHeader
+        title="Kroger cart"
+        actions={
+          cart.connected ? (
+            <Button variant="outline" size="sm" onClick={disconnect}>
+              Disconnect
+            </Button>
+          ) : undefined
+        }
+      />
       {outcome && (
-        <Banner tone={outcome.tone} spaced role="status">
-          <span>{outcome.text}</span>
-          <Button size="small" onClick={dismiss}>
-            Dismiss
-          </Button>
-        </Banner>
+        <Alert
+          variant={outcome.variant}
+          role="status"
+          className="mb-4 max-w-none"
+          action={
+            <Button variant="outline" size="sm" onClick={dismiss}>
+              Dismiss
+            </Button>
+          }
+        >
+          {outcome.text}
+        </Alert>
       )}
 
-      {(action.error || connectError) && (
-        <Banner tone="error">{action.error ?? connectError}</Banner>
-      )}
+      {failure && <Alert variant="destructive" className="max-w-none">{failure}</Alert>}
 
       {!cart.configured && (
-        <EmptyState glyph="🛒" title="Sending to a cart is switched off">
-          <p>
-            Prices work, but ordering needs one more setting. Set{" "}
-            <code>KROGER_REDIRECT_URI</code> to this app&rsquo;s callback address, and
-            register the same address on your Kroger app, then restart.
-          </p>
-          {/* Guessed from the address bar here, because the server has no
-              value to report - that is what "not configured" means. */}
-          <CallbackAddress uri={`${window.location.origin}/api/cart/callback`} />
-        </EmptyState>
+        <EmptyState
+          as="h3"
+          className="cart-off"
+          icon={<ShoppingCart aria-hidden="true" />}
+          title="Sending to a cart is switched off"
+          description={
+            <>
+              Prices work, but ordering needs one more setting. Set{" "}
+              <code>KROGER_REDIRECT_URI</code> to this app&rsquo;s callback address, and
+              register the same address on your Kroger app, then restart.
+            </>
+          }
+          // Guessed from the address bar here, because the server has no
+          // value to report - that is what "not configured" means.
+          actions={
+            <CallbackAddress
+              className="callback-address-action"
+              uri={`${window.location.origin}/api/cart/callback`}
+            />
+          }
+        />
       )}
 
       {cart.configured && !cart.connected && (
@@ -480,6 +514,6 @@ function CartPanel() {
           </p>
         </div>
       )}
-    </Panel>
+    </Card>
   );
 }

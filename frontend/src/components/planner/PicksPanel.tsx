@@ -1,4 +1,5 @@
-import { useCallback, useId, useMemo, useState, type DragEvent } from "react";
+import { Button } from "@rudehn/ui";
+import { useCallback, useId, useMemo, useState, type DragEvent, type Ref } from "react";
 
 import {
   api,
@@ -127,6 +128,7 @@ export function PicksPanel({
   placing,
   onPlacing,
   onDrag,
+  searchRef,
 }: {
   /** The Monday (ISO) of the week being viewed. */
   week: string;
@@ -140,6 +142,12 @@ export function PicksPanel({
    * dropped on), and the rows are then only pressed.
    */
   onDrag?: (placing: Placing | null) => void;
+  /**
+   * The search's field, for the sheet the panel opens in to give its first
+   * focus to. That focus is quiet: the search waits to be typed in or
+   * clicked before it opens over the picks.
+   */
+  searchRef?: Ref<HTMLInputElement>;
 }) {
   const [search, setSearch] = useState<Search>(EMPTY_SEARCH);
   const [draft, setDraft] = useState("");
@@ -291,6 +299,8 @@ export function PicksPanel({
         onDraft={setDraft}
         // A recipe named in the suggestions is one being chosen for the week.
         onChooseRecipe={add}
+        inputRef={searchRef}
+        quietFocus={searchRef !== undefined}
         placeholder="Search recipes…"
       />
 
@@ -350,14 +360,15 @@ export function PicksPanel({
         This week's picks
       </h2>
       {label && (
-        <button
-          type="button"
-          className="btn small picks-suggest"
+        <Button
+          size="sm"
+          variant="outline"
+          className="picks-suggest"
           disabled={suggesting || suggestions?.open_nights === 0}
           onClick={suggest}
         >
           {suggesting ? "Suggesting…" : label}
-        </button>
+        </Button>
       )}
       {/* Always there, so a pick added to an empty week lands in the list a
           reader already found rather than one that appears around it. */}

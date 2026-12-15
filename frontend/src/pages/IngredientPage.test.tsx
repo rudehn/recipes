@@ -79,7 +79,9 @@ describe("IngredientPage", () => {
     renderApp("/ingredients/cumin");
     await screen.findByRole("heading", { name: "cumin" });
 
-    expect(screen.getByText("Matched automatically; its price could not be fetched")).toBeInTheDocument();
+    expect(
+      screen.getByText("Matched automatically; its price could not be fetched"),
+    ).toBeInTheDocument();
   });
 
   it("keeps an ingredient stocked, and stops", async () => {
@@ -94,6 +96,22 @@ describe("IngredientPage", () => {
 
     await waitFor(() => expect(backend.requestsTo("POST /api/pantry")).toHaveLength(1));
     expect(backend.requestsTo("POST /api/pantry")[0].body).toEqual({ name: "cumin", in_stock: true });
+  });
+
+  it("marks a staple out of stock", async () => {
+    const stocked = { ...cumin, staple: { id: 7, name: "Cumin", in_stock: true } };
+    const backend = mockBackend({
+      "GET /api/ingredients/:key": stocked,
+      "PUT /api/pantry/:id": { ...stocked.staple, in_stock: false },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { name: "cumin" });
+    expect(screen.getByRole("switch", { name: "In stock" })).toBeChecked();
+
+    await user.click(screen.getByRole("switch", { name: "In stock" }));
+
+    await waitFor(() => expect(backend.requestsTo("PUT /api/pantry/:id")).toHaveLength(1));
+    expect(backend.requestsTo("PUT /api/pantry/:id")[0].body).toEqual({ in_stock: false });
   });
 
   it("stops keeping a staple stocked", async () => {
@@ -314,7 +332,9 @@ describe("IngredientPage", () => {
     mockBackend({ "GET /api/ingredients/:key": new HttpError(404, "No ingredient called that.") });
     renderApp("/ingredients/saffron");
 
-    expect(await screen.findByText("No ingredient called that")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "No ingredient called that" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "All ingredients" })).toHaveAttribute("href", "/ingredients?view=all");
   });
 
@@ -322,7 +342,9 @@ describe("IngredientPage", () => {
     mockBackend({ "GET /api/ingredients/:key": new HttpError(500, "Database is down") });
     renderApp("/ingredients/cumin");
 
-    expect(await screen.findByText("Database is down")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/^Database is down\. Nothing has been lost/),
+    ).toBeInTheDocument();
   });
 });
 
@@ -338,7 +360,7 @@ describe("IngredientPage: unmerging", () => {
     await user.click(screen.getByRole("button", { name: "Unmerge ground cumin" }));
     expect(screen.getByText(/starts fresh/)).toBeInTheDocument();
     // In the dialog's padded body, not against its edges.
-    expect(screen.getByText(/starts fresh/).closest(".modal-body")).not.toBeNull();
+    expect(screen.getByText(/starts fresh/).closest('[data-slot="dialog-body"]')).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Unmerge" }));
 
     await waitFor(() =>
@@ -429,13 +451,10 @@ describe("IngredientPage: fixing lines", () => {
     });
     const link = await screen.findByRole("link", { name: "black beans, drained and rinsed" });
     expect(link).toHaveAttribute("href", "/ingredients/black-bean");
-    // One sentence in one piece: the banner lays out each of its children as
-    // a separate item, so loose words and links were spread across its width.
+    // Said, not just shown: it arrives after Save was pressed.
     expect(
-      screen.getByText(
-        (_, el) => el?.tagName === "SPAN" && el.textContent === "Now shops as black beans, drained and rinsed.",
-      ),
-    ).toBeInTheDocument();
+      screen.getAllByRole("status").map((el) => el.textContent),
+    ).toContain("Now shops as black beans, drained and rinsed.");
   });
 
   it("leaves what was happening on one ingredient behind when following a link to another", async () => {
@@ -487,7 +506,9 @@ describe("IngredientPage: fixing lines", () => {
     await user.type(qty, "abc");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Quantities are numbers or fractions like 1 1/2.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Quantities are numbers or fractions like 1 1/2."),
+    ).toBeInTheDocument();
     expect(backend.requestsTo("PATCH /api/recipe-ingredients")).toHaveLength(0);
   });
 

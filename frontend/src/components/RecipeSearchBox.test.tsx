@@ -276,6 +276,14 @@ describe("RecipeSearchBox", () => {
     expect(box).toHaveValue("");
   });
 
+  it("removes a token by its remove button and returns focus to the search", async () => {
+    const { user, box, search } = setup({ initial: { ...EMPTY_SEARCH, tags: ["vegetarian", "quick"] } });
+    await user.click(screen.getByRole("button", { name: "Remove vegetarian" }));
+    expect(search().tags).toEqual(["quick"]);
+    expect(screen.queryByRole("button", { name: "Remove vegetarian" })).not.toBeInTheDocument();
+    expect(box).toHaveFocus();
+  });
+
   it("keeps an ingredient token in place when its name arrives, and apart from a namesake", () => {
     // The page names an ingredient from its key until the facets answer;
     // the token is the same token either way. Two ingredients can share a
@@ -289,12 +297,13 @@ describe("RecipeSearchBox", () => {
     const { rerender } = render(
       <RecipeSearchBox {...props} search={searchWith([{ key: "chicken-thigh", name: "chicken thigh" }])} />,
     );
-    const before = screen.getByRole("button", { name: "Remove chicken thigh" }).closest(".chip");
+    // A token is what holds its remove button.
+    const before = screen.getByRole("button", { name: "Remove chicken thigh" }).parentElement;
 
     rerender(
       <RecipeSearchBox {...props} search={searchWith([{ key: "chicken-thigh", name: "chicken thighs" }])} />,
     );
-    expect(screen.getByRole("button", { name: "Remove chicken thighs" }).closest(".chip")).toBe(before);
+    expect(screen.getByRole("button", { name: "Remove chicken thighs" }).parentElement).toBe(before);
 
     rerender(
       <RecipeSearchBox

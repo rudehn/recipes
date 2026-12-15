@@ -50,7 +50,7 @@ describe("MergeDialog", () => {
     expect(await screen.findByText("Merge ground cumin into cumin")).toBeInTheDocument();
     expect(screen.getByText(/Chili keeps saying “ground cumin”, and shops as cumin/)).toBeInTheDocument();
     // In the dialog's padded body, not against its edges.
-    expect(screen.getByText("Merge ground cumin into cumin").closest(".modal-body")).not.toBeNull();
+    expect(screen.getByText("Merge ground cumin into cumin").closest('[data-slot="dialog-body"]')).not.toBeNull();
     expect(backend.requestsTo("POST /api/ingredients/merges/preview")[0].body).toEqual({
       from_key: "ground-cumin",
       to_key: "cumin",
@@ -114,6 +114,46 @@ describe("MergeDialog", () => {
     );
   });
 
+  it("asks each conflict as a group of choices", async () => {
+    const side = (description: string, regular: number) => ({
+      product: itemPrice({ description, regular }),
+      hand_picked: true,
+      not_priced: false,
+    });
+    const backend = backendFor(
+      preview({
+        product: {
+          from_side: side("Simple Truth Cumin", 2.99),
+          to_side: side("McCormick Ground Cumin", 3.49),
+          keeps: null,
+        },
+        needs: ["product"],
+      }),
+    );
+    const { user } = renderApp("/ingredients/ground-cumin");
+    await screen.findByRole("heading", { name: "ground cumin" });
+    await user.click(screen.getByRole("button", { name: "Same as another ingredient…" }));
+    await user.click(screen.getByRole("button", { name: "cumin" }));
+
+    const group = await screen.findByRole("radiogroup", { name: "Which product to keep?" });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios).toHaveLength(2);
+    expect(radios[0]).toHaveAccessibleName("Simple Truth Cumin $2.99 (your pick)");
+    expect(radios[1]).toHaveAccessibleName("McCormick Ground Cumin $3.49 (your pick)");
+    // The design system's radio: a control of its own, not the browser's.
+    expect(radios[0].tagName).not.toBe("INPUT");
+
+    expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
+    await user.click(radios[1]);
+    expect(radios[1]).toBeChecked();
+    expect(screen.getByRole("button", { name: "Merge" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Merge" }));
+
+    await waitFor(() =>
+      expect(backend.requestsTo("POST /api/ingredients/merges")[0].body).toMatchObject({ choices: { product: "to" } }),
+    );
+  });
+
   it("asks whose product to keep when it cannot say which products they are", async () => {
     // Both names hold a hand pick at a store the app is not pricing: the
     // merge needs the choice, and the preview cannot name either product.
@@ -129,8 +169,13 @@ describe("MergeDialog", () => {
     // The question opens its item in the list of changes, so the item's
     // bullet sits beside it; as a fieldset's legend it sat outside the
     // item's first line, and the bullet landed beside the first answer.
-    expect(question.closest("li")?.firstElementChild).toBe(question);
-    expect(screen.getByRole("radiogroup", { name: "Which product to keep?" })).toBeInTheDocument();
+    const group = screen.getByRole("radiogroup", { name: "Which product to keep?" });
+    const label = document.getElementById(group.getAttribute("aria-labelledby") ?? "");
+    expect(label).toBe(question);
+    // Down the item's first children, the question is the first thing in it.
+    let first = question.closest("li")?.firstElementChild ?? null;
+    while (first && first !== label && first.contains(label)) first = first.firstElementChild;
+    expect(first).toBe(label);
 
     expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: "ground cumin’s" }));

@@ -7,7 +7,7 @@ import { TagInput } from "./TagInput";
 
 const BOX = ["chinese", "dinner", "indian", "quick", "weeknight dinner"];
 
-/** The field as a form holds it: labelled, with something after it to leave to. */
+/** The field as a form holds it: named, with something after it to leave to. */
 function Harness({
   initial = [],
   suggestions = BOX,
@@ -25,8 +25,7 @@ function Harness({
         onSubmit();
       }}
     >
-      <label htmlFor="tags">Tags</label>
-      <TagInput id="tags" tags={tags} onChange={setTags} suggestions={suggestions} />
+      <TagInput label="Tags" tags={tags} onChange={setTags} suggestions={suggestions} />
       <button type="button">Next field</button>
     </form>
   );

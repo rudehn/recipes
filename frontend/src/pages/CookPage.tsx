@@ -1,10 +1,11 @@
+import { Button, EmptyState } from "@rudehn/ui";
+import { ArrowLeft, ArrowRight, CircleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { primeAlarm, ringAlarm } from "../alarm";
 import { api, type Recipe } from "../api";
 import { NoteMark } from "../components/NoteMark";
-import { Button, EmptyState, IconButton, LinkButton, Toolbar } from "../components/ui";
 import {
   clearProgress,
   freshProgress,
@@ -83,15 +84,22 @@ function Cooking({ recipeId }: { recipeId: number }) {
 
   if (error && !recipe) {
     return (
-      <div className="cook cook-failed">
-        <EmptyState glyph="🤷" title={error} role="alert">
-          <Toolbar center>
-            <Button variant="primary" onClick={reload}>
-              Try again
-            </Button>
-            <LinkButton to={`/recipes/${recipeId}`}>Back to the recipe</LinkButton>
-          </Toolbar>
-        </EmptyState>
+      <div className="cook cook-failed" data-density="comfortable">
+        <EmptyState
+          icon={<CircleAlert aria-hidden="true" />}
+          title={error}
+          actions={
+            <>
+              <Button variant="primary" onClick={reload}>
+                Try again
+              </Button>
+              <Button variant="outline" render={<Link to={`/recipes/${recipeId}`} />}>
+                Back to the recipe
+              </Button>
+            </>
+          }
+          role="alert"
+        />
       </div>
     );
   }
@@ -209,11 +217,16 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
   const showSteps = !phone || view === "steps";
 
   return (
-    <div className="cook">
+    <div className="cook" data-density="comfortable">
       <header className="cook-bar">
-        <LinkButton size="small" to={`/recipes/${recipe.id}`} onClick={confirmLeave}>
-          <span aria-hidden>✕</span> Exit
-        </LinkButton>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={confirmLeave}
+          render={<Link to={`/recipes/${recipe.id}`} />}
+        >
+          <X aria-hidden="true" /> Exit
+        </Button>
         <h1 className="cook-title">{recipe.title}</h1>
         <span
           className={wake === "on" ? "cook-wake on" : "cook-wake"}
@@ -411,15 +424,17 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
                       {formatClock((timer.endsAt - now) / 1000)}
                     </span>
                   )}
-                  <Button size="small" onClick={() => addMinute(timer)}>
+                  <Button variant="outline" size="sm" onClick={() => addMinute(timer)}>
                     +1 min
                   </Button>
-                  <IconButton
-                    label={done ? `Dismiss the ${timer.text} timer` : `Cancel the ${timer.text} timer`}
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={done ? `Dismiss the ${timer.text} timer` : `Cancel the ${timer.text} timer`}
                     onClick={() => removeTimer(timer)}
                   >
-                    ✕
-                  </IconButton>
+                    <X aria-hidden="true" />
+                  </Button>
                 </li>
               );
             })}
@@ -428,12 +443,18 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
       )}
 
       <footer className="cook-controls">
-        <Button onClick={() => goTo(step - 1)} disabled={step === 0 || steps.length === 0}>
-          <span aria-hidden>←</span> Back
+        <Button
+          variant="outline"
+          onClick={() => goTo(step - 1)}
+          disabled={step === 0 || steps.length === 0}
+        >
+          <ArrowLeft aria-hidden="true" />
+          Back
         </Button>
         {step < last ? (
           <Button variant="primary" onClick={() => goTo(step + 1)}>
-            Next step <span aria-hidden>→</span>
+            Next step
+            <ArrowRight aria-hidden="true" />
           </Button>
         ) : (
           <Button variant="primary" onClick={finish}>

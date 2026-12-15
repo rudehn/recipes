@@ -1,4 +1,5 @@
-import { useCallback, useId, useMemo, useState } from "react";
+import { Alert, Button, Dialog, DialogClose, Input, RadioGroup } from "@rudehn/ui";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -13,8 +14,8 @@ import {
   type StapleSide,
 } from "../api";
 import { matchesSearch, proposeDirection } from "../ingredients";
+import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
-import { Banner, Button, Modal } from "./ui";
 
 export interface Merged {
   fromKey: string;
@@ -37,7 +38,9 @@ export function MergeDialog({
   pair,
   onMerged,
   onClose,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresence & {
   /** The ingredient whose page the dialog was opened from. */
   ingredient: IngredientSummary;
   /** A suggested pair to preview straight away, [from, to]. */
@@ -62,25 +65,35 @@ export function MergeDialog({
     setChosen([from.key, to.key]);
   }
 
+  const merge = useMerge(chosen, onMerged);
+  const searchBox = useRef<HTMLInputElement>(null);
+
   return (
-    <Modal title={chosen ? "Merge" : "Same as another ingredient"} onClose={onClose}>
+    <Dialog
+      title={chosen ? "Merge" : "Same as another ingredient"}
+      {...dialogPresence({ open, onOpenChangeComplete })}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      initialFocus={chosen ? undefined : searchBox}
+      footer={
+        merge.preview && (
+          <>
+            <DialogClose render={<Button variant="outline">Cancel</Button>} />
+            <Button variant="primary" onClick={merge.run} disabled={!merge.ready || merge.merging}>
+              Merge
+            </Button>
+          </>
+        )
+      }
+    >
       {chosen ? (
-        <div className="modal-body">
-          <MergePreviewPanel
-            // A new direction is a new question: remount so neither the old
-            // preview nor answers to it can be acted on while the new one loads.
-            key={`${chosen[0]}>${chosen[1]}`}
-            pair={chosen}
-            onSwap={() => setChosen([chosen[1], chosen[0]])}
-            onMerged={onMerged}
-            onCancel={onClose}
-          />
-        </div>
+        <MergePreviewPanel merge={merge} onSwap={() => setChosen([chosen[1], chosen[0]])} />
       ) : (
         <>
-          <div className="modal-search">
-            <input
-              autoFocus
+          <div className="modal-search bg-popover">
+            <Input
+              ref={searchBox}
               aria-label="Find the ingredient"
               placeholder={`What else is “${ingredient.name}” called?`}
               value={query}
@@ -97,43 +110,82 @@ export function MergeDialog({
           </div>
         </>
       )}
-    </Modal>
+    </Dialog>
   );
 }
 
-function MergePreviewPanel({
-  pair,
-  onSwap,
-  onMerged,
-  onCancel,
-}: {
-  pair: readonly [string, string];
-  onSwap: () => void;
-  onMerged: (merged: Merged) => void;
-  onCancel: () => void;
-}) {
-  const [from, to] = pair;
-  const { data: preview, error } = useLoad(useCallback(() => api.previewMerge(from, to), [from, to]));
-  const [choices, setChoices] = useState<MergeChoices>({});
-  const [failure, setFailure] = useState<string | null>(null);
-  const [merging, setMerging] = useState(false);
+/**
+ * The preview of one direction, the answers given to it, and the merge.
+ *
+ * A new direction is a new question: its answers and any failure go with the
+ * old one, and the old preview is not offered while the new one loads, so
+ * neither can be acted on for the wrong pair.
+ */
+function useMerge(pair: readonly [string, string] | null, onMerged: (merged: Merged) => void) {
+  // Each answer carries the pair it was asked for, so an answer to an
+  // earlier direction is never taken for this one's.
+  const { data, error, loading } = useLoad(
+    useCallback(
+      async () => ({ asked: pair, preview: pair ? await api.previewMerge(pair[0], pair[1]) : null }),
+      [pair],
+    ),
+  );
+  const [state, setState] = useState<MergeState>(() => freshMerge(pair));
+  if (state.pair !== pair) setState(freshMerge(pair));
 
-  if (error) return <Banner tone="error">{error}</Banner>;
-  if (!preview) return <p className="modal-note">Looking…</p>;
+  const preview = !loading && data?.asked === pair ? data.preview : null;
+  const ready = preview !== null && preview.needs.every((need) => state.choices[need] !== undefined);
 
-  const ready = preview.needs.every((need) => choices[need] !== undefined);
-
-  async function merge() {
-    setMerging(true);
-    setFailure(null);
+  async function run() {
+    if (!pair || !preview) return;
+    const [from, to] = pair;
+    setState((s) => ({ ...s, merging: true, failure: null }));
     try {
-      await api.merge(from, to, choices);
-      onMerged({ fromKey: from, fromName: preview!.from_name, toKey: to, toName: preview!.to_name });
+      await api.merge(from, to, state.choices);
+      onMerged({ fromKey: from, fromName: preview.from_name, toKey: to, toName: preview.to_name });
     } catch (cause) {
-      setFailure(cause instanceof Error ? cause.message : "That did not go through.");
-      setMerging(false);
+      setState((s) =>
+        s.pair === pair
+          ? { ...s, failure: cause instanceof Error ? cause.message : "That did not go through.", merging: false }
+          : s,
+      );
     }
   }
+
+  return {
+    preview,
+    error: pair && !loading ? error : null,
+    choices: state.choices,
+    setChoices: (choices: MergeChoices) => setState((s) => ({ ...s, choices })),
+    failure: state.failure,
+    merging: state.merging,
+    ready,
+    run,
+  };
+}
+
+interface MergeState {
+  /** The direction the rest answers to. */
+  pair: readonly [string, string] | null;
+  choices: MergeChoices;
+  failure: string | null;
+  merging: boolean;
+}
+
+const freshMerge = (pair: MergeState["pair"]): MergeState => ({
+  pair,
+  choices: {},
+  failure: null,
+  merging: false,
+});
+
+type Merge = ReturnType<typeof useMerge>;
+
+function MergePreviewPanel({ merge, onSwap }: { merge: Merge; onSwap: () => void }) {
+  const { preview, choices, setChoices } = merge;
+
+  if (merge.error) return <Alert variant="destructive" className="max-w-none">{merge.error}</Alert>;
+  if (!preview) return <p className="modal-note">Looking…</p>;
 
   return (
     <div className="merge-preview">
@@ -141,7 +193,7 @@ function MergePreviewPanel({
         <p className="merge-title">
           Merge {preview.from_name} into {preview.to_name}
         </p>
-        <Button size="small" onClick={onSwap}>
+        <Button variant="outline" size="sm" onClick={onSwap}>
           Swap
         </Button>
       </div>
@@ -162,14 +214,7 @@ function MergePreviewPanel({
         <ConflictLine label="Staple" need="staple" preview={preview} describe={describeStaple} choices={choices} setChoices={setChoices} />
       </ul>
 
-      {failure && <Banner tone="error">{failure}</Banner>}
-
-      <div className="modal-actions">
-        <Button variant="primary" onClick={merge} disabled={!ready || merging}>
-          Merge
-        </Button>
-        <Button onClick={onCancel}>Cancel</Button>
-      </div>
+      {merge.failure && <Alert variant="destructive" className="max-w-none">{merge.failure}</Alert>}
     </div>
   );
 }
@@ -203,7 +248,6 @@ function ConflictLine<T>({
   setChoices: (next: MergeChoices) => void;
 }) {
   const conflict = preview[need] as Conflict<T> | null;
-  const question = useId();
 
   if (preview.needs.includes(need)) {
     const drawn: [MergeSide, string][] = [];
@@ -222,25 +266,15 @@ function ConflictLine<T>({
           ];
     // The question opens the item, so the item's bullet sits beside it: a
     // fieldset's legend is drawn outside the item's first line, which put
-    // the bullet beside the first answer instead.
+    // the bullet beside the first answer instead. Uncontrolled: a new
+    // direction remounts the panel, and its answers start empty with it.
     return (
       <li>
-        <p className="merge-question" id={question}>
-          Which {need} to keep?
-        </p>
-        <div className="merge-choice" role="radiogroup" aria-labelledby={question}>
-          {options.map(([side, text]) => (
-            <label key={side}>
-              <input
-                type="radio"
-                name={need}
-                checked={choices[need] === side}
-                onChange={() => setChoices({ ...choices, [need]: side })}
-              />
-              {text}
-            </label>
-          ))}
-        </div>
+        <RadioGroup
+          label={`Which ${need} to keep?`}
+          options={options.map(([value, text]) => ({ value, label: text }))}
+          onValueChange={(side) => setChoices({ ...choices, [need]: side })}
+        />
       </li>
     );
   }

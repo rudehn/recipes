@@ -1,3 +1,5 @@
+import { Alert, Button, EmptyState, PageHeader } from "@rudehn/ui";
+import { ShoppingBasket } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -22,7 +24,6 @@ import { InfoMark, NoteMark } from "../components/NoteMark";
 import { LoadFailure } from "../components/LoadError";
 import { PasteToCart } from "../components/PasteToCart";
 import { ProductImage } from "../components/ProductImage";
-import { Banner, Button, EmptyState, PageHead } from "../components/ui";
 import { addDays, formatWhen, fromISODate, startOfWeek, toISODate } from "../dates";
 import { CART_PROBLEM_LABELS, ISSUE_LABELS, unsizedLabel } from "../issues";
 import { recipeIngredientPath } from "../recipeLink";
@@ -322,9 +323,10 @@ export default function GroceryPage() {
 
   return (
     <div className="grocery-layout">
-      <PageHead
+      <PageHeader
+        className="page-header"
         title="Groceries"
-        sub={rangeDays > 0 ? `${rangeDays} day${rangeDays === 1 ? "" : "s"} of meals` : ""}
+        description={rangeDays > 0 ? `${rangeDays} day${rangeDays === 1 ? "" : "s"} of meals` : undefined}
       />
 
       <div className="grocery-range">
@@ -348,27 +350,30 @@ export default function GroceryPage() {
           />
         </label>
         <span className="spacer" />
-        <Button size="small" onClick={newTrip}>
+        <Button variant="outline" size="sm" onClick={newTrip}>
           Start a new trip
         </Button>
       </div>
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       {unsaved.size > 0 && (
-        <Banner tone="notice" spaced role="status">
-          <span>
-            {unsaved.size} mark{unsaved.size === 1 ? "" : "s"} not saved yet. They are on
-            this list but not on your other devices.
-          </span>
-          <Button size="small" onClick={saveUnsaved} disabled={saving}>
-            {saving ? "Saving…" : "Save now"}
-          </Button>
-        </Banner>
+        <Alert
+          role="status"
+          className="mb-4 max-w-none"
+          action={
+            <Button variant="outline" size="sm" onClick={saveUnsaved} disabled={saving}>
+              {saving ? "Saving…" : "Save now"}
+            </Button>
+          }
+        >
+          {unsaved.size} mark{unsaved.size === 1 ? "" : "s"} not saved yet. They are on
+          this list but not on your other devices.
+        </Alert>
       )}
 
       {error && (
@@ -385,15 +390,17 @@ export default function GroceryPage() {
       {list && <SendToCart start={start} end={end} list={list} empty={Boolean(empty)} />}
 
       {!error && empty && (
-        <EmptyState glyph="🧺" title="Nothing to buy">
-          <p>
-            Plan some meals for this date range, or mark a staple out of stock under{" "}
-            <Link className="inline-link" to="/ingredients?view=staples">
-              Ingredients
-            </Link>
-            , and what you need will show up here.
-          </p>
-        </EmptyState>
+        <EmptyState
+          icon={<ShoppingBasket aria-hidden="true" />}
+          title="Nothing to buy"
+          description={
+            <>
+              Plan some meals for this date range, or mark a staple out of stock under{" "}
+              <Link to="/ingredients?view=staples">Ingredients</Link>, and what you need will
+              show up here.
+            </>
+          }
+        />
       )}
 
       {list && list.items.length > 0 && (
@@ -595,7 +602,8 @@ function SendToCart({
   if (sent) {
     const dismiss = (
       <Button
-        size="small"
+        variant="outline"
+        size="sm"
         onClick={() => {
           setSent(null);
           reloadStatus();
@@ -605,30 +613,30 @@ function SendToCart({
       </Button>
     );
 
+    // One live region for the outcome and what is left to buy, said as one
+    // message: the Alerts inside give up their own roles, since a region
+    // inside another is read twice by some screen readers and not at all by
+    // others. Assertive when nothing went, like the Alert it stands in for.
     return (
-      <div className="cart-result" role="status">
+      <div className="cart-result" role={sent.added === 0 ? "alert" : "status"}>
         {sent.added === 0 ? (
           // The server re-plans as it sends, so a line that has gone since the
           // review can leave this at nothing. Saying "0 items added" would read
           // as a success and leave the shopper waiting at a collection point
           // for an empty order.
-          <Banner tone="error">
-            <span>Nothing was added to your Kroger cart.</span>
-            {dismiss}
-          </Banner>
+          <Alert variant="destructive" role={undefined} className="max-w-none" action={dismiss}>
+            Nothing was added to your Kroger cart.
+          </Alert>
         ) : (
-          <Banner tone="notice">
-            <span>
-              {itemCount(sent.added)} added to your Kroger cart.
-              {/* The app cannot read the cart back, so it does not claim to
-                  know what is in there - it points at the place that does. */}{" "}
-              <a href={KROGER_CART_URL} target="_blank" rel="noreferrer">
-                Open your cart
-              </a>{" "}
-              to check it over and pick a time.
-            </span>
-            {dismiss}
-          </Banner>
+          <Alert role={undefined} className="max-w-none" action={dismiss}>
+            {itemCount(sent.added)} added to your Kroger cart.
+            {/* The app cannot read the cart back, so it does not claim to
+                know what is in there - it points at the place that does. */}{" "}
+            <a href={KROGER_CART_URL} target="_blank" rel="noreferrer">
+              Open your cart
+            </a>{" "}
+            to check it over and pick a time.
+          </Alert>
         )}
         {sent.left_out.length > 0 && <StillToAdd lines={sent.left_out} />}
       </div>
@@ -649,6 +657,7 @@ function SendToCart({
         </div>
         <div className="cart-actions">
           <Button
+            variant="outline"
             onClick={() => setOpen((was) => (was === "paste" ? null : "paste"))}
             aria-expanded={open === "paste"}
           >
@@ -656,6 +665,7 @@ function SendToCart({
           </Button>
           {!empty && (
             <Button
+              variant="outline"
               onClick={() => setOpen((was) => (was === "list" ? null : "list"))}
               aria-expanded={open === "list"}
             >
@@ -855,7 +865,7 @@ function CartReview({
 
   return (
     <div className="cart-review">
-      {sendError && <Banner tone="error">{sendError}</Banner>}
+      {sendError && <Alert variant="destructive" className="max-w-none">{sendError}</Alert>}
 
       {plan.lines.length === 0 && plan.sent.length === 0 ? (
         <>
@@ -1296,7 +1306,8 @@ function GroceryRow({
           <span className="issue-tag">{issueLabel(item.issue, item)}</span>
         )}
         <Button
-          size="small"
+          variant={have ? "secondary" : "outline"}
+          size="sm"
           aria-pressed={have}
           onClick={() => onHaveIt(item)}
           aria-label={have ? `${item.name}: need it after all` : `${item.name}: have it already`}
@@ -1375,7 +1386,7 @@ function StockedRow({
         </span>
         <ItemUses item={item} />
       </div>
-      <Button size="small" onClick={() => onBuyAnyway(item)}>
+      <Button variant="outline" size="sm" onClick={() => onBuyAnyway(item)}>
         Buy anyway
       </Button>
     </div>

@@ -1,4 +1,6 @@
-import { useId, useState } from "react";
+import { Alert, Button, Field, Select, Textarea } from "@rudehn/ui";
+import { X } from "lucide-react";
+import { useState } from "react";
 
 import {
   api,
@@ -8,11 +10,11 @@ import {
   type PastePlan,
 } from "../api";
 import { CART_PROBLEM_LABELS, unsizedLabel } from "../issues";
+import { useDialogData } from "../useDialogData";
 import { errorMessage } from "../useLoad";
 import { CartStepper } from "./CartStepper";
 import { ProductImage } from "./ProductImage";
 import { ProductPickerModal } from "./ProductPicker";
-import { Banner, Button, IconButton } from "./ui";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -43,6 +45,11 @@ function saveDraft(text: string) {
   }
 }
 
+/** How a pasted list is read, under the box it is pasted into. */
+const NOTE =
+  "One item per line, or commas on a single line. “eggs x2” orders two; " +
+  "“2 lb ground beef” orders enough to cover it. Lines already ticked off are left out.";
+
 const PLACEHOLDER = "milk\neggs x2\n2 lb ground beef\npaper towels";
 
 /**
@@ -60,7 +67,6 @@ const PLACEHOLDER = "milk\neggs x2\n2 lb ground beef\npaper towels";
  * under the reader could not be checked against the list they pasted.
  */
 export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }) {
-  const fieldId = useId();
   const [text, setText] = useState(readDraft);
   const [plan, setPlan] = useState<PastePlan | null>(null);
   const [finding, setFinding] = useState(false);
@@ -73,6 +79,7 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
   const [modality, setModality] = useState<Modality>("DELIVERY");
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState<PastedLine | null>(null);
+  const { data: pickingShown, dialog: pickerDialog } = useDialogData(picking);
 
   function edit(next: string) {
     setText(next);
@@ -161,25 +168,22 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
   if (plan === null) {
     return (
       <div className="cart-review paste-list">
-        {error && <Banner tone="error">{error}</Banner>}
-        <label className="paste-label" htmlFor={fieldId}>
-          Your shopping list
-        </label>
-        <textarea
-          id={fieldId}
-          autoFocus
-          // Grows with the list, so a week's shopping is seen whole rather
-          // than scrolled inside a box; past that the box scrolls.
-          rows={Math.min(16, Math.max(6, text.split("\n").length + 1))}
-          value={text}
-          placeholder={PLACEHOLDER}
-          onChange={(e) => edit(e.target.value)}
-        />
-        <p className="section-note">
-          One item per line, or commas on a single line. &ldquo;eggs x2&rdquo; orders two;
-          &ldquo;2 lb ground beef&rdquo; orders enough to cover it. Lines already ticked off
-          are left out.
-        </p>
+        {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
+        <Field
+          label="Your shopping list"
+          hint={NOTE}
+          className="paste-field max-w-none"
+        >
+          <Textarea
+            autoFocus
+            // Grows with the list, so a week's shopping is seen whole rather
+            // than scrolled inside a box; past that the box scrolls.
+            rows={Math.min(16, Math.max(6, text.split("\n").length + 1))}
+            value={text}
+            placeholder={PLACEHOLDER}
+            onChange={(e) => edit(e.target.value)}
+          />
+        </Field>
         <div className="cart-send">
           <Button
             variant="primary"
@@ -204,14 +208,14 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
 
   return (
     <div className="cart-review paste-list">
-      {error && <Banner tone="error">{error}</Banner>}
+      {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
 
       <div className="paste-summary">
         <span>
           {itemCount(sendable.length)} to send
           {total > 0 && <> · about {money(total)}</>}
         </span>
-        <Button size="small" onClick={() => setPlan(null)} disabled={sending}>
+        <Button variant="outline" size="sm" onClick={() => setPlan(null)} disabled={sending}>
           Edit list
         </Button>
       </div>
@@ -241,13 +245,18 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
       )}
 
       <div className="cart-send">
-        <label>
-          Collect by{" "}
-          <select value={modality} onChange={(e) => setModality(e.target.value as Modality)}>
-            <option value="DELIVERY">Delivery</option>
-            <option value="PICKUP">Pickup</option>
-          </select>
-        </label>
+        <Field label="Collect by">
+          <Select
+            options={[
+              { value: "DELIVERY", label: "Delivery" },
+              { value: "PICKUP", label: "Pickup" },
+            ]}
+            value={modality}
+            onValueChange={(next) => {
+              if (next) setModality(next);
+            }}
+          />
+        </Field>
         <Button
           variant="primary"
           onClick={send}
@@ -261,16 +270,17 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
         </Button>
       </div>
 
-      {picking && (
+      {pickingShown && (
         <ProductPickerModal
-          line={picking}
+          {...pickerDialog}
+          line={pickingShown}
           offerNone={false}
           onPick={(productId) => {
-            const line = picking;
+            const line = pickingShown;
             if (productId) void choose(line, () => api.setMatch(line.key, productId));
           }}
           onForget={() => {
-            const line = picking;
+            const line = pickingShown;
             void choose(line, () => api.forgetMatch(line.key));
           }}
           onClose={() => setPicking(null)}
@@ -375,14 +385,19 @@ function PasteRow({
 
       {removed ? (
         <span className="remove-slot" aria-hidden="true">
-          <IconButton label="" tabIndex={-1}>
-            ✕
-          </IconButton>
+          <Button size="icon" variant="ghost" aria-label="" tabIndex={-1}>
+            <X aria-hidden="true" />
+          </Button>
         </span>
       ) : (
-        <IconButton label={`Take ${line.name} off this order`} onClick={onToggleRemoved}>
-          ✕
-        </IconButton>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Take ${line.name} off this order`}
+          onClick={onToggleRemoved}
+        >
+          <X aria-hidden="true" />
+        </Button>
       )}
     </li>
   );

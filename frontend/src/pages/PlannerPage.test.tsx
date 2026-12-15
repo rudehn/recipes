@@ -198,8 +198,10 @@ describe("PlannerPage", () => {
     mockBackend({ "GET /api/meal-plan": new HttpError(500, "Database is down") });
     renderApp("/planner");
 
-    expect(await screen.findByText(/Couldn't load your meal plan/)).toBeInTheDocument();
-    expect(screen.getByText("Database is down")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Couldn't load your meal plan/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Database is down\. Nothing has been lost/)).toBeInTheDocument();
     expect(document.querySelectorAll(".plan-cell")).toHaveLength(0);
   });
 
@@ -208,7 +210,7 @@ describe("PlannerPage", () => {
     // would drop the page back to the others' width.
     mockBackend({ "GET /api/meal-plan": new HttpError(500, "Database is down") });
     renderApp("/planner");
-    await screen.findByText(/Couldn't load your meal plan/);
+    await screen.findByRole("heading", { name: /Couldn't load your meal plan/ });
 
     expect(document.querySelector("main.page > .planner-page")).not.toBeNull();
   });
@@ -220,7 +222,7 @@ describe("PlannerPage", () => {
         ++attempt === 1 ? new HttpError(503, "Server is restarting") : [],
     });
     const { user } = renderApp("/planner");
-    await screen.findByText(/Couldn't load your meal plan/);
+    await screen.findByRole("heading", { name: /Couldn't load your meal plan/ });
 
     await user.click(screen.getByRole("button", { name: /try again/i }));
 

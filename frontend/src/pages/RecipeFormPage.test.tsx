@@ -53,7 +53,7 @@ describe("RecipeFormPage: writing a recipe", () => {
     await user.type(screen.getByLabelText("Prep (min)"), "5");
     await user.type(screen.getByLabelText("Cook (min)"), "18");
     await user.type(screen.getByLabelText("Servings"), "2");
-    await user.type(screen.getByLabelText("Tags"), "quick, fish");
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "quick, fish");
     await user.type(screen.getByLabelText("Instructions"), "Heat the oven\nRoast 18 minutes");
     await user.type(screen.getByLabelText("Quantity"), "1 1/2");
     await user.type(screen.getByLabelText("Unit"), "lb");
@@ -126,8 +126,8 @@ describe("RecipeFormPage: writing a recipe", () => {
 
     await user.type(screen.getByLabelText("Title"), "Toast");
     await user.type(screen.getByLabelText("Ingredient name"), "bread");
-    await user.click(screen.getByRole("button", { name: "+ Add ingredient" }));
-    await user.click(screen.getByRole("button", { name: "+ Add ingredient" }));
+    await user.click(screen.getByRole("button", { name: "Add ingredient" }));
+    await user.click(screen.getByRole("button", { name: "Add ingredient" }));
     await user.type(screen.getAllByLabelText("Quantity")[2], "2");
 
     await user.click(screen.getByRole("button", { name: "Create recipe" }));
@@ -252,7 +252,7 @@ describe("RecipeFormPage: writing a recipe", () => {
     const { user } = renderApp("/recipes/new");
 
     expect(ingredientRows()).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "+ Add ingredient" }));
+    await user.click(screen.getByRole("button", { name: "Add ingredient" }));
     expect(ingredientRows()).toHaveLength(2);
 
     await user.click(screen.getAllByRole("button", { name: "Remove ingredient" })[0]);
@@ -272,7 +272,7 @@ describe("RecipeFormPage: writing a recipe", () => {
     const { user } = renderApp("/recipes/new");
 
     await user.type(screen.getByLabelText("Title"), "Sheet pan salmon");
-    await user.type(screen.getByLabelText("Tags"), "wee");
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "wee");
     await user.click(await screen.findByRole("option", { name: "weeknight" }));
     expect(tagChips()).toEqual(["weeknight"]);
 
@@ -286,7 +286,7 @@ describe("RecipeFormPage: writing a recipe", () => {
     formBackend({});
     const { user } = renderApp("/recipes/new");
 
-    await user.click(screen.getByRole("button", { name: "+ Add ingredient" }));
+    await user.click(screen.getByRole("button", { name: "Add ingredient" }));
     await user.type(ingredientRows()[0], "flour");
     await user.type(ingredientRows()[1], "sugar");
 
@@ -354,7 +354,7 @@ describe("RecipeFormPage: editing a recipe", () => {
     await waitFor(() => expect(tagChips()).toEqual(["quick", "dinner"]));
 
     await user.click(screen.getByRole("button", { name: "Remove quick" }));
-    await user.type(screen.getByLabelText("Tags"), "Curry{Enter}");
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "Curry{Enter}");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(savedPayload(backend, "PUT /api/recipes/:id").tags).toEqual(["dinner", "curry"]);
@@ -628,6 +628,12 @@ describe("RecipeFormPage: importing from a URL", () => {
     ],
     image_url: "https://example.com/bread.jpg",
     source_url: page,
+  });
+
+  it("asks for the link in a design-system text control, the height of Import beside it", async () => {
+    formBackend({});
+    renderApp("/recipes/new");
+    expect(screen.getByPlaceholderText(/paste a recipe url/i)).toHaveClass("text-control");
   });
 
   it("fills the form from the imported page", async () => {
@@ -952,7 +958,7 @@ describe("RecipeFormPage: reading a pasted recipe", () => {
     await user.click(screen.getByRole("button", { name: "Read recipe" }));
 
     // Announced, since it arrives after the button was pressed.
-    expect(await screen.findByText(notice)).toHaveAttribute("role", "status");
+    expect((await screen.findByText(notice)).closest('[role="status"]')).not.toBeNull();
   });
 
   it("stops pointing at what was missing once it is filled in", async () => {
@@ -1210,6 +1216,19 @@ describe("RecipeFormPage: photos", () => {
     expect(screen.queryByText(/no file chosen/i)).not.toBeInTheDocument();
   });
 
+  it("rings the photo button when the keyboard reaches its file input", async () => {
+    // The clipped input takes the focus, so the ring is drawn on the label
+    // around it, as the design system's Button draws its own.
+    formBackend({});
+    renderApp("/recipes/new");
+
+    expect(photoInput().closest("label")).toHaveClass(
+      "has-[input:focus-visible]:outline-2",
+      "has-[input:focus-visible]:outline-offset-2",
+      "has-[input:focus-visible]:outline-ring",
+    );
+  });
+
   it("previews a chosen file and offers to remove it", async () => {
     formBackend({});
     const { user } = renderApp("/recipes/new");
@@ -1219,6 +1238,22 @@ describe("RecipeFormPage: photos", () => {
 
     expect(screen.getByAltText("Recipe preview")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove photo" })).toBeInTheDocument();
+  });
+
+  it("does not submit the recipe form", async () => {
+    // A button inside a form submits it unless it says otherwise; removing a
+    // photo or a row is not saving the recipe.
+    const backend = formBackend({ "POST /api/recipes": recipe({ id: 42 }) });
+    const { user } = renderApp("/recipes/new");
+
+    await user.type(screen.getByLabelText("Title"), "Toast");
+    await user.upload(photoInput(), new File(["x"], "toast.jpg", { type: "image/jpeg" }));
+    await user.click(screen.getByRole("button", { name: "Remove photo" }));
+    await user.click(screen.getByRole("button", { name: "Remove ingredient" }));
+
+    expect(backend.requestsTo("POST /api/recipes")).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "New recipe" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Title")).toHaveValue("Toast");
   });
 
   it("uploads the chosen file after the recipe is created", async () => {

@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState, type Ref } from "react";
+import { Button, Dialog, Input } from "@rudehn/ui";
+import { useCallback, useMemo, useRef, useState, type Ref } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -10,8 +11,8 @@ import {
 } from "../api";
 import { ISSUE_LABELS } from "../issues";
 import { useDebounced } from "../useDebounced";
+import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
-import { Button, LinkButton, Modal } from "./ui";
 
 /** The reasons whose fix is editing the recipe line rather than choosing a food. */
 const RECIPE_SIDE: ReadonlySet<NutritionIssue> = new Set<NutritionIssue>([
@@ -188,20 +189,24 @@ export function NutritionBreakdown({
               </span>
               <span className="fix">
                 {line.skipped ? (
-                  <Button size="small" onClick={() => onForget(line)}>
+                  <Button variant="outline" size="sm" onClick={() => onForget(line)}>
                     Count it
                   </Button>
                 ) : recipeSide ? (
-                  <LinkButton size="small" to={`/recipes/${recipeId}/edit`}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    render={<Link to={`/recipes/${recipeId}/edit`} />}
+                  >
                     Edit line
-                  </LinkButton>
+                  </Button>
                 ) : (
-                  <Button size="small" onClick={() => onChoose(line)}>
+                  <Button variant="outline" size="sm" onClick={() => onChoose(line)}>
                     {line.food ? "Change food" : "Choose food"}
                   </Button>
                 )}
                 {line.hand_picked && !line.skipped && (
-                  <Button size="small" onClick={() => onForget(line)}>
+                  <Button variant="outline" size="sm" onClick={() => onForget(line)}>
                     Use default
                   </Button>
                 )}
@@ -232,7 +237,9 @@ export function FoodPickerModal({
   ingredientKey,
   onPick,
   onClose,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresence & {
   line: Pick<NutritionLine, "key" | "name" | "food">;
   /** The recipe the picker was opened from, which is not an "other" recipe. Absent on an ingredient's own page. */
   recipeId?: number;
@@ -266,8 +273,17 @@ export function FoodPickerModal({
     const rest = (data ?? []).filter((food) => food.fdc_id !== current?.fdc_id);
     return current ? [current, ...rest] : rest;
   }, [data, line.food]);
+  const searchBox = useRef<HTMLInputElement>(null);
+
   return (
-    <Modal title={`Food for “${line.name}”`} onClose={onClose}>
+    <Dialog
+      title={`Food for “${line.name}”`}
+      {...dialogPresence({ open, onOpenChangeComplete })}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      initialFocus={searchBox}
+    >
       {uses && (
         <p className="modal-reach">
           {others.length === 0
@@ -278,9 +294,9 @@ export function FoodPickerModal({
               )}: ${named.join(", ")}${unnamed > 0 ? ` and ${unnamed} more` : ""}.`}
         </p>
       )}
-      <div className="modal-search">
-        <input
-          autoFocus
+      <div className="modal-search bg-popover">
+        <Input
+          ref={searchBox}
           aria-label="Search foods"
           placeholder="Search USDA foods…"
           value={query}
@@ -320,6 +336,6 @@ export function FoodPickerModal({
           </Link>
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

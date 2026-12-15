@@ -1,3 +1,5 @@
+import { Alert, Button, EmptyState, Input, PageHeader, Switch, ToggleGroup } from "@rudehn/ui";
+import { CircleCheck, Package } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -6,7 +8,6 @@ import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, Button, EmptyState, LinkButton, PageHead, Segmented, Switch } from "../components/ui";
 import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, summaryLine } from "../ingredients";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
@@ -131,15 +132,18 @@ export default function IngredientsPage() {
 
   return (
     <div className="ingredients-layout">
-      <PageHead
+      <PageHeader
+        className="page-header"
         title="Ingredients"
-        sub={staples.length === 0 ? "" : toRestock > 0 ? `${toRestock} to restock` : "Fully stocked"}
+        description={
+          staples.length === 0 ? undefined : toRestock > 0 ? `${toRestock} to restock` : "Fully stocked"
+        }
       />
 
       {action.error && (
-        <Banner tone="error" spaced>
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
-        </Banner>
+        </Alert>
       )}
 
       {error && (
@@ -149,17 +153,18 @@ export default function IngredientsPage() {
       {data && (
         <>
           <div className="ingredients-controls">
-            <Segmented
+            <ToggleGroup
+              className="ingredients-switcher"
               label="Show"
               value={view}
-              onChange={setView}
+              onValueChange={setView}
               options={[
-                { value: "staples", label: <>Staples <span className="count">{staples.length}</span></> },
-                { value: "all", label: <>All <span className="count">{all.length}</span></> },
-                { value: "look", label: <>Needs a look <span className="count">{lookCount}</span></> },
+                { value: "staples", label: `Staples ${staples.length}` },
+                { value: "all", label: `All ${all.length}` },
+                { value: "look", label: `Needs a look ${lookCount}` },
               ]}
             />
-            <input
+            <Input
               className="searchbar"
               type="search"
               aria-label="Search ingredients"
@@ -171,10 +176,11 @@ export default function IngredientsPage() {
 
           {view === "look" && (
             <div className="ingredients-controls">
-              <Segmented
+              <ToggleGroup
+                className="ingredients-switcher"
                 label="Group"
                 value={lookBy}
-                onChange={setLookBy}
+                onValueChange={setLookBy}
                 options={[
                   { value: "ingredient", label: "By ingredient" },
                   { value: "recipe", label: "By recipe" },
@@ -235,7 +241,7 @@ function StaplesView({
       </p>
 
       <form className="pantry-add" onSubmit={submit}>
-        <input
+        <Input
           aria-label="Add a staple"
           placeholder="Add a staple, e.g. olive oil"
           value={name}
@@ -247,9 +253,11 @@ function StaplesView({
       </form>
 
       {staples.length === 0 && !query && (
-        <EmptyState glyph="🫙" title="No staples yet">
-          <p>Add the basics you always keep around, like salt, rice, or coffee.</p>
-        </EmptyState>
+        <EmptyState
+          icon={<Package aria-hidden="true" />}
+          title="No staples yet"
+          description="Add the basics you always keep around, like salt, rice, or coffee."
+        />
       )}
 
       <StapleGroup
@@ -286,9 +294,12 @@ function StapleGroup({
             <Link className="name" to={`/ingredients/${item.key}`}>
               {kept.name}
             </Link>
-            <Switch on={kept.in_stock} onToggle={() => onToggle(item, !kept.in_stock)}>
-              {kept.in_stock ? "In stock" : "Out of stock"}
-            </Switch>
+            <Switch
+              label="In stock"
+              aria-label={`${kept.name} in stock`}
+              checked={kept.in_stock}
+              onCheckedChange={(checked) => onToggle(item, checked)}
+            />
           </div>
         );
       })}
@@ -341,9 +352,11 @@ function LookView({
     // With a search on, the page already says nothing matched; this would be false.
     if (query.trim()) return null;
     return (
-      <EmptyState glyph="✅" title="Nothing needs a look">
-        <p>Every ingredient has a product, a food and a recipe line that reads right.</p>
-      </EmptyState>
+      <EmptyState
+        icon={<CircleCheck aria-hidden="true" />}
+        title="Nothing needs a look"
+        description="Every ingredient has a product, a food and a recipe line that reads right."
+      />
     );
   }
   return (
@@ -356,9 +369,13 @@ function LookView({
               key={`${s.from_key}|${s.to_key}`}
               suggestion={s}
               merge={
-                <LinkButton size="small" to={`/ingredients/${s.from_key}?merge=${encodeURIComponent(s.to_key)}`}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  render={<Link to={`/ingredients/${s.from_key}?merge=${encodeURIComponent(s.to_key)}`} />}
+                >
                   Merge
-                </LinkButton>
+                </Button>
               }
               onDismiss={() => onDismiss(s.from_key, s.to_key)}
             />
@@ -402,9 +419,11 @@ function LookByRecipe({ query }: { query: string }) {
   if (shown.length === 0) {
     if (query.trim()) return <p className="list-status">No recipes match “{query.trim()}”.</p>;
     return (
-      <EmptyState glyph="✅" title="Nothing needs a look">
-        <p>Every recipe&apos;s lines read right.</p>
-      </EmptyState>
+      <EmptyState
+        icon={<CircleCheck aria-hidden="true" />}
+        title="Nothing needs a look"
+        description="Every recipe's lines read right."
+      />
     );
   }
   return <RecipeAttentionList entries={shown} />;

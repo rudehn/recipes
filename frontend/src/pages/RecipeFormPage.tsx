@@ -1,3 +1,15 @@
+import {
+  Alert,
+  Button,
+  Field,
+  Fieldset,
+  Input,
+  PageHeader,
+  Textarea,
+  ToggleGroup,
+  type ToggleGroupOption,
+} from "@rudehn/ui";
+import { Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -12,17 +24,7 @@ import {
 } from "../api";
 import { MEAL_LABELS, MEALS } from "../components/planner/plan";
 import { TagInput } from "../components/TagInput";
-import {
-  Banner,
-  Button,
-  Field,
-  FieldRow,
-  IconButton,
-  LinkButton,
-  PageHead,
-  Segmented,
-  type SegmentedOption,
-} from "../components/ui";
+import { FieldRow } from "../components/ui";
 import { formatAmount, parseQuantity } from "../quantity";
 import { moveItem } from "../reorder";
 import { useAutoGrow } from "../useAutoGrow";
@@ -88,7 +90,7 @@ function isWebLink(text: string): boolean {
 
 type ImportMode = "link" | "text";
 
-const IMPORT_MODES: readonly SegmentedOption<ImportMode>[] = [
+const IMPORT_MODES: ToggleGroupOption<ImportMode>[] = [
   { value: "link", label: "From a link" },
   { value: "text", label: "From text" },
 ];
@@ -115,12 +117,10 @@ function missingNotice(parts: readonly RecipePart[]): string {
  */
 function AlreadySaved({ recipeId }: { recipeId: number }) {
   return (
-    <Banner tone="notice" role="status">
-      <span>
-        Already in your box. <Link to={`/recipes/${recipeId}`}>Open the saved recipe</Link>, or
-        save a second copy below.
-      </span>
-    </Banner>
+    <Alert role="status" className="max-w-none">
+      Already in your box. <Link to={`/recipes/${recipeId}`}>Open the saved recipe</Link>, or
+      save a second copy below.
+    </Alert>
   );
 }
 
@@ -168,7 +168,7 @@ export default function RecipeFormPage() {
   const [missing, setMissing] = useState<RecipePart[]>([]);
   // Counts texts read, so each one can bring the form it filled into view.
   const [textsRead, setTextsRead] = useState(0);
-  const titleField = useRef<HTMLInputElement>(null);
+  const titleField = useRef<HTMLDivElement>(null);
   // Photo URL captured by the importer; downloaded server-side on save.
   const [importedImageUrl, setImportedImageUrl] = useState<string | null>(null);
   const [sourceUrl, setSourceUrl] = useState("");
@@ -239,9 +239,7 @@ export default function RecipeFormPage() {
   // a form already on screen, as under a desktop's box, does not move.
   useEffect(() => {
     if (textsRead === 0) return;
-    titleField.current
-      ?.closest(".field")
-      ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    titleField.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [textsRead]);
 
   function updateRow(index: number, patch: Partial<IngredientDraft>) {
@@ -370,7 +368,7 @@ export default function RecipeFormPage() {
 
   return (
     <>
-      <PageHead title={isEdit ? "Edit recipe" : "New recipe"} />
+      <PageHeader className="page-header" title={isEdit ? "Edit recipe" : "New recipe"} />
 
       {!isEdit && pickedDraft && (
         <div className="import-box">
@@ -391,17 +389,19 @@ export default function RecipeFormPage() {
 
       {!isEdit && !pickedDraft && (
         <div className="import-box">
-          <Segmented
+          <ToggleGroup
+            className="import-switcher"
             label="Import a recipe"
             options={IMPORT_MODES}
             value={importMode}
-            onChange={switchImportMode}
+            onValueChange={switchImportMode}
           />
           {importMode === "link" ? (
             <>
               <div className="import-row">
-                <input
+                <Input
                   type="url"
+                  aria-label="Recipe link"
                   placeholder="Paste a recipe URL to import, e.g. https://www.budgetbytes.com/…"
                   value={importUrl}
                   onChange={(e) => setImportUrl(e.target.value)}
@@ -451,30 +451,24 @@ export default function RecipeFormPage() {
                 </Button>
               </div>
               {stillMissing.length > 0 && (
-                <Banner tone="notice" role="status">
-                  {missingNotice(stillMissing)}
-                </Banner>
+                <Alert role="status" className="max-w-none">{missingNotice(stillMissing)}</Alert>
               )}
             </>
           )}
-          {importError && <Banner tone="error">{importError}</Banner>}
+          {importError && <Alert variant="destructive" className="max-w-none">{importError}</Alert>}
           {savedRecipeId !== null && <AlreadySaved recipeId={savedRecipeId} />}
         </div>
       )}
 
       <form className="form" onSubmit={handleSubmit}>
         {error && (
-          <div ref={errorBanner}>
-            <Banner tone="error" role="alert">
-              {error}
-            </Banner>
-          </div>
+          <Alert ref={errorBanner} variant="destructive" role="alert" className="max-w-none">
+            {error}
+          </Alert>
         )}
 
-        <Field label="Title" htmlFor="title">
-          <input
-            id="title"
-            ref={titleField}
+        <Field label="Title" ref={titleField} className="max-w-none">
+          <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Weeknight chicken curry"
@@ -482,11 +476,10 @@ export default function RecipeFormPage() {
           />
         </Field>
 
-        <Field label="Description" htmlFor="description">
-          {/* Several lines, since pasted notes and tips land here as their
-              own paragraphs; it grows with them. See useAutoGrow. */}
-          <textarea
-            id="description"
+        {/* Several lines, since pasted notes and tips land here as their
+            own paragraphs; it grows with them. See useAutoGrow. */}
+        <Field label="Description" className="max-w-none">
+          <Textarea
             ref={descriptionField}
             className="description-input"
             rows={2}
@@ -496,9 +489,8 @@ export default function RecipeFormPage() {
           />
         </Field>
 
-        <Field label="Source link" htmlFor="source-url">
-          <input
-            id="source-url"
+        <Field label="Source link" className="max-w-none">
+          <Input
             type="url"
             value={sourceUrl}
             onChange={(e) => setSourceUrl(e.target.value)}
@@ -506,7 +498,7 @@ export default function RecipeFormPage() {
           />
         </Field>
 
-        <Field label="Photo">
+        <Fieldset legend="Photo">
           <div className="image-drop">
             {previewUrl && <img src={previewUrl} alt="Recipe preview" />}
             <div className="image-drop-actions">
@@ -514,8 +506,14 @@ export default function RecipeFormPage() {
                   chosen" in its own type, so it is kept for its picker and
                   reached through a label drawn as one of the app's buttons.
                   Clipped rather than hidden, the input still takes focus and
-                  carries the label's words as its name. */}
-              <label className="btn small file-pick">
+                  carries the label's words as its name; the label draws the
+                  Button's own keyboard ring for it. */}
+              <Button
+                size="sm"
+                variant="outline"
+                render={<label />}
+                className="file-pick has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring"
+              >
                 <input
                   type="file"
                   className="visually-hidden"
@@ -526,11 +524,11 @@ export default function RecipeFormPage() {
                   }}
                 />
                 {previewUrl ? "Replace photo" : "Choose photo"}
-              </label>
+              </Button>
               {(imageFile || importedImageUrl || (existingImage && !removeImage)) && (
                 <Button
-                  variant="danger"
-                  size="small"
+                  variant="destructive"
+                  size="sm"
                   onClick={() => {
                     setImageFile(null);
                     setImportedImageUrl(null);
@@ -542,30 +540,27 @@ export default function RecipeFormPage() {
               )}
             </div>
           </div>
-        </Field>
+        </Fieldset>
 
         <FieldRow>
-          <Field label="Prep (min)" htmlFor="prep">
-            <input
-              id="prep"
+          <Field label="Prep (min)" className="max-w-none">
+            <Input
               type="number"
               min="0"
               value={prep}
               onChange={(e) => setPrep(e.target.value)}
             />
           </Field>
-          <Field label="Cook (min)" htmlFor="cook">
-            <input
-              id="cook"
+          <Field label="Cook (min)" className="max-w-none">
+            <Input
               type="number"
               min="0"
               value={cook}
               onChange={(e) => setCook(e.target.value)}
             />
           </Field>
-          <Field label="Servings" htmlFor="servings">
-            <input
-              id="servings"
+          <Field label="Servings" className="max-w-none">
+            <Input
               type="number"
               min="1"
               value={servings}
@@ -574,8 +569,8 @@ export default function RecipeFormPage() {
           </Field>
         </FieldRow>
 
-        <Field
-          label="Ingredients"
+        <Fieldset
+          legend="Ingredients"
           hint={
             <>
               Quantity and unit are optional; leave them blank for “to taste”.
@@ -590,15 +585,16 @@ export default function RecipeFormPage() {
                 key={row.id}
                 style={reorder.rowStyle(i)}
               >
-                <button
-                  type="button"
-                  className="icon-btn drag-handle"
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="drag-handle"
                   aria-label={`Move ${row.name.trim() || "ingredient"}`}
                   title="Drag to reorder, or use the arrow keys"
                   {...reorder.handleProps(i)}
                 >
                   <GripGlyph />
-                </button>
+                </Button>
                 <input
                   aria-label="Quantity"
                   placeholder="Qty"
@@ -617,9 +613,14 @@ export default function RecipeFormPage() {
                   value={row.name}
                   onChange={(e) => updateRow(i, { name: e.target.value })}
                 />
-                <IconButton label="Remove ingredient" onClick={() => removeRow(i)}>
-                  ✕
-                </IconButton>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Remove ingredient"
+                  onClick={() => removeRow(i)}
+                >
+                  <X aria-hidden="true" />
+                </Button>
               </div>
             ))}
           </div>
@@ -627,16 +628,19 @@ export default function RecipeFormPage() {
             {rowMoved}
           </p>
           <Button
-            size="small"
+            variant="outline"
+            size="sm"
             onClick={() => setRows((rows) => [...rows, emptyRow()])}
           >
-            + Add ingredient
+            <Plus aria-hidden="true" />
+            Add ingredient
           </Button>
-        </Field>
+        </Fieldset>
 
-        <fieldset className="field meal-choices">
-          <legend>Meals</legend>
-          <span className="hint">Which meals this is for. Only dinners are suggested for the week.</span>
+        <Fieldset
+          legend="Meals"
+          hint="Which meals this is for. Only dinners are suggested for the week."
+        >
           <div className="meal-choices-row">
             {MEALS.map((meal) => (
               <label key={meal}>
@@ -653,28 +657,26 @@ export default function RecipeFormPage() {
               </label>
             ))}
           </div>
-        </fieldset>
+        </Fieldset>
 
-        <Field
-          label="Tags"
-          htmlFor="tags"
+        <Fieldset
+          legend="Tags"
           hint="Enter or a comma adds one, e.g. quick, vegetarian, weeknight."
         >
           <TagInput
-            id="tags"
+            label="Tags"
             tags={tags}
             onChange={setTags}
             suggestions={tagsInBox?.map((t) => t.name) ?? []}
           />
-        </Field>
+        </Fieldset>
 
         <Field
           label="Instructions"
-          htmlFor="instructions"
           hint="One step per line; they will be numbered automatically."
+          className="max-w-none"
         >
-          <textarea
-            id="instructions"
+          <Textarea
             rows={8}
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
@@ -686,7 +688,12 @@ export default function RecipeFormPage() {
           <Button type="submit" variant="primary" disabled={saving}>
             {saving ? "Saving…" : isEdit ? "Save changes" : "Create recipe"}
           </Button>
-          <LinkButton to={isEdit ? `/recipes/${id}` : "/recipes"}>Cancel</LinkButton>
+          <Button
+            variant="outline"
+            render={<Link to={isEdit ? `/recipes/${id}` : "/recipes"} />}
+          >
+            Cancel
+          </Button>
         </div>
       </form>
     </>

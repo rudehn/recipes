@@ -87,12 +87,13 @@ function resultLine(): string {
   return document.querySelector(".recipes-result")?.textContent ?? "";
 }
 
-/** The tag chips a card shows, in order; spares wait out of sight to be measured. */
+/** The tags a card shows, by their text, in order; spares wait out of sight to be measured. */
 function cardChips(title: string): string[] {
   const card = screen.getByRole("heading", { name: title }).closest("a")!;
-  return [...card.querySelectorAll(".card-tags .chip:not(.spare)")].map(
-    (c) => c.textContent ?? "",
-  );
+  const row = card.querySelector(".card-tags");
+  return [...(row?.children ?? [])]
+    .filter((badge) => !badge.classList.contains("spare"))
+    .map((badge) => badge.textContent ?? "");
 }
 
 describe("RecipesPage", () => {
@@ -104,6 +105,23 @@ describe("RecipesPage", () => {
     expect(cardTitles()).toEqual(["Weeknight chicken curry", "Banana bread"]);
     expect(screen.getByText("2 saved")).toBeInTheDocument();
     expect(resultLine()).toBe("2 recipes");
+  });
+
+  it("names the page and counts what is saved", async () => {
+    recipesBackend(page([curry, bread]));
+    renderApp("/recipes");
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Recipes" });
+    expect(await screen.findByText("2 saved")).toBeInTheDocument();
+    expect(heading.nextElementSibling).toHaveTextContent("2 saved");
+  });
+
+  it("leaves no empty line under the heading before the count is known", async () => {
+    recipesBackend(() => new Promise(() => {}));
+    renderApp("/recipes");
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Recipes" });
+    expect(heading.nextElementSibling).toBeNull();
   });
 
   it("counts every match, not the recipes on screen", async () => {
@@ -172,18 +190,17 @@ describe("RecipesPage", () => {
     recipesBackend(page([]), { ...FACETS, tags: [] });
     renderApp("/recipes");
 
-    expect(await screen.findByText("Your recipe box is empty")).toBeInTheDocument();
-    const empty = screen
-      .getByText("Your recipe box is empty")
-      .closest<HTMLElement>(".empty-state")!;
-    expect(within(empty).getByRole("link", { name: /find a recipe online/i })).toHaveAttribute(
+    expect(
+      await screen.findByRole("heading", { name: "Your recipe box is empty" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /find a recipe online/i })).toHaveAttribute(
       "href",
       "/recipes/search",
     );
-    expect(within(empty).getByRole("link", { name: /new recipe/i })).toHaveAttribute(
-      "href",
-      "/recipes/new",
-    );
+    // One in the page head, and one beside the search in the empty state.
+    const write = screen.getAllByRole("link", { name: /new recipe/i });
+    expect(write).toHaveLength(2);
+    for (const link of write) expect(link).toHaveAttribute("href", "/recipes/new");
     // Nothing to search or sort: the box and the menu would only be in the way.
     expect(screen.queryByRole("combobox", { name: "Search recipes" })).toBeNull();
     expect(screen.queryByLabelText("Sort")).toBeNull();
@@ -394,7 +411,9 @@ describe("RecipesPage", () => {
     });
     renderApp("/recipes?ing=chicken-thigh");
 
-    expect(await screen.findByRole("button", { name: "Remove chicken thighs" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Remove chicken thighs" }),
+    ).toBeInTheDocument();
     expect(lastListRequest(backend).searchParams.getAll("ingredient")).toEqual(["chicken-thigh"]);
     await waitFor(() => expect(resultLine()).toBe("1 recipe · 🥕 chicken thighs"));
   });
@@ -491,7 +510,9 @@ describe("RecipesPage", () => {
 
       await user.click(screen.getByRole("heading", { name: curry.title }));
 
-      expect(await screen.findByRole("heading", { level: 1, name: curry.title })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("heading", { level: 1, name: curry.title }),
+      ).toBeInTheDocument();
       expect(backend.requestsTo("POST /api/recipes/searches")).toHaveLength(1);
       expect(screen.queryByText("History is down")).not.toBeInTheDocument();
     });
@@ -598,7 +619,7 @@ describe("RecipesPage", () => {
       await screen.findByText("Dan dan noodles");
 
       expect(cardChips("Dan dan noodles")).toEqual(["chinese", "dinner", "noodles", "+2"]);
-      expect(screen.getByText("+2")).toHaveAttribute("title", "spicy, weeknight");
+      expect(screen.getByTitle("spicy, weeknight")).toHaveTextContent(/^\+2$/);
     });
 
     it("leaves the row off a recipe with no tags", async () => {
@@ -734,8 +755,10 @@ describe("RecipesPage", () => {
     recipesBackend(new HttpError(500, "Database is down"));
     renderApp("/recipes");
 
-    expect(await screen.findByText(/Couldn't load your recipes/)).toBeInTheDocument();
-    expect(screen.getByText("Database is down")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Couldn't load your recipes/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Database is down\. Nothing has been lost/)).toBeInTheDocument();
     expect(screen.queryByText("Your recipe box is empty")).not.toBeInTheDocument();
   });
 
@@ -745,7 +768,7 @@ describe("RecipesPage", () => {
       ++attempt === 1 ? new HttpError(503, "Server is restarting") : page([curry]),
     );
     const { user } = renderApp("/recipes");
-    await screen.findByText(/Couldn't load your recipes/);
+    await screen.findByRole("heading", { name: /Couldn't load your recipes/ });
 
     await user.click(screen.getByRole("button", { name: /try again/i }));
 

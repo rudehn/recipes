@@ -16,11 +16,6 @@ import { renderApp } from "../test/render";
 /** The list as the server sends it: already in name order. */
 const list = (...ingredients: IngredientSummary[]) => ({ ingredients, suggestions: [] });
 
-/** The row for a staple, whichever way it is stocked. */
-function row(name: string): HTMLElement {
-  return screen.getByRole("link", { name }).closest<HTMLElement>(".pantry-item")!;
-}
-
 describe("IngredientsPage: staples", () => {
   it("puts staples to restock first, then those in stock", async () => {
     mockBackend({
@@ -47,7 +42,7 @@ describe("IngredientsPage: staples", () => {
     mockBackend({ "GET /api/ingredients": list() });
     renderApp("/ingredients");
 
-    expect(await screen.findByText("No staples yet")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "No staples yet" })).toBeInTheDocument();
   });
 
   it("links each staple to its ingredient's page", async () => {
@@ -63,7 +58,7 @@ describe("IngredientsPage: staples", () => {
       "POST /api/pantry": { id: 9, name: "olive oil", in_stock: true },
     });
     const { user } = renderApp("/ingredients");
-    await screen.findByText("No staples yet");
+    await screen.findByRole("heading", { name: "No staples yet" });
 
     const box = screen.getByLabelText("Add a staple");
     await user.type(box, "  olive oil  ");
@@ -75,10 +70,24 @@ describe("IngredientsPage: staples", () => {
     expect(backend.requestsTo("GET /api/ingredients")).toHaveLength(2);
   });
 
+  it("names a new staple in a design-system text control, the height of Add beside it", async () => {
+    mockBackend({ "GET /api/ingredients": list() });
+    renderApp("/ingredients");
+    await screen.findByRole("heading", { name: "No staples yet" });
+    expect(screen.getByRole("textbox", { name: "Add a staple" })).toHaveClass("text-control");
+  });
+
+  it("searches in a design-system text control, the height of the view switcher beside it", async () => {
+    mockBackend({ "GET /api/ingredients": list() });
+    renderApp("/ingredients");
+    await screen.findByRole("heading", { name: "No staples yet" });
+    expect(screen.getByRole("searchbox", { name: "Search ingredients" })).toHaveClass("text-control");
+  });
+
   it("does nothing when the name is blank", async () => {
     const backend = mockBackend({ "GET /api/ingredients": list() });
     const { user } = renderApp("/ingredients");
-    await screen.findByText("No staples yet");
+    await screen.findByRole("heading", { name: "No staples yet" });
 
     await user.type(screen.getByLabelText("Add a staple"), "   ");
     await user.click(screen.getByRole("button", { name: "Add" }));
@@ -99,9 +108,9 @@ describe("IngredientsPage: staples", () => {
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
-    await user.click(within(row("rice")).getByRole("button", { name: /in stock/i }));
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
 
-    expect(within(row("rice")).getByRole("button", { name: /out of stock/i })).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "rice in stock" })).not.toBeChecked();
     // The row moves to the staples to restock at once, not after the save.
     expect(
       within(screen.getByRole("region", { name: "To restock" })).getByRole("link", { name: "rice" }),
@@ -121,20 +130,32 @@ describe("IngredientsPage: staples", () => {
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
-    await user.click(within(row("rice")).getByRole("button", { name: /in stock/i }));
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
 
     expect(await screen.findByText("Database is down")).toBeInTheDocument();
-    expect(within(row("rice")).getByRole("button", { name: /in stock/i })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.getByRole("switch", { name: "rice in stock" })).toBeChecked();
+  });
+
+  it("announces an action that did not go through", async () => {
+    mockBackend({
+      "GET /api/ingredients": list(staple("rice")),
+      "PUT /api/pantry/:id": new HttpError(500, "Database is down"),
+    });
+    const { user } = renderApp("/ingredients");
+    await screen.findByRole("link", { name: "rice" });
+
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Database is down");
   });
 
   it("reports a failed load instead of claiming there are no staples", async () => {
     mockBackend({ "GET /api/ingredients": new HttpError(500, "Database is down") });
     renderApp("/ingredients");
 
-    expect(await screen.findByText(/Couldn't load your ingredients/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /Couldn't load your ingredients/ }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("No staples yet")).not.toBeInTheDocument();
   });
 
@@ -164,7 +185,8 @@ describe("IngredientsPage: staples", () => {
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
-    await user.click(within(row("rice")).getByRole("button", { name: /out of stock/i }));
+    expect(screen.getByRole("switch", { name: "rice in stock" })).not.toBeChecked();
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
 
     await waitFor(() =>
       expect(backend.requestsTo("PUT /api/pantry/:id")[0].body).toEqual({ in_stock: true }),
@@ -178,7 +200,7 @@ describe("IngredientsPage: staples", () => {
         ++attempt === 1 ? new HttpError(503, "Server is restarting") : list(staple("rice")),
     });
     const { user } = renderApp("/ingredients");
-    await screen.findByText(/Couldn't load your ingredients/);
+    await screen.findByRole("heading", { name: /Couldn't load your ingredients/ });
 
     await user.click(screen.getByRole("button", { name: /try again/i }));
 
@@ -196,7 +218,7 @@ describe("IngredientsPage: staples", () => {
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
-    await user.click(within(row("rice")).getByRole("button", { name: /in stock/i }));
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
 
     expect(await screen.findByText(/Showing the last version that loaded/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "rice" })).toBeInTheDocument();
@@ -284,7 +306,9 @@ describe("IngredientsPage: views", () => {
     mockBackend({ "GET /api/ingredients": list(cumin) });
     renderApp("/ingredients?view=look");
 
-    expect(await screen.findByText("Nothing needs a look")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Nothing needs a look" }),
+    ).toBeInTheDocument();
   });
 
   it("searches the view on screen, by any name merged in", async () => {
@@ -335,7 +359,9 @@ describe("IngredientsPage: suggested merges", () => {
     renderApp("/ingredients?view=look");
 
     const group = await screen.findByRole("region", { name: "Might be the same" });
-    expect(within(group).getByText("Ground cumin and cumin look like the same thing to buy.")).toBeInTheDocument();
+    expect(
+      within(group).getByText("Ground cumin and cumin look like the same thing to buy."),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Needs a look 1" })).toBeInTheDocument();
   });
 
@@ -471,7 +497,9 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
     lookBackend([]);
     renderApp("/ingredients?view=look");
 
-    expect(await screen.findByText("Nothing needs a look")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Nothing needs a look" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Every recipe's lines read right.")).toBeInTheDocument();
   });
 

@@ -84,7 +84,6 @@
   --legacy-danger: #a03123;
   --legacy-danger-ink: #8c2b1e;
   --legacy-danger-soft: #f8e4e0;
-  --legacy-danger-line: #e5c2bb;
 
   /* The (!) on a line whose ingredient has a note: yellow, so it reads as
      "something to know" rather than the rust of a line that needs fixing. The
@@ -95,7 +94,6 @@
   --legacy-note-line: #9a6b00;
 
   /* ---------- Overlays ---------- */
-  --legacy-scrim: color-mix(in srgb, var(--legacy-ink) 45%, transparent);
   /* The sticky topbar, translucent over whatever scrolls beneath it. */
   --legacy-bg-blur: color-mix(in srgb, var(--legacy-bg) 92%, transparent);
   --legacy-placeholder-fill: linear-gradient(135deg, #f3e7d3, #ecd9c3);
@@ -188,9 +186,6 @@
 
   /* ---------- Motion ---------- */
   --legacy-transition: 0.15s;
-  /* For a press: fast enough to read as the button moving under the finger
-     rather than as an animation. */
-  --legacy-transition-fast: 0.05s;
 
   /* ---------- Layering ---------- */
   --legacy-z-raised: 1;
@@ -199,9 +194,8 @@
   --legacy-z-overlay: 10;
   --legacy-z-topbar: 20;
   /* Above the topbar, because on a short phone screen the two can meet, and
-     below the modal, because a dialog is the thing being answered. */
+     below a dialog, because a dialog is the thing being answered. */
   --legacy-z-hint: 30;
-  --legacy-z-modal: 50;
 
   /* ---------- Content measure ---------- */
   --legacy-width-page: 1120px;
@@ -272,17 +266,12 @@
     --legacy-danger: #f09c88;
     --legacy-danger-ink: #f6b8a7;
     --legacy-danger-soft: #3a1e18;
-    --legacy-danger-line: #5d3027;
 
     /* Yellow already stands out from a dark page, so the ring matches the fill. */
     --legacy-note: #e8b53a;
     --legacy-note-ink: #241a00;
     --legacy-note-line: #e8b53a;
 
-    /* Deliberately not derived from --legacy-ink the way the light theme does it:
-       --legacy-ink is nearly white here, and a scrim whose job is to darken the page
-       behind a dialog cannot follow the text colour. */
-    --legacy-scrim: color-mix(in srgb, #000 62%, transparent);
     --legacy-placeholder-fill: linear-gradient(135deg, #2f2820, #3a3122);
 
     /* Black and far stronger: a 6% warm brown is invisible on this ground. */
@@ -324,16 +313,9 @@ body {
   line-height: var(--legacy-leading-normal);
   -webkit-font-smoothing: antialiased;
   /* Chrome and Safari flash a translucent blue over anything tapped, in
-     nobody's colour; the pressed states below and on .btn say it instead. */
+     nobody's colour; the pressed states below and on the design system's
+     Button say it instead. */
   -webkit-tap-highlight-color: transparent;
-}
-
-/* What a tap looks like on anything with no pressed state of its own. A
-   dimming rather than a colour, so it reads on every surface in both themes,
-   and :where() so it weighs nothing against a component's own :active. A
-   .btn already presses in, and is left to it. */
-:where(button:not(.btn), a:not(.btn), summary):active {
-  opacity: 0.72;
 }
 
 h1, h2, h3 {
@@ -358,7 +340,31 @@ button {
   padding: 0;
 }
 
-input, select, textarea {
+/* ---------- Design-system markup beside the old element rules ---------- */
+
+/* Preflight is off while the screens still stand on this sheet, so the
+   element rules above, and the browser's own defaults, still reach the
+   design system's components. Each rule here keeps one of them off, keyed
+   by a class that component always renders (pinned in
+   designSystemMarkup.test.tsx). The section goes when preflight is turned on.
+
+   What a tap looks like on anything with no pressed state of its own. A
+   dimming rather than a colour, so it reads on every surface in both themes,
+   and :where() so it weighs nothing against a component's own :active. It
+   stops at the design system's Button, which already presses in
+   (active:translate-y-px); dimmed as well, a primary Button went grey under
+   the thumb. */
+:where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active {
+  opacity: 0.72;
+}
+
+/* The old form controls, which every design-system text control steps
+   around by its text-control class. Without preflight the old 10px block
+   padding sat inside the Input's fixed height and squeezed its text, and the
+   old border, radius and focus ring drew over the Input's own. :where() keeps
+   both rules at no weight, below the old class rules that size particular
+   inputs. */
+:where(input:not(.text-control), select, textarea:not(.text-control)) {
   font: inherit;
   color: var(--legacy-ink);
   background: var(--legacy-surface);
@@ -374,10 +380,59 @@ input, select, textarea {
   transition: border-color var(--legacy-transition), box-shadow var(--legacy-transition);
 }
 
-input:focus, select:focus, textarea:focus {
+:where(input:not(.text-control), select, textarea:not(.text-control)):focus {
   border-color: var(--legacy-accent);
   box-shadow: var(--legacy-ring);
 }
+
+/* A text control in the page's type. Preflight would have every control
+   inherit its font; without it a design-system Textarea wrote in the
+   browser's monospace. The Input's and Textarea's text-control utility sets
+   the size and line height over this, from the layer above. The class is
+   also on other design-system parts (Combobox, Stepper, Tabs, Table cells,
+   popup items), which already inherit their font, so there it changes
+   nothing. */
+:where(.text-control) {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* A fieldset with no frame but its component's. Preflight would take the
+   browser's groove border, padding and margin off every fieldset; without it
+   a design-system Fieldset sat in a grey box, indented from the fields beside
+   it. min-w-0 is the class the Fieldset always renders. */
+fieldset:where(.min-w-0) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A title in the design system's type. The old h1-h3 rule sets the display
+   serif on every heading; a design-system title (Card, Dialog, EmptyState,
+   PageHeader) sets its own size, weight and tracking in utilities, which
+   outrank this layer, but no font family, so the serif reached it.
+   tracking-tight is the class every one of those titles renders. */
+:where(h1, h2, h3).tracking-tight { font-family: inherit; }
+
+/* A paragraph with no margins but its component's. Preflight would zero the
+   browser's 1em above and below every p; without it an EmptyState's
+   description sat a line away from its title and its actions, where the
+   component spaces them with a gap. text-muted-foreground is the class every
+   design-system description or hint paragraph renders, text-destructive-text
+   the one a Fieldset's error paragraph renders. :where() keeps this at element
+   weight, so a design-system margin utility (a hint's -mt-1) still wins. */
+p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
+
+/* A dialog's words start under its title and end above its footer at the
+   component's own spacing. Preflight would zero the browser's 1em on a p,
+   ul or other block that opens or closes the body; without it the unmerge
+   question sat a line further from both. data-slot="dialog-body" is the
+   attribute the Dialog's body always renders. */
+[data-slot="dialog-body"] > :first-child { margin-top: 0; }
+
+[data-slot="dialog-body"] > :last-child { margin-bottom: 0; }
+
+/* ---------- Screen-reader text ---------- */
 
 /* Read out, never drawn: for words a screen reader needs and a sighted
    reader already has from the layout, such as a live region saying what a
@@ -545,90 +600,27 @@ input:focus, select:focus, textarea:focus {
   flex: 1;
 }
 
-.page-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--legacy-space-16);
-  flex-wrap: wrap;
+/* The design system's PageHeader opens every page; the gap under it is the
+   page's, as are the actions row a page passes it (see the phone block). */
+.page-header {
   margin-bottom: var(--legacy-space-24);
 }
 
-.page-head .sub {
-  color: var(--legacy-muted);
+/* A page's actions, as one row inside the header's own actions slot. */
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--legacy-space-8);
 }
 
 /* Pushes whatever follows it to the trailing edge of a flex row. */
 .spacer { flex: 1; }
 
-/* A page's opening paragraph, sitting directly under .page-head. */
+/* A page's opening paragraph, sitting directly under its header. */
 .page-note {
   margin-top: 0;
   color: var(--legacy-muted);
-}
-
-/* ---------- Buttons ---------- */
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  padding: var(--legacy-space-10) var(--legacy-space-20);
-  border-radius: var(--legacy-radius-pill);
-  font-weight: var(--legacy-weight-semibold);
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line);
-  color: var(--legacy-ink);
-  transition: background var(--legacy-transition), border-color var(--legacy-transition), transform var(--legacy-transition-fast);
-  white-space: nowrap;
-}
-
-.btn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--legacy-surface-2); }
-.btn:active:not(:disabled):not([aria-disabled="true"]) { transform: scale(0.98); }
-
-.btn.primary {
-  background: var(--legacy-accent);
-  border-color: var(--legacy-accent);
-  color: var(--legacy-ink-on-accent);
-}
-
-.btn.primary:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--legacy-accent-hover); }
-
-.btn.danger {
-  color: var(--legacy-danger);
-}
-
-.btn.danger:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--legacy-danger-soft);
-  border-color: var(--legacy-danger-line);
-}
-
-/* Faded, and still under the pointer, so a button waiting on something -
-   an empty import box, a save under way - does not read as ready to press. */
-.btn[aria-disabled="true"],
-.btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.btn.small {
-  padding: var(--legacy-space-6) var(--legacy-space-12);
-  font-size: var(--legacy-text-md);
-}
-
-.icon-btn {
-  width: 30px;
-  height: 30px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: var(--legacy-radius-sm);
-  color: var(--legacy-muted);
-  transition: background var(--legacy-transition), color var(--legacy-transition);
-  flex: none;
-}
-
-.icon-btn:hover {
-  background: var(--legacy-surface-2);
-  color: var(--legacy-ink);
 }
 
 /* ---------- Recipe grid ---------- */
@@ -654,7 +646,7 @@ input:focus, select:focus, textarea:focus {
   margin-top: var(--legacy-space-32);
 }
 
-.load-more .sub {
+.load-more-count {
   color: var(--legacy-muted);
   font-size: var(--legacy-text-md);
 }
@@ -730,6 +722,12 @@ input:focus, select:focus, textarea:focus {
   flex: 1;
 }
 
+/* The card clips what overflows it, so a title that is one long word would
+   lose its end: break it rather than lose it. */
+.recipe-card h3 {
+  overflow-wrap: break-word;
+}
+
 .recipe-card .desc {
   color: var(--legacy-muted);
   font-size: var(--legacy-text-md);
@@ -747,28 +745,9 @@ input:focus, select:focus, textarea:focus {
   padding-top: var(--legacy-space-6);
 }
 
-.chip {
-  font-size: var(--legacy-text-xs);
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-ink-soft);
-  background: var(--legacy-surface-2);
-  border-radius: var(--legacy-radius-pill);
-  padding: var(--legacy-space-4) var(--legacy-space-10);
-}
-
-.chip.accent {
-  background: var(--legacy-accent-soft);
-  color: var(--legacy-accent-ink);
-}
-
-.chip.green {
-  background: var(--legacy-green-soft);
-  color: var(--legacy-green);
-}
-
 /* A recipe's tags on its card, under the title they describe - not .chips,
    which pins itself to the bottom of the card. One line: TagChips gives a
-   chip that would wrap up to the count. */
+   tag that would wrap up to the count. */
 .card-tags {
   position: relative;
   display: flex;
@@ -777,16 +756,21 @@ input:focus, select:focus, textarea:focus {
   overflow: hidden;
 }
 
-.card-tags .chip {
+.card-tags > * {
   flex: none;
   white-space: nowrap;
 }
 
-/* A tag can be fifty characters. The first chip, which is always shown, is
+/* A tag can be fifty characters. The first tag, which is always shown, is
    the only one allowed to give way, ending in an ellipsis rather than
-   running off the card. */
-.card-tags .chip:first-child {
+   running off the card. The ellipsis is drawn on the name inside the Badge,
+   since a flex box draws none on its bare text. */
+.card-tags > :first-child {
   flex-shrink: 1;
+  min-width: 0;
+}
+
+.card-tag-name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -794,9 +778,9 @@ input:focus, select:focus, textarea:focus {
 
 /* Given up to the count, but still laid out at its own width so the row can
    be measured again when the card widens. Out of the flow, so it takes no
-   room from the chips that are shown, and hidden from sight and from screen
+   room from the tags that are shown, and hidden from sight and from screen
    readers alike - the count's title names it. */
-.card-tags .chip.spare {
+.card-tags > .spare {
   position: absolute;
   top: 0;
   left: 0;
@@ -999,6 +983,8 @@ input:focus, select:focus, textarea:focus {
 
 .import-box .import-row input { flex: 1; }
 
+.import-box .import-switcher { align-self: flex-start; }
+
 .import-box .hint {
   color: var(--legacy-muted);
   font-size: var(--legacy-text-sm);
@@ -1029,34 +1015,6 @@ input:focus, select:focus, textarea:focus {
 }
 
 .import-box .import-actions .hint { flex: 1; }
-
-/* ---------- Segmented control: a couple of ways of doing one thing ---------- */
-
-.segmented {
-  display: inline-flex;
-  align-self: flex-start;
-  gap: var(--legacy-space-4);
-  padding: var(--legacy-space-4);
-  border-radius: var(--legacy-radius-pill);
-  background: var(--legacy-surface-2);
-}
-
-.segmented button {
-  min-height: 34px;
-  padding: 0 var(--legacy-space-16);
-  border-radius: var(--legacy-radius-pill);
-  font-size: var(--legacy-text-sm);
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-ink-soft);
-  transition: background var(--legacy-transition), color var(--legacy-transition);
-}
-
-.segmented button:hover { color: var(--legacy-ink); }
-
-.segmented button[aria-pressed="true"] {
-  background: var(--legacy-selected);
-  color: var(--legacy-selected-ink);
-}
 
 /* ---------- Recipe detail ---------- */
 
@@ -1127,25 +1085,6 @@ input:focus, select:focus, textarea:focus {
   grid-template-columns: minmax(260px, 340px) 1fr;
   gap: var(--legacy-space-32);
   align-items: start;
-}
-
-.panel {
-  background: var(--legacy-surface);
-  border-radius: var(--legacy-radius-md);
-  border: 1px solid var(--legacy-line-soft);
-  box-shadow: var(--legacy-shadow);
-  padding: var(--legacy-space-20) var(--legacy-space-24);
-}
-
-.panel h2 {
-  margin-bottom: var(--legacy-space-12);
-}
-
-.panel-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--legacy-space-12);
 }
 
 .servings-stepper {
@@ -1618,8 +1557,6 @@ button.cook-duration:hover {
   text-align: right;
 }
 
-.cook-timer .icon-btn { border-radius: var(--legacy-radius-pill); }
-
 /* Finished: filled, and pulsing until it is dismissed, so it is seen from
    across the kitchen as well as heard. */
 .cook-timer.done {
@@ -1628,10 +1565,7 @@ button.cook-duration:hover {
   animation: cook-timer-pulse 1s ease-in-out infinite alternate;
 }
 
-.cook-timer.done .cook-timer-step,
-.cook-timer.done .icon-btn { color: inherit; }
-
-.cook-timer.done .icon-btn:hover { background: var(--legacy-accent-hover); }
+.cook-timer.done .cook-timer-step { color: inherit; }
 
 @keyframes cook-timer-pulse {
   from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--legacy-accent) 55%, transparent); }
@@ -1652,13 +1586,6 @@ button.cook-duration:hover {
   background: var(--legacy-bg);
 }
 
-.cook-controls .btn {
-  justify-content: center;
-  min-height: 52px;
-  padding-inline: var(--legacy-space-32);
-  font-size: var(--legacy-text-lg);
-}
-
 /* ---------- Forms ---------- */
 
 .form {
@@ -1668,50 +1595,17 @@ button.cook-duration:hover {
   max-width: var(--legacy-width-prose);
 }
 
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-6);
-}
-
-.field label {
-  font-weight: var(--legacy-weight-semibold);
-  font-size: var(--legacy-text-md);
-}
-
-.field .hint {
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-sm);
-}
-
-/* A field of several choices: a fieldset reading as one .field, its legend as
-   a field's label. */
-fieldset.field {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-fieldset.field > legend {
-  padding: 0;
-  margin-bottom: var(--legacy-space-6);
-  font-weight: var(--legacy-weight-semibold);
-  font-size: var(--legacy-text-md);
-}
-
 .meal-choices-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--legacy-space-4) var(--legacy-space-16);
 }
 
-/* A choice, not a field's name: .field label would make it a heading. */
-.field .meal-choices-row label {
+/* A choice with its box, side by side with the others. */
+.meal-choices-row label {
   display: inline-flex;
   align-items: center;
   gap: var(--legacy-space-8);
-  font-weight: normal;
   cursor: pointer;
 }
 
@@ -1727,10 +1621,10 @@ fieldset.field > legend {
 /* A recipe's description, which grows with what is written in it from the
    two lines it starts at (see useAutoGrow) to about ten, and scrolls past
    that, so a long one cannot push the rest of the form off the screen. Its
-   height is the hook's to set, so it is not dragged by hand. The 2px is its
-   border, top and bottom. */
+   height is the hook's to set, so it is not dragged by hand. The rest is the
+   Textarea's padding (py-2) and border, top and bottom. */
 .description-input {
-  max-height: calc(10lh + 2 * var(--legacy-space-10) + 2px);
+  max-height: calc(10lh + 2 * --spacing(2) + 2px);
   resize: none;
 }
 
@@ -1745,7 +1639,10 @@ fieldset.field > legend {
 
 .ingredient-note .fact-actions { justify-content: flex-start; }
 
-.field-row .field { flex: 1; min-width: 130px; }
+/* Narrow enough that a recipe's three numbers share one row on a 360px
+   phone, where at 130px Servings dropped to a row of its own and stretched
+   twice as wide as the two above it; "Cook (min)" still fits its label. */
+.field-row > * { flex: 1; min-width: 96px; }
 
 .ingredient-rows {
   display: flex;
@@ -1764,7 +1661,7 @@ fieldset.field > legend {
 
 .ingredient-row {
   display: grid;
-  grid-template-columns: auto 90px 110px 1fr 34px;
+  grid-template-columns: auto 90px 110px 1fr auto;
   gap: var(--legacy-space-8);
   align-items: center;
 }
@@ -1818,19 +1715,9 @@ fieldset.field > legend {
   min-width: 0;
 }
 
-/* The photo's picker: a label drawn as a button, around a clipped file input.
-   The input is what takes focus, so the ring is drawn on the label for it -
-   only for a keyboard, the way a real button's would be. */
-.file-pick { cursor: pointer; }
-
-.file-pick:has(input:focus-visible) {
-  border-color: var(--legacy-accent);
-  box-shadow: var(--legacy-ring);
-}
-
-/* A button in a field column sizes to its label rather than stretching the
+/* A button in a group's column sizes to its label rather than stretching the
    full width the way an input should. */
-.field > .btn {
+.form fieldset > :is(button, a) {
   align-self: flex-start;
 }
 
@@ -1886,11 +1773,8 @@ fieldset.field > legend {
   box-shadow: none;
 }
 
-.tag-input .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--legacy-space-2);
-  padding-right: var(--legacy-space-4);
+/* A token no wider than the field, so a long one is cut short below. */
+.tag-input-token {
   max-width: 100%;
 }
 
@@ -1902,20 +1786,6 @@ fieldset.field > legend {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.tag-input-remove {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--legacy-radius-pill);
-  font-size: var(--legacy-text-2xs);
-  line-height: 1;
-  transition: background var(--legacy-transition);
-}
-
-.tag-input-remove:hover { background: var(--legacy-green-wash); }
 
 .tag-suggestions {
   position: absolute;
@@ -1996,11 +1866,8 @@ fieldset.field > legend {
   box-shadow: none;
 }
 
-.recipe-search-box .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--legacy-space-2);
-  padding-right: var(--legacy-space-4);
+/* A token no wider than the box, so a long one is cut short below. */
+.recipe-search-token {
   max-width: 100%;
 }
 
@@ -2011,12 +1878,6 @@ fieldset.field > legend {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.recipe-search-box .tag-input-remove:hover { background: var(--legacy-green-wash); }
-
-.recipe-search-box .chip.accent .tag-input-remove:hover {
-  background: color-mix(in srgb, var(--legacy-accent-ink) 14%, transparent);
 }
 
 .recipe-search-clear {
@@ -2142,69 +2003,6 @@ fieldset.field > legend {
 /* Inside a form the column's gap spaces these. After a recipe's panels, on
    the search page, nothing did, and the buttons sat against the card. */
 .detail-cols + .form-actions { margin-top: var(--legacy-space-24); }
-
-.error-banner {
-  background: var(--legacy-danger-soft);
-  border: 1px solid var(--legacy-danger-line);
-  color: var(--legacy-danger-ink);
-  border-radius: var(--legacy-radius-sm);
-  padding: var(--legacy-space-10) var(--legacy-space-16);
-}
-
-/* Banners standing on their own need the gap below; ones inside a flex
-   container whose gap already spaces them do not, so it is opt-in. */
-.error-banner.spaced,
-.notice-banner.spaced {
-  margin-bottom: var(--legacy-space-16);
-}
-
-/*
- * Something the page wants the user to know while they keep working, as
- * against .error-banner's "that did not happen". Deliberately quieter: it sits
- * above a list that is still perfectly usable.
- */
-.notice-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-12);
-  flex-wrap: wrap;
-  background: var(--legacy-surface-2);
-  border: 1px solid var(--legacy-line);
-  color: var(--legacy-ink-soft);
-  border-radius: var(--legacy-radius-sm);
-  padding: var(--legacy-space-10) var(--legacy-space-16);
-  font-size: var(--legacy-text-md);
-}
-
-/* A banner can carry its own button - "Done", "Try again" - which stands at
-   the far end in either tone, not against the end of the sentence. */
-.error-banner:has(> .btn) {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-12);
-  flex-wrap: wrap;
-}
-
-.notice-banner span,
-.error-banner > span {
-  flex: 1;
-  min-width: 200px;
-}
-
-.notice-banner .btn,
-.error-banner > .btn {
-  flex-shrink: 0;
-}
-
-/* The global reset takes the underline off every link, which inside a
-   sentence leaves "Open your cart" reading as plain text. */
-.notice-banner a,
-.error-banner a {
-  color: var(--legacy-accent-ink);
-  font-weight: var(--legacy-weight-semibold);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 
 /* ---------- Install hint ---------- */
 
@@ -2809,7 +2607,7 @@ body.has-install-hint .page {
   color: var(--legacy-green-muted);
 }
 
-.repeat-menu > .btn { align-self: flex-end; }
+.repeat-menu > button:not(.repeat-choice) { align-self: flex-end; }
 
 /* The Labels panel in Settings. */
 .label-list {
@@ -2825,6 +2623,9 @@ body.has-install-hint .page {
   padding: var(--legacy-space-8) 0;
   border-top: 1px solid var(--legacy-line-soft);
 }
+
+/* The card's own padding closes the list, as it does every other card. */
+.label-list li:last-child { padding-bottom: 0; }
 
 .label-list .name {
   flex: 1;
@@ -3455,28 +3256,27 @@ body.has-install-hint .page {
 }
 
 /* Move to… and Copy to…, side by side across the sheet. */
-.meal-sheet-place .btn {
-  flex: 1;
-  justify-content: center;
-}
+.meal-sheet-place button { flex: 1; }
 
-.meal-sheet-remove {
-  display: flex;
-  padding-top: var(--legacy-space-12);
-  border-top: 1px solid var(--legacy-line-soft);
-}
-
-.meal-sheet-remove .btn,
-.place-sheet-actions .btn {
-  flex: 1;
-  justify-content: center;
-}
+/* The sheets' last word, the width of the footer they end in. */
+.meal-sheet-remove,
+.place-sheet-place { flex: 1; }
 
 .meal-sheet-back { margin-top: var(--legacy-space-12); }
 
+/* Move to… and Copy to… end on their button the way the place sheet ends on
+   Place, in a row it stretches across. */
+.place-sheet-actions {
+  display: flex;
+  margin-top: var(--legacy-space-12);
+}
+
 /* The Picks panel as a sheet: the sheet is already its surface and border.
-   It keeps one height while a search narrows, like the recipe picker. */
-.modal:has(.picks-sheet-body) { height: min(88vh, 640px); }
+   It keeps one height while a search narrows, like the recipe picker, its
+   body filling what the title leaves. */
+.picks-sheet-dialog { height: min(88vh, 640px); }
+
+.picks-sheet-dialog > [data-slot="dialog-body"] { flex: 1; }
 
 .picks-sheet-body .picks-panel {
   padding: 0;
@@ -3552,73 +3352,44 @@ body.has-install-hint .page {
   color: var(--legacy-danger);
 }
 
-.place-sheet-actions {
-  display: flex;
-  margin-top: var(--legacy-space-12);
+/* ---------- Dialog contents ---------- */
+
+/* A picker's search, above its list. The Dialog's body scrolls as a whole,
+   so the search is held at its top and covers the rows scrolling under it,
+   on the dialog's own ground (bg-popover, on the element: this sheet keeps
+   to its own properties). It takes in the body's 4px top padding, so no row
+   shows above it while it is held, and the field's focus ring is drawn on
+   the search's own ground. */
+.modal-search {
+  position: sticky;
+  /* Flush with the body's edge, above its padding: at 0 the rows showed in
+     that 4px above the held search. */
+  top: calc(-1 * var(--legacy-space-4));
+  z-index: var(--legacy-z-raised);
+  padding-top: var(--legacy-space-4);
+  padding-bottom: var(--legacy-space-12);
 }
 
-/* ---------- Modal ---------- */
-
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--legacy-scrim);
-  display: grid;
-  place-items: center;
-  z-index: var(--legacy-z-modal);
-  padding: var(--legacy-space-20);
-}
-
-.modal {
-  background: var(--legacy-surface);
-  border-radius: var(--legacy-radius-md);
-  box-shadow: var(--legacy-shadow-lift);
-  width: min(460px, 100%);
-  max-height: 76vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.modal header {
-  padding: var(--legacy-space-20) var(--legacy-space-20) var(--legacy-space-12);
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-12);
-}
-
-.modal header h3 { flex: 1; }
-
-.modal .modal-search {
-  padding: 0 var(--legacy-space-20) var(--legacy-space-12);
-}
-
-.modal .modal-search input { width: 100%; }
+/* Equal in weight to the dialog body's first-child reset in the markup
+   section (an attribute or a class, and a pseudo-class, in each), so this
+   wins only by coming later in the sheet: keep it below that section. */
+.modal-search:first-child { margin-top: calc(-1 * var(--legacy-space-4)); }
 
 /* The recipe picker holds its height while its matches narrow, rather than
    shrinking under the search's suggestions - which it would cut short - and
-   jumping about the screen with every letter typed. */
-.modal:has(.modal-search .recipe-search) { height: min(76vh, 640px); }
+   jumping about the screen with every letter typed. Its body fills what the
+   title leaves, so the suggestions have that room to drop into. */
+.recipe-picker-dialog { height: min(76vh, 640px); }
 
-.modal:has(.modal-search .recipe-search) .modal-list { flex: 1; }
+.recipe-picker-dialog > [data-slot="dialog-body"] { flex: 1; }
 
-.modal .modal-list {
-  overflow-y: auto;
-  padding: 0 var(--legacy-space-12) var(--legacy-space-16);
-}
+/* A picker's rows reach past the body's edges by their own padding, so
+   their words line up with the title and the search, and a row's hover
+   reaches nearer the dialog's edge. */
+.modal-list { margin-inline: calc(-1 * var(--legacy-space-10)); }
 
-/* What a dialog says when it is more than a list - the merge preview, the
-   lines read again, the unmerge question - on the header's edges, scrolling
-   inside the dialog when it runs long. On a phone the dialog is a sheet
-   against the bottom edge, so its answers keep clear of the home indicator. */
-.modal .modal-body {
-  overflow-y: auto;
-  padding: 0 var(--legacy-space-20) max(var(--legacy-space-20), env(safe-area-inset-bottom));
-}
-
-.modal-body > :first-child { margin-top: 0; }
-
-.modal-body .modal-note { padding-inline: 0; }
+/* A note on its own in the body, rather than one of a list's rows. */
+:not(.modal-list) > .modal-note { padding-inline: 0; }
 
 .modal-recipe {
   display: flex;
@@ -4060,22 +3831,13 @@ body.has-install-hint .page {
 
 /* ------------------------------------------------------ a pasted list --- */
 
-.paste-label {
-  display: block;
-  margin-bottom: var(--legacy-space-8);
-  font-size: var(--legacy-text-sm);
-  font-weight: var(--legacy-weight-semibold);
-}
+/* Resized only upwards: the panel is already the width of the page. Its
+   height comes from its rows, which grow with the list. */
+.paste-list textarea { resize: vertical; }
 
-/* Tall enough to see a week's list without scrolling inside it, and resized
-   only upwards: the panel is already the width of the page. */
-.paste-list textarea {
-  display: block;
-  width: 100%;
-  min-height: 9rem;
-  resize: vertical;
-  line-height: var(--legacy-leading-normal);
-}
+/* The list's field, with its note, stands off the button that looks it up
+   as the note did when it sat on its own under the box. */
+.paste-field { margin-bottom: var(--legacy-space-12); }
 
 .paste-list .section-note { margin: var(--legacy-space-8) 0 var(--legacy-space-12); }
 
@@ -4133,7 +3895,13 @@ body.has-install-hint .page {
   gap: var(--legacy-space-10) var(--legacy-space-16);
 }
 
-.cart-send label {
+/* A pasted list's "Collect by" is a Field, its label over its select, so
+   the button lines up with the select rather than the pair's middle. */
+.paste-list .cart-send { align-items: flex-end; }
+
+/* The grocery list's own "Collect by", a native select in its label. A
+   design-system Field's label sits a level down, and keeps its own type. */
+.cart-send > label {
   display: flex;
   align-items: center;
   gap: var(--legacy-space-8);
@@ -4149,6 +3917,18 @@ body.has-install-hint .page {
   margin-top: var(--legacy-space-12);
 }
 
+/* The address as the cart-off empty state's action. The row's gap already
+   spaces it from the sentence above. The row is as wide as its widest item,
+   and an address that never wraps would make it wider than the card, so the
+   address is held to the empty state's own width (its container) and
+   scrolls inside that instead. */
+.cart-off { container-type: inline-size; }
+
+.callback-address-action {
+  margin-top: 0;
+  max-width: 100cqi;
+}
+
 .callback-address .section-note {
   margin-bottom: var(--legacy-space-8);
 }
@@ -4158,7 +3938,7 @@ body.has-install-hint .page {
   overflow-x: auto;
   white-space: nowrap;
   padding: var(--legacy-space-8) var(--legacy-space-10);
-  /* --legacy-bg against the panel's --legacy-surface, so it reads as inset. */
+  /* --legacy-bg against the card's own ground, so it reads as inset. */
   background: var(--legacy-bg);
   border: 1px solid var(--legacy-line-soft);
   border-radius: var(--legacy-radius-sm);
@@ -4238,14 +4018,7 @@ body.has-install-hint .page {
 
 /* The "have it" button, the row's one mark. Never shrinking: a squeezed
    button reads as a broken one. */
-.grocery-item > .btn { flex: none; }
-
-/* Pressed while the line is set aside, so the row says so twice: once in the
-   tag and once in the button that undoes it. */
-.grocery-item > .btn[aria-pressed="true"] {
-  background: var(--legacy-surface-2);
-  border-color: var(--legacy-line);
-}
+.grocery-item > button { flex: none; }
 
 /* Settled, not struck out: these are not bought, they are simply not needed. */
 .grocery-item.stocked {
@@ -4258,7 +4031,7 @@ body.has-install-hint .page {
 
 .grocery-item.stocked .amounts { color: var(--legacy-muted); font-weight: var(--legacy-weight-semibold); }
 
-.grocery-item.stocked .btn { flex: none; }
+.grocery-item.stocked button { flex: none; }
 
 .grocery-item .name { font-weight: var(--legacy-weight-semibold); }
 
@@ -4739,9 +4512,9 @@ body.has-install-hint .page {
 
 /* What else a shared choice changes, said before it is made. Above the search,
    on the search field's own edges. */
-.modal .modal-reach {
+.modal-reach {
   margin: 0;
-  padding: 0 var(--legacy-space-20) var(--legacy-space-12);
+  padding-bottom: var(--legacy-space-12);
   font-size: var(--legacy-text-sm);
   color: var(--legacy-muted);
 }
@@ -4758,8 +4531,8 @@ body.has-install-hint .page {
 
 .settings-layout { max-width: var(--legacy-width-compact); }
 
-/* Nothing else separates the page's panels, and they were drawn touching. */
-.settings-layout .panel + .panel { margin-top: var(--legacy-space-16); }
+/* Nothing else separates the page's cards, and they were drawn touching. */
+.settings-layout .settings-card + .settings-card { margin-top: var(--legacy-space-16); }
 
 /* Where the products picked at the store are kept, under the store itself. */
 .store-pointer {
@@ -4778,7 +4551,7 @@ body.has-install-hint .page {
 }
 
 /* The field grows; the button keeps its own width beside it. */
-.store-search .field { flex: 1; margin-bottom: 0; }
+.store-zip-field { flex: 1; }
 
 .store-result {
   display: flex;
@@ -4924,10 +4697,6 @@ body.has-install-hint .page {
 
 .merged-name { display: inline-flex; align-items: center; gap: var(--legacy-space-6); margin-right: var(--legacy-space-8); }
 
-/* The answer buttons at the foot of a dialog: the merge, the unmerge, the
-   saving of lines read again. */
-.modal-actions { display: flex; flex-wrap: wrap; gap: var(--legacy-space-8); margin-top: var(--legacy-space-16); }
-
 .ingredient-merge { margin-top: var(--legacy-space-20); }
 
 .merge-preview { display: grid; gap: var(--legacy-space-12); }
@@ -4940,21 +4709,17 @@ body.has-install-hint .page {
   gap: var(--legacy-space-12);
 }
 
-.merge-head .btn { flex: none; }
+.merge-head button { flex: none; }
 
 .merge-title { font-weight: var(--legacy-weight-semibold); margin: 0; }
 
 .merge-changes { margin: 0; padding-left: var(--legacy-space-20); display: grid; gap: var(--legacy-space-8); }
 
-.merge-question { font-weight: var(--legacy-weight-semibold); margin: 0 0 var(--legacy-space-10); }
-
-.merge-choice { display: grid; gap: var(--legacy-space-6); }
-
-.merge-choice label { display: flex; gap: var(--legacy-space-8); align-items: center; }
-
-/* Without the browser's own margin, which set each answer a few pixels in
-   from the question above it. */
-.merge-choice input { margin: 0; }
+/* A question's answers are control-height rows 8px apart, so at the list's
+   8px the next question sat as close to the last answer as the answers sit
+   to each other, floating between two groups. Further off what is above
+   it, each question heads its own answers. */
+.merge-changes > li:has([role="radiogroup"]) { margin-top: var(--legacy-space-20); }
 
 .suggestion-row {
   display: flex;
@@ -4968,15 +4733,15 @@ body.has-install-hint .page {
 
 .suggestion-row .answers { display: flex; gap: var(--legacy-space-8); }
 
-/* On an ingredient's page the questions sit in a panel, on its edges like
-   its other lines, and the panel's own edge closes the last one: inset and
+/* On an ingredient's page the questions sit in a card, on its edges like
+   its other lines, and the card's own edge closes the last one: inset and
    ruled as on the list, they started a step in from the heading above and
-   left a stray rule just inside the panel's bottom. */
-.panel .suggestion-row { padding-inline: 0; }
+   left a stray rule just inside the card's bottom edge. */
+.suggestions-card .suggestion-row { padding-inline: 0; }
 
-.panel h2 + .suggestion-row { padding-top: 0; }
+.suggestions-card .suggestion-row:nth-child(1 of .suggestion-row) { padding-top: 0; }
 
-.panel .suggestion-row:last-child { padding-bottom: 0; border-bottom: none; }
+.suggestions-card .suggestion-row:last-child { padding-bottom: 0; border-bottom: none; }
 
 /* On the text's baseline, so the smaller issue tag reads as part of the
    line rather than floating a little above it. */
@@ -5014,70 +4779,12 @@ body.has-install-hint .page {
 /* Quieter than the line it is about, like the line's own "before". */
 .reread-list .unchanged { color: var(--legacy-muted); font-size: var(--legacy-text-sm); }
 
-.stock-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  font-size: var(--legacy-text-sm);
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-muted);
-}
-
-.switch {
-  position: relative;
-  width: 40px;
-  height: 23px;
-  border-radius: var(--legacy-radius-pill);
-  background: var(--legacy-line);
-  transition: background var(--legacy-transition);
-  flex: none;
-}
-
-.switch::after {
-  content: "";
-  position: absolute;
-  top: 2.5px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--legacy-surface-raised);
-  box-shadow: var(--legacy-shadow-knob);
-  transition: transform var(--legacy-transition);
-}
-
-.switch.on { background: var(--legacy-green); }
-.switch.on::after { transform: translateX(16px); }
-
 /* ---------- Misc ---------- */
-
-.empty-state {
-  text-align: center;
-  padding: var(--legacy-space-64) var(--legacy-space-24);
-  color: var(--legacy-muted);
-}
-
-/* Decorative, like .photo-placeholder: an illustration, not text. */
-.empty-state .glyph { font-size: 3rem; margin-bottom: var(--legacy-space-12); }
-
-/* A drawn glyph, such as the app's pot, sized to sit where an emoji would. */
-.empty-state .glyph img { display: block; width: 4.5rem; height: 4.5rem; margin-inline: auto; }
-
-.empty-state h2 { color: var(--legacy-ink-soft); margin-bottom: var(--legacy-space-6); }
 
 .searchbar {
   /* Wide enough for the placeholder, which was clipping mid-word at 240px. */
   min-width: 280px;
 }
-
-.toolbar {
-  display: flex;
-  gap: var(--legacy-space-12);
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.toolbar.center { justify-content: center; }
 
 /* What a panel or list says when it has nothing to list. */
 .empty-note {
@@ -5216,7 +4923,7 @@ body.has-install-hint .page {
 }
 
 /* The credit's link, and not the button beside it that is also an <a>. */
-.preview-banner a:not(.btn) {
+.preview-banner a:not(.active\:translate-y-px) {
   color: var(--legacy-accent-ink);
   text-decoration: underline;
 }
@@ -5401,17 +5108,20 @@ body.has-install-hint .page {
 
   h1 { font-size: var(--legacy-text-2xl); }
 
-  /* Recipe titles are whatever the cook called them, and one long word in a
-     30px serif was wider than the screen it was on. */
-  .page-head h1 { overflow-wrap: break-word; }
-
-  .page-head { gap: var(--legacy-space-8); margin-bottom: var(--legacy-space-16); }
+  /* The header's title and its actions row sit closer together. The gap is
+     the design system's utility, a layer above this sheet, so only an
+     !important here reaches it. */
+  .page-header {
+    row-gap: var(--legacy-space-8) !important;
+    margin-bottom: var(--legacy-space-16);
+  }
 
   /* A page's actions take a line of their own rather than trailing off the
      end of the heading's: two buttons splitting the width is a row you can
-     hit. */
-  .page-head .toolbar { flex: 0 0 100%; }
-  .page-head .toolbar .btn { flex: 1; justify-content: center; }
+     hit. The header's actions slot is the line, .page-actions fills it. */
+  .page-header > :has(> .page-actions) { flex: 0 0 100%; }
+  .page-actions { flex: 1; }
+  .page-actions > :is(button, a) { flex: 1; }
 
   .searchbar { min-width: 0; }
 
@@ -5423,16 +5133,7 @@ body.has-install-hint .page {
    * of text grow as far as that line allows, which still clears the 24px a
    * small target has to by a wide margin - the servings steppers were 16px.
    */
-  .icon-btn { width: var(--legacy-tap); height: var(--legacy-tap); }
-
-  /* Every button, whatever its label size. .btn.small keeps its tighter
-     padding - it is a smaller thing to read - but not a smaller thing to hit. */
-  .btn { min-height: var(--legacy-tap); }
-
   .brand { min-height: var(--legacy-tap); }
-
-  .stock-toggle { min-height: var(--legacy-tap); }
-
 
   .serv { gap: var(--legacy-space-8); }
 
@@ -5462,7 +5163,7 @@ body.has-install-hint .page {
   .repeat-choice,
   .scope-choice,
   .label-checklist li label,
-  .field .meal-choices-row label { min-height: var(--legacy-tap); }
+  .meal-choices-row label { min-height: var(--legacy-tap); }
 
   .repeat-weekdays button,
   .scope-cancel { min-height: var(--legacy-tap); }
@@ -5475,12 +5176,22 @@ body.has-install-hint .page {
 
   .tag-pill { padding: var(--legacy-space-8) var(--legacy-space-16); }
 
-  /* A chip's x reaches past the chip rather than making it taller, so a
-     field of tags stays the height of every other field. */
-  .tag-input-remove {
-    width: 32px;
-    height: 32px;
-    margin: calc(var(--legacy-space-6) * -1) calc(var(--legacy-space-4) * -1) calc(var(--legacy-space-6) * -1) 0;
+  /* A token's x reaches past the token to a 32px target rather than making
+     it taller, so a field of tokens stays the height of every other field.
+     The Chip sizes its button in utilities, which outrank this sheet, so the
+     reach is an overlay on the button, 6px past its 20px on every side.
+     The button sits 2px inside the token's end (its 1px padding and the
+     border), so the overlay reaches 4px past the token: the token rows'
+     gaps (.tag-input, .recipe-search-box) have to stay at least 4px, or one
+     token's x would take taps meant for the next token. */
+  :is(.tag-input-token, .recipe-search-token) > button {
+    position: relative;
+  }
+
+  :is(.tag-input-token, .recipe-search-token) > button::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--legacy-space-6) * -1);
   }
 
   .tag-suggestions li {
@@ -5499,12 +5210,6 @@ body.has-install-hint .page {
     min-width: var(--legacy-tap);
     min-height: var(--legacy-tap);
     margin-block: calc(var(--legacy-space-12) * -1);
-  }
-
-  .recipe-search-box .tag-input-remove {
-    width: 32px;
-    height: 32px;
-    margin: calc(var(--legacy-space-6) * -1) calc(var(--legacy-space-4) * -1) calc(var(--legacy-space-6) * -1) 0;
   }
 
   /* --------------------------------------------------------- recipes --- */
@@ -5589,8 +5294,6 @@ body.has-install-hint .page {
   .detail-hero .photo,
   .detail-hero .photo-placeholder { aspect-ratio: 16 / 9; }
 
-  .panel { padding: var(--legacy-space-16); }
-
   .steps li { gap: var(--legacy-space-12); }
 
   /* -------------------------------------------------------- cook mode --- */
@@ -5664,9 +5367,10 @@ body.has-install-hint .page {
     text-align: left;
   }
 
-  .cook-controls .btn { flex: 1; padding-inline: var(--legacy-space-16); }
+  .cook-controls button { flex: 1; }
 
-  .cook-controls .btn.primary { flex: 2; }
+  /* Next step or Finish, the one pressed again and again. */
+  .cook-controls button:last-child { flex: 2; }
 
   /* ---------------------------------------------------------- planner --- */
 
@@ -5684,9 +5388,7 @@ body.has-install-hint .page {
 
   .planner-controls .week-step { grid-column: 1 / -1; }
 
-  .planner-controls .week-step .btn { flex: 1; justify-content: center; }
-
-  .planner-controls > .btn { justify-content: center; }
+  .planner-controls .week-step button { flex: 1; }
 
   /* A label column costs a phone a quarter of its width to name something the
      four rows of a day card already say by their order. Above the meal
@@ -5739,7 +5441,7 @@ body.has-install-hint .page {
 
   .grocery-range .spacer { display: none; }
 
-  .grocery-range .btn { flex: 0 0 100%; justify-content: center; }
+  .grocery-range button { flex: 0 0 100%; }
 
   /* The price is the control, and at 42% of a phone screen it was a column
      four words wide beside a name with no room left to wrap in. Its own line
@@ -5757,7 +5459,7 @@ body.has-install-hint .page {
   .grocery-item .pantry-tag,
   .grocery-item .have-tag { margin-left: 0; }
 
-  .grocery-item.stocked .btn { flex: 1; }
+  .grocery-item.stocked button { flex: 1; }
 
   /* A Needs a look card's two columns become two rows on a phone. */
   .attention-recipe {
@@ -5817,6 +5519,11 @@ body.has-install-hint .page {
   .line-fixer-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .line-fixer-fields > :nth-child(3) { grid-area: 1 / 1 / 2 / 3; }
 
+  /* Each option a thumb's width, the two together the width of the box. */
+  .import-box .import-switcher { align-self: stretch; }
+
+  .import-switcher > button { flex: 1; }
+
   /* The URL is the long thing in the row and the button is the short one, so
      the button gives up its place in the line rather than the field giving up
      its last twenty characters to a placeholder that reads "Paste a recipe
@@ -5825,32 +5532,27 @@ body.has-install-hint .page {
 
   .import-box .import-row input { flex: 1 0 100%; }
 
-  .import-box .import-row .btn { flex: 1; justify-content: center; }
+  .import-box .import-row button { flex: 1; }
 
   /* The same for reading pasted text: the hint keeps its sentence on as few
      lines as it can, and the button takes a thumb-wide row under it. */
   .import-box .import-actions { flex-wrap: wrap; gap: var(--legacy-space-10); }
 
-  .import-box .import-actions .btn { flex: 1 0 100%; justify-content: center; }
+  .import-box .import-actions button { flex: 1 0 100%; }
 
   /* A field scrolled to - the title, once pasted text has filled it in - is
      brought clear of the tab bar rather than stopping behind it. */
-  .form .field {
+  .form > * {
     scroll-margin-bottom: calc(var(--legacy-tabbar) + var(--legacy-space-16) + env(safe-area-inset-bottom, 0px));
   }
 
-  /* Each option a thumb's width, the two together the width of the box. */
-  .segmented { display: flex; align-self: stretch; }
-
-  .segmented button { flex: 1; min-height: 40px; }
-
   /* The Ingredients switcher has the row to itself, and each option is as
      wide as its label plus a share of what is left. In equal thirds "Needs
-     a look 45" broke over two lines while "All 106" had room to spare; the
-     narrower padding keeps all three on one line down to a 360px phone. */
-  .ingredients-controls .segmented { flex-basis: 100%; }
+     a look 45" broke over two lines while "All 106" had room to spare;
+     sized to their labels all three stay on one line down to a 360px phone. */
+  .ingredients-controls .ingredients-switcher { flex-basis: 100%; }
 
-  .ingredients-controls .segmented button { flex: 1 1 auto; padding: 0 var(--legacy-space-12); }
+  .ingredients-switcher > button { flex: 1 1 auto; }
 
   /* Beside the photo the file input gets under two thirds of the width it
      asks for, and squeezed into that the browser cuts "No file chosen" down
@@ -5859,26 +5561,7 @@ body.has-install-hint .page {
 
   .image-drop img { width: 120px; }
 
-  .form-actions .btn { flex: 1; justify-content: center; }
-
-  /* ------------------------------------------------------------ modal --- */
-
-  /*
-   * The picker is the whole screen while it is open rather than a card
-   * floating in the middle of one: a phone has no room to show a dialog and
-   * its context at once, and a sheet rising from the edge the thumb is at is
-   * both easier to reach and easier to dismiss.
-   */
-  .modal-backdrop {
-    padding: 0;
-    place-items: end stretch;
-  }
-
-  .modal {
-    width: 100%;
-    max-height: 88vh;
-    border-radius: var(--legacy-radius-md) var(--legacy-radius-md) 0 0;
-  }
+  .form-actions :is(button, a) { flex: 1; }
 
   /* ------------------------------------------------------------ misc --- */
 
@@ -5889,9 +5572,9 @@ body.has-install-hint .page {
   /* Wrapped under the credit, a button sized to its label sat stranded at
      the left; full width, it reads as the banner's answer, the way the
      search and import buttons do above it. */
-  .preview-banner .btn { flex: 1 0 100%; justify-content: center; }
+  .preview-banner > :is(button, a) { flex: 1 0 100%; }
 
-  .cart-head .btn { flex: 1; justify-content: center; }
+  .cart-head button { flex: 1; }
 
   .cart-actions { flex: 1 0 100%; }
 
@@ -5901,12 +5584,10 @@ body.has-install-hint .page {
 
   .paste-lines .product { order: 1; }
 
-  .paste-lines li > .icon-btn,
+  .paste-lines li > button,
   .paste-lines li > .remove-slot { margin-left: auto; }
 
   .paste-lines .item-name { max-width: none; flex: 1; }
-
-  .empty-state { padding: var(--legacy-space-32) var(--legacy-space-16); }
 }
 
 /* ---------- Styleguide ---------- */
@@ -6019,13 +5700,6 @@ body.has-install-hint .page {
   align-items: center;
   gap: var(--legacy-space-12);
   margin-bottom: var(--legacy-space-12);
-}
-
-.sg-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-12);
-  max-width: var(--legacy-width-prose);
 }
 
 /* Puts a boundary round a component that is otherwise the same colour as the
