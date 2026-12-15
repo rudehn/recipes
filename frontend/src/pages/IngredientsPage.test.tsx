@@ -942,6 +942,45 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
       );
     });
 
+    it("says why each line is there, and what the recipe has held up, beside each link", async () => {
+      openOn([{ recipe: bread, issues: [PAPRICA_UNMATCHED, PAPRICA_NO_FOOD], no_servings: false }]);
+
+      const entry = await entryFor("Banana bread");
+      const link = (heading: string, name: string) =>
+        within(within(entry).getByRole("list", { name: heading })).getByRole("link", { name });
+
+      expect(within(entry).getByRole("link", { name: "Banana bread" })).toHaveAccessibleDescription(
+        "1 for nutrition\u00a0· 1 for price",
+      );
+      expect(link("Nutrition", "paprica")).toHaveAccessibleDescription("no food chosen");
+      expect(link("Price", "paprica")).toHaveAccessibleDescription("no match");
+    });
+
+    it("sets the cards in the page's column, spaced as the other grouping's", async () => {
+      openOn([
+        { recipe: bread, issues: [BEANS], no_servings: false },
+        { recipe: recipeSummary({ id: 9, title: "Sheet-pan gnocchi" }), issues: [BEANS], no_servings: false },
+      ]);
+
+      const entry = await entryFor("Banana bread");
+      const column = entry.parentElement!;
+      expect(column).toHaveClass("flex", "flex-col", "gap-4");
+      expect(column).toContainElement(screen.getByRole("group", { name: "Group" }));
+      expect(screen.getByRole("article", { name: "Sheet-pan gnocchi" }).parentElement).toBe(column);
+    });
+
+    it("sets the recipe's title apart from its lines as a quiet link", async () => {
+      openOn([{ recipe: bread, issues: [BEANS], no_servings: false }]);
+
+      const entry = await entryFor("Banana bread");
+      expect(within(entry).getByRole("link", { name: "Banana bread" })).toHaveClass(
+        "font-medium",
+        "text-foreground",
+        "no-underline",
+        "hover:underline",
+      );
+    });
+
     it("splits every recipe's card at the same place, and stacks it on a phone", async () => {
       openOn([{ recipe: bread, issues: [BEANS], no_servings: false }]);
 

@@ -98,12 +98,17 @@ function AttentionGroup({ heading, lines }: { heading: string; lines: AttentionL
       <ul className="m-0 flex list-none flex-col gap-2 p-0" aria-labelledby={headingId}>
         {lines.map((line) => (
           // The reasons line up down the card's right edge, where the eye
-          // can run down them.
+          // can run down them. Each link is described by its reason, so a
+          // line listed under two headings says why it is under each.
           <li key={line.key} className="flex items-baseline justify-between gap-3">
-            <TextLink className="min-w-0 text-sm wrap-anywhere" render={<Link to={line.to} />}>
+            <TextLink
+              className="min-w-0 text-sm wrap-anywhere"
+              aria-describedby={`${headingId}-${line.key}`}
+              render={<Link to={line.to} />}
+            >
               {line.name}
             </TextLink>
-            <Badge variant="warning" className="shrink-0">
+            <Badge id={`${headingId}-${line.key}`} variant="warning" className="shrink-0">
               {line.why}
             </Badge>
           </li>
@@ -130,18 +135,21 @@ function AttentionGroup({ heading, lines }: { heading: string; lines: AttentionL
  * so the first heading does not read as a second line of it.
  */
 export function RecipeAttentionList({ entries }: { entries: RecipeAttention[] }) {
+  // The cards go straight into the page's column, which spaces them as it
+  // does the other grouping's.
   return (
-    <div className="flex flex-col gap-3">
+    <>
       {entries.map((entry) => (
         <RecipeAttentionCard key={entry.recipe.id} entry={entry} />
       ))}
-    </div>
+    </>
   );
 }
 
-/** One recipe's card, named by its title. */
+/** One recipe's card, named by its title and described by its summary. */
 function RecipeAttentionCard({ entry }: { entry: RecipeAttention }) {
-  const titleId = useId();
+  const id = useId();
+  const titleId = `${id}-title`;
   const lines = attentionLines(entry);
   return (
     <Card
@@ -150,14 +158,19 @@ function RecipeAttentionCard({ entry }: { entry: RecipeAttention }) {
       className="grid grid-cols-5 items-start gap-4 phone:grid-cols-1 phone:gap-2"
     >
       <div className="col-span-2 flex min-w-0 flex-col gap-0.5 phone:col-span-1">
+        {/* Quiet, as a staple's name is, so the recipe stands apart from
+            the blue links to its lines' fixes. */}
         <TextLink
           id={titleId}
-          className="font-medium wrap-anywhere"
+          aria-describedby={`${id}-held`}
+          className="font-medium text-foreground no-underline wrap-anywhere hover:underline"
           render={<Link to={`/recipes/${entry.recipe.id}`} />}
         >
           {entry.recipe.title}
         </TextLink>
-        <span className="text-sm text-muted-foreground">{heldUp(lines)}</span>
+        <span id={`${id}-held`} className="text-sm text-muted-foreground">
+          {heldUp(lines)}
+        </span>
       </div>
       <div className="col-span-3 flex min-w-0 flex-col gap-4 phone:col-span-1 phone:mt-1">
         {HOLDS.filter(([held]) => lines.get(held)!.length > 0).map(([held, heading]) => (
