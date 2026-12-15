@@ -295,13 +295,7 @@ export default function IngredientsPage() {
                 </ul>
               </Card>
             )}
-            {/* By recipe keeps the old stylesheet's flow, one block, until it
-                moves onto the column itself. */}
-            {view === "look" && lookBy === "recipe" && (
-              <div>
-                <LookByRecipe query={query} />
-              </div>
-            )}
+            {view === "look" && lookBy === "recipe" && <LookByRecipe query={query} />}
             {view === "look" && lookBy === "ingredient" && (
               <LookView
                 items={shown}
@@ -593,13 +587,22 @@ function entryMatches(entry: RecipeAttention, query: string): boolean {
 function LookByRecipe({ query }: { query: string }) {
   const { data, error, reload } = useLoad(useCallback(() => api.recipesAttention(), []));
   if (error) {
-    return <LoadFailure what="what needs a look" message={error} onRetry={reload} showing={data !== null} />;
+    return (
+      <LoadFailure
+        what="what needs a look"
+        message={error}
+        onRetry={reload}
+        showing={data !== null}
+        // No mb-4: the page's column spaces the notice.
+        className=""
+      />
+    );
   }
   if (!data) return null;
 
   const shown = query.trim() ? data.filter((entry) => entryMatches(entry, query)) : data;
   if (shown.length === 0) {
-    if (query.trim()) return <p className="list-status">No recipes match “{query.trim()}”.</p>;
+    if (query.trim()) return <p className={NO_MATCH}>No recipes match “{query.trim()}”.</p>;
     return (
       <EmptyState
         icon={<CircleCheck aria-hidden="true" />}

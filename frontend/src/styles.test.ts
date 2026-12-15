@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { PHONE, below } from "./layout";
+import { classNamesIn } from "./test/screenStyles";
 
 const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
 
@@ -273,26 +274,13 @@ describe("the phone's edges", () => {
 });
 
 /**
- * Needs a look, by recipe: a card per recipe, the recipe on the left and its
- * lines on the right. When the right-hand block was as wide as its longest
- * line, every card's lines started somewhere else and the list read ragged -
- * visible only laid out, so what is assertable is that the split is the
- * card's, not the content's.
+ * Needs a look, by recipe, is drawn by RecipeAttentionList's own Tailwind
+ * classes, a card per recipe split at the same place in every card; the old
+ * stylesheet keeps nothing of it.
  */
 describe("Needs a look's recipe cards", () => {
-  const rule = (selector: string) =>
-    new RegExp(`(?:^|\\n)${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
-
-  it("splits every card at the same place, whatever its lines say", () => {
-    expect(rule(".attention-recipe")).toMatch(/display:\s*grid/);
-    expect(rule(".attention-recipe")).toMatch(
-      /grid-template-columns:\s*minmax\(0,\s*\d+fr\)\s+minmax\(0,\s*\d+fr\)/,
-    );
-  });
-
-  it("lets no right-hand block size itself to its content", () => {
-    expect(rule(".attention-groups"), ".attention-groups has no rule").not.toBe("");
-    expect(rule(".attention-groups")).not.toMatch(/max-width|flex:\s*none/);
+  it("has no rule left for Needs a look's recipe cards", () => {
+    expect(classNamesIn(css).filter((name) => name.startsWith("attention-"))).toEqual([]);
   });
 });
 

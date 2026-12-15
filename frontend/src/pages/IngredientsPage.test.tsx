@@ -739,9 +739,11 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
 
     await user.click(within(screen.getByRole("group", { name: "Group" })).getByRole("button", { name: "By recipe" }));
 
-    const title = await screen.findByRole("link", { name: "Weeknight chicken curry" });
-    expect(title).toHaveAttribute("href", "/recipes/7");
-    const entry = title.closest<HTMLElement>(".attention-recipe")!;
+    const entry = await screen.findByRole("article", { name: "Weeknight chicken curry" });
+    expect(within(entry).getByRole("link", { name: "Weeknight chicken curry" })).toHaveAttribute(
+      "href",
+      "/recipes/7",
+    );
     expect(within(entry).getByText("1 for nutrition · 1 for price")).toBeInTheDocument();
     expect(within(entry).getByRole("link", { name: "paprica" })).toHaveAttribute(
       "href",
@@ -838,10 +840,8 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
     };
 
     /** The by-recipe list's entry for one recipe. */
-    async function entryFor(title: string): Promise<HTMLElement> {
-      return (await screen.findByRole("link", { name: title })).closest<HTMLElement>(
-        ".attention-recipe",
-      )!;
+    function entryFor(title: string): Promise<HTMLElement> {
+      return screen.findByRole("article", { name: title });
     }
 
     function openOn(entries: unknown, routes: Record<string, unknown> = {}) {
@@ -868,7 +868,7 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
             .getAllByRole("listitem")
             .map((li) => [
               within(li).getByRole("link").textContent ?? "",
-              li.querySelector(".issue-tag")?.textContent ?? "",
+              li.lastElementChild?.textContent ?? "",
             ]),
         ]);
     }
@@ -940,6 +940,42 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
         "href",
         "/recipes/8/edit",
       );
+    });
+
+    it("splits every recipe's card at the same place, and stacks it on a phone", async () => {
+      openOn([{ recipe: bread, issues: [BEANS], no_servings: false }]);
+
+      const entry = await entryFor("Banana bread");
+      expect(entry).toHaveClass("grid", "grid-cols-5", "phone:grid-cols-1");
+      const title = within(entry).getByRole("link", { name: "Banana bread" }).parentElement!;
+      expect(title).toHaveClass("col-span-2", "min-w-0", "phone:col-span-1");
+      expect(title.nextElementSibling).toHaveClass("col-span-3", "min-w-0", "phone:col-span-1");
+    });
+
+    it("lets a long recipe title wrap inside its card", async () => {
+      const longest = "The " + "Longest".repeat(6) + " Weeknight Chicken Curry";
+      openOn([{ recipe: recipeSummary({ id: 9, title: longest }), issues: [BEANS], no_servings: false }]);
+
+      const entry = await entryFor(longest);
+      const title = within(entry).getByRole("link", { name: longest });
+      expect(title).toHaveClass("wrap-anywhere");
+      expect(title.parentElement).toHaveClass("min-w-0");
+    });
+
+    it("keeps each line's reason on one line, beside the line's name", async () => {
+      openOn([{ recipe: bread, issues: [AVOCADO], no_servings: false }]);
+
+      const entry = await entryFor("Banana bread");
+      const row = within(within(entry).getByRole("list", { name: "Price and nutrition" })).getByRole("listitem");
+      expect(within(row).getByRole("link")).toHaveClass("min-w-0", "wrap-anywhere");
+      expect(row.lastElementChild).toHaveClass("shrink-0");
+    });
+
+    it("keeps each dot of the summary with the part before it", async () => {
+      openOn([{ recipe: bread, issues: [AVOCADO], no_servings: false }]);
+
+      const entry = await entryFor("Banana bread");
+      expect(within(entry).getByText(/for nutrition/).textContent).toBe("1 for nutrition\u00a0· 1 for price");
     });
 
     it("lands a nutrition line on the breakdown, open at that ingredient", async () => {

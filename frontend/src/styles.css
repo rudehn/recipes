@@ -3982,10 +3982,9 @@ body.has-install-hint .page {
 /* The two tags together, when a pantry staple is also at home this week. */
 .grocery-item .pantry-tag + .have-tag { margin-left: 0; }
 
-/* Why a number is doubtful, in the price column, on a recipe row, or in the
-   "needs a look" fold. One look everywhere, so the same reason reads the same
-   wherever it is met. Amber rather than red: it is a thing to check, not a
-   failure. */
+/* Why a number is doubtful, in the price column or on a recipe row. One look
+   everywhere, so the same reason reads the same wherever it is met. Amber
+   rather than red: it is a thing to check, not a failure. */
 .issue-tag {
   font-size: var(--legacy-text-2xs);
   font-weight: var(--legacy-weight-bold);
@@ -4019,90 +4018,6 @@ body.has-install-hint .page {
 }
 
 .cart-lines .why { color: var(--legacy-accent-ink); }
-
-/* A recipe in "Needs a look": the recipe on the left, its lines on the right.
-   The card decides where the right-hand side starts, not its lines: sized to
-   its longest line, each card's lines began somewhere else and the list read
-   ragged. Split here, the lines start at one edge down the whole list and end
-   at another, so the reasons form a column the eye can run down. Two fifths
-   for the recipe keeps a long title to a line or two at full width without
-   stretching the lines so wide a name sits far from its reason. */
-.attention-recipe {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  align-items: start;
-  gap: var(--legacy-space-16);
-  padding: var(--legacy-space-12) var(--legacy-space-16);
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line-soft);
-  border-radius: var(--legacy-radius-sm);
-  margin-bottom: var(--legacy-space-8);
-}
-
-.attention-title {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-2);
-  min-width: 0;
-}
-
-.attention-title a {
-  font-weight: var(--legacy-weight-semibold);
-  color: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--legacy-line);
-  text-underline-offset: 2px;
-}
-
-.attention-title a:hover { text-decoration-color: currentColor; }
-
-/* How much of the recipe is held up, read against the whole. */
-.attention-coverage {
-  font-size: var(--legacy-text-sm);
-  color: var(--legacy-muted);
-}
-
-/* A recipe's lines in "Needs a look", a list for each thing they hold up, in
-   the card's right-hand column. */
-.attention-groups {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-16);
-  min-width: 0;
-}
-
-/* What the lines under it hold up: the price, the nutrition, or both. Set
-   like an aisle's name over its rows, quiet enough that the reasons stay the
-   part that is read. */
-.attention-heading {
-  margin: 0 0 var(--legacy-space-6);
-  font-size: var(--legacy-text-2xs);
-  font-weight: var(--legacy-weight-bold);
-  letter-spacing: var(--legacy-tracking-caps);
-  text-transform: uppercase;
-  color: var(--legacy-muted);
-}
-
-.attention-items {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-8);
-}
-
-/* The reasons line up down the right edge, where the eye can run down them. */
-.attention-items li {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--legacy-space-12);
-}
-
-.attention-items a { color: inherit; text-decoration: underline; text-decoration-color: var(--legacy-line); }
-
-.attention-items .issue-tag { white-space: nowrap; }
 
 /* Kroger says the shelf is empty today. Muted rather than alarming: the
    product is still the right one, it just cannot be ordered this morning. */
@@ -5198,16 +5113,6 @@ body.has-install-hint .page {
   .grocery-item .have-tag { margin-left: 0; }
 
   .grocery-item.stocked button { flex: 1; }
-
-  /* A Needs a look card's two columns become two rows on a phone. */
-  .attention-recipe {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--legacy-space-8);
-  }
-
-  /* Stood a little further off the recipe's summary, so the first heading
-     does not read as a second line of it. */
-  .attention-groups { margin-top: var(--legacy-space-4); }
 
   /* A cart line wraps to two rows: the stepper and name first, then Kroger's
      wording for the product on its own line under them. */

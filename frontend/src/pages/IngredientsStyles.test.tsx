@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 
 import type { IngredientSummary } from "../api";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
-import { ingredientSummary, mergeSuggestion, staple } from "../test/fixtures";
+import { ingredientSummary, mergeSuggestion, recipeSummary, staple } from "../test/fixtures";
 import { renderApp } from "../test/render";
 import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
 
@@ -177,6 +177,69 @@ describe("Needs a look, by ingredient", () => {
   });
 });
 
+describe("Needs a look, by recipe", () => {
+  const fries = ingredientSummary({
+    key: "waffle-fries",
+    name: "waffle fries",
+    product: { status: "no_match", product: null },
+    problems: ["no_match"],
+  });
+  const entries = [
+    {
+      recipe: recipeSummary({ id: 7, title: "Weeknight chicken curry" }),
+      issues: [
+        { ingredient_id: 21, name: "paprica", issue: "no_match", affects: ["price"] },
+        { ingredient_id: 22, name: "can black beans", issue: "unweighable", affects: ["nutrition"] },
+      ],
+      no_servings: false,
+    },
+    {
+      recipe: recipeSummary({ id: 8, title: "Banana bread" }),
+      issues: [{ ingredient_id: 31, name: "ripe bananas", issue: "amount_in_name", affects: ["price", "nutrition"] }],
+      no_servings: true,
+    },
+  ];
+
+  it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
+    [
+      "two recipes",
+      { "GET /api/ingredients": list(fries), "GET /api/recipes/attention": entries },
+      () => screen.findByRole("article", { name: "Banana bread" }),
+    ],
+    [
+      "none to look at",
+      { "GET /api/ingredients": list(fries), "GET /api/recipes/attention": [] },
+      () => screen.findByRole("heading", { name: "Nothing needs a look" }),
+    ],
+    [
+      "a search that finds none",
+      { "GET /api/ingredients": list(fries), "GET /api/recipes/attention": entries },
+      async (user) => {
+        await screen.findByRole("article", { name: "Banana bread" });
+        await user.type(screen.getByRole("searchbox", { name: "Search ingredients" }), "zzz");
+        return screen.findByText("No recipes match “zzz”.");
+      },
+    ],
+    [
+      "a failed load",
+      {
+        "GET /api/ingredients": list(fries),
+        "GET /api/recipes/attention": new HttpError(502, "The server is having a moment."),
+      },
+      () => screen.findByRole("alert"),
+    ],
+  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+    localStorage.setItem("ingredients-look-by", "recipe");
+    mockBackend(routes);
+    const { user } = renderApp("/ingredients?view=look");
+    await reach(user);
+
+    const main = screen.getByRole("main");
+    expect(oldClassesIn(main)).toEqual(["page-header"]);
+    expectNoBrowserMargins(main);
+  });
+});
+
 describe("the Ingredients page", () => {
   const cumin = ingredientSummary({ key: "cumin", name: "cumin", note: "Toast it first.", problems: ["merge"] });
   const ground = ingredientSummary({ key: "ground-cumin", name: "ground cumin", problems: ["merge"] });
@@ -188,15 +251,25 @@ describe("the Ingredients page", () => {
     problems: ["no_match", "no_food", "fix_line"],
   });
 
-  // The allow-list shrinks as each view moves: Needs a look by recipe keeps
-  // RecipeAttentionList's until Task 5, which this grouping does not draw.
+  const curry = recipeSummary({ id: 7, title: "Weeknight chicken curry" });
+
+  // The allow-list shrinks as each view moves.
   it.each([
     // The note's mark is NoteBadge's, which other screens still draw.
-    ["All", "/ingredients?view=all", ["note-mark", "page-header"]],
-    ["Needs a look", "/ingredients?view=look", ["page-header"]],
-  ])("renders no old class but the ones its unmoved parts still own, in %s", async (_, path, owned) => {
+    ["All", "/ingredients?view=all", "ingredient", ["note-mark", "page-header"]],
+    ["Needs a look, by ingredient", "/ingredients?view=look", "ingredient", ["page-header"]],
+    ["Needs a look, by recipe", "/ingredients?view=look", "recipe", ["page-header"]],
+  ])("renders no old class but the ones its unmoved parts still own, in %s", async (_, path, lookBy, owned) => {
+    localStorage.setItem("ingredients-look-by", lookBy);
     mockBackend({
       "GET /api/ingredients": { ingredients: [cumin, staple("flour"), ground, fries], suggestions: [mergeSuggestion()] },
+      "GET /api/recipes/attention": [
+        {
+          recipe: curry,
+          issues: [{ ingredient_id: 21, name: "waffle fries", issue: "no_match", affects: ["price"] }],
+          no_servings: false,
+        },
+      ],
     });
     renderApp(path);
     await screen.findAllByRole("link", { name: /waffle fries/ });
