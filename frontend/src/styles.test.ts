@@ -449,6 +449,18 @@ describe("an ingredient's panels", () => {
     expect(css).toMatch(/\.suggestions-card \.suggestion-row\s*\{[^}]*padding-inline:\s*0/);
     expect(css).toMatch(/\.suggestions-card \.suggestion-row:last-child\s*\{[^}]*border-bottom:\s*none/);
   });
+
+  /**
+   * A merge question's answers are control-height rows 8px apart, so the
+   * plain 8px between the list's items put the next question as close to
+   * the last answer as the answers are to each other, and it floated
+   * between two groups instead of heading its own.
+   */
+  it("stand each merge question off the answers above it, further than its answers stand apart", () => {
+    expect(css).toMatch(
+      /\.merge-changes > li:has\(\[role="radiogroup"\]\)\s*\{[^}]*margin-top:\s*var\(--legacy-space-20\)/,
+    );
+  });
 });
 
 /**

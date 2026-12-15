@@ -169,8 +169,13 @@ describe("MergeDialog", () => {
     // The question opens its item in the list of changes, so the item's
     // bullet sits beside it; as a fieldset's legend it sat outside the
     // item's first line, and the bullet landed beside the first answer.
-    expect(question.closest("li")?.textContent).toMatch(/^Which product to keep\?/);
-    expect(screen.getByRole("radiogroup", { name: "Which product to keep?" })).toBeInTheDocument();
+    const group = screen.getByRole("radiogroup", { name: "Which product to keep?" });
+    const label = document.getElementById(group.getAttribute("aria-labelledby") ?? "");
+    expect(label).toBe(question);
+    // Down the item's first children, the question is the first thing in it.
+    let first = question.closest("li")?.firstElementChild ?? null;
+    while (first && first !== label && first.contains(label)) first = first.firstElementChild;
+    expect(first).toBe(label);
 
     expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
     await user.click(screen.getByRole("radio", { name: "ground cumin’s" }));

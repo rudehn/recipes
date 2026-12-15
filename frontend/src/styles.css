@@ -4702,6 +4702,12 @@ body.has-install-hint .page {
 
 .merge-changes { margin: 0; padding-left: var(--legacy-space-20); display: grid; gap: var(--legacy-space-8); }
 
+/* A question's answers are control-height rows 8px apart, so at the list's
+   8px the next question sat as close to the last answer as the answers sit
+   to each other, floating between two groups. Further off what is above
+   it, each question heads its own answers. */
+.merge-changes > li:has([role="radiogroup"]) { margin-top: var(--legacy-space-20); }
+
 .suggestion-row {
   display: flex;
   flex-wrap: wrap;
