@@ -280,32 +280,33 @@ export default function RecipeDetailPage() {
           <CardHeader
             title="Ingredients"
             actions={
-            recipe.servings != null ? (
-              <div className="servings-stepper">
-                <button
-                  aria-label="Fewer servings"
-                  onClick={() =>
-                    setScaledServings(
-                      Math.max(1, (scaledServings ?? recipe.servings!) - 1),
-                    )
-                  }
-                >
-                  −
-                </button>
-                <span>
-                  {scaledServings ?? recipe.servings} serving
-                  {(scaledServings ?? recipe.servings) === 1 ? "" : "s"}
-                </span>
-                <button
-                  aria-label="More servings"
-                  onClick={() =>
-                    setScaledServings((scaledServings ?? recipe.servings!) + 1)
-                  }
-                >
-                  +
-                </button>
-              </div>
-            ) : undefined}
+              recipe.servings != null ? (
+                <div className="servings-stepper">
+                  <button
+                    aria-label="Fewer servings"
+                    onClick={() =>
+                      setScaledServings(
+                        Math.max(1, (scaledServings ?? recipe.servings!) - 1),
+                      )
+                    }
+                  >
+                    −
+                  </button>
+                  <span>
+                    {scaledServings ?? recipe.servings} serving
+                    {(scaledServings ?? recipe.servings) === 1 ? "" : "s"}
+                  </span>
+                  <button
+                    aria-label="More servings"
+                    onClick={() =>
+                      setScaledServings((scaledServings ?? recipe.servings!) + 1)
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              ) : undefined
+            }
           />
           <ul className="ingredient-list">
             {recipe.ingredients.map((ing) => {

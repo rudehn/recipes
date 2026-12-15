@@ -94,11 +94,12 @@ export default function SettingsPage() {
           <CardHeader
             title="Grocery pricing"
             actions={
-            store ? (
-              <Button variant="outline" size="sm" onClick={changeStore}>
-                Change store
-              </Button>
-            ) : undefined}
+              store ? (
+                <Button variant="outline" size="sm" onClick={changeStore}>
+                  Change store
+                </Button>
+              ) : undefined
+            }
           />
           {store ? (
             <>
@@ -425,11 +426,12 @@ function CartPanel() {
       <CardHeader
         title="Kroger cart"
         actions={
-        cart.connected ? (
-          <Button variant="outline" size="sm" onClick={disconnect}>
-            Disconnect
-          </Button>
-        ) : undefined}
+          cart.connected ? (
+            <Button variant="outline" size="sm" onClick={disconnect}>
+              Disconnect
+            </Button>
+          ) : undefined
+        }
       />
       {outcome && (
         <Alert

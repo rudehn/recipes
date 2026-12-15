@@ -372,11 +372,12 @@ export default function IngredientPage() {
         <CardHeader
           title="Used in"
           actions={
-          data.lines.length > 1 ? (
-            <Button variant="outline" size="sm" onClick={readAll}>
-              Read all {data.lines.length} lines again
-            </Button>
-          ) : undefined}
+            data.lines.length > 1 ? (
+              <Button variant="outline" size="sm" onClick={readAll}>
+                Read all {data.lines.length} lines again
+              </Button>
+            ) : undefined
+          }
         />
         {moved.length > 0 && (
           <Alert className="mb-4 max-w-none">
