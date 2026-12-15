@@ -2,12 +2,14 @@ import { Alert, Button, EmptyState } from "@rudehn/ui";
 import { WifiOff } from "lucide-react";
 
 /**
- * The server's message as the first of the description's two sentences. A
- * message is often a bare phrase ("Database is down"), which run straight
- * into the next sentence would read as one.
+ * The server's message as a sentence of its own. A message is often a bare
+ * phrase ("Database is down"), which run straight into the next sentence would
+ * read as one; one that already ends a sentence, perhaps inside a closing quote
+ * or bracket, keeps its own stop rather than gaining a second.
  */
 function asSentence(message: string): string {
-  return /[.!?…]$/.test(message) ? message : `${message}.`;
+  const trimmed = message.trimEnd();
+  return /[.!?…]["'”’)\]]*$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
 /**
@@ -51,7 +53,7 @@ export function LoadFailure({
           </Button>
         }
       >
-        Showing the last version that loaded. {message}
+        Showing the last version that loaded. {asSentence(message)}
       </Alert>
     );
   }
@@ -60,9 +62,7 @@ export function LoadFailure({
     <EmptyState
       icon={<WifiOff aria-hidden="true" />}
       title={`Couldn't load ${what}`}
-      description={
-        `${asSentence(message)} Nothing has been lost - the app could not reach the server.`
-      }
+      description={`${asSentence(message)} Nothing has been lost.`}
       actions={
         <Button variant="primary" onClick={onRetry}>
           Try again
