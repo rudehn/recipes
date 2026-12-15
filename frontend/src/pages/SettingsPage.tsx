@@ -165,7 +165,7 @@ export default function SettingsPage() {
 
   return (
     <div className="settings-layout">
-      <PageHeader className="mb-6" title="Settings" />
+      <PageHeader className="page-header" title="Settings" />
 
       {loadError && (
         <LoadFailure

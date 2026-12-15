@@ -97,7 +97,7 @@ export default function RecipeSearchPage() {
   return (
     <>
       <PageHeader
-        className="mb-6"
+        className="page-header"
         title="Find a recipe"
         actions={
           <Button variant="outline" render={<Link to="/recipes" />}>

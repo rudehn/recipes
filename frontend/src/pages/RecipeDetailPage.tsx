@@ -190,10 +190,10 @@ export default function RecipeDetailPage() {
   return (
     <>
       <PageHeader
-        className="mb-6"
+        className="page-header"
         title={recipe.title}
         actions={
-          <>
+          <div className="page-actions">
             {steps.length > 0 && (
               <Button variant="primary" render={<Link to={cookLink} />}>
                 Start cooking
@@ -208,7 +208,7 @@ export default function RecipeDetailPage() {
             <Button variant="destructive" onClick={handleDelete}>
               Delete
             </Button>
-          </>
+          </div>
         }
       />
 

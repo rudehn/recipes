@@ -133,7 +133,7 @@ export default function IngredientsPage() {
   return (
     <div className="ingredients-layout">
       <PageHeader
-        className="mb-6"
+        className="page-header"
         title="Ingredients"
         description={
           staples.length === 0 ? undefined : toRestock > 0 ? `${toRestock} to restock` : "Fully stocked"

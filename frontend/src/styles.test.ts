@@ -640,6 +640,37 @@ describe("the old page head", () => {
 });
 
 /**
+ * A page's header keeps the old page head's placing: the gap below it, and on
+ * a phone a tighter one and its actions on a line of their own, two or three
+ * buttons splitting the width - a row you can hit.
+ */
+describe("a page's header", () => {
+  const body = (block: string, selector: string) => {
+    const escaped = selector.replace(/[.()>:]/g, "\\$&");
+    const match = new RegExp(`(?:^|[\\s}])${escaped}\\s*\\{([^}]*)\\}`).exec(block);
+    expect(match, `no "${selector}" rule`).not.toBeNull();
+    return match![1];
+  };
+
+  it("leaves a gap below it", () => {
+    expect(body(css, ".page-header")).toMatch(/margin-bottom:\s*var\(--legacy-space-24\)/);
+  });
+
+  it("sits tighter on a phone", () => {
+    const phone = body(mediaBlock(below(PHONE)), ".page-header");
+    expect(phone).toMatch(/margin-bottom:\s*var\(--legacy-space-16\)/);
+    expect(phone).toMatch(/row-gap:\s*var\(--legacy-space-8\)\s*!important/);
+  });
+
+  it("gives its actions a line of their own on a phone, the buttons sharing it", () => {
+    const phone = mediaBlock(below(PHONE));
+    expect(body(phone, ".page-header > :has(> .page-actions)")).toMatch(/flex:\s*0 0 100%/);
+    expect(body(phone, ".page-actions")).toMatch(/flex:\s*1/);
+    expect(body(phone, ".page-actions > :is(button, a)")).toMatch(/flex:\s*1/);
+  });
+});
+
+/**
  * The design system's Button draws every button now; a rule left on the old
  * classes would match nothing and say something untrue about the screen.
  */

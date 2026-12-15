@@ -263,11 +263,11 @@ export default function PlannerPage() {
   return (
     <div className="planner-page">
       <PageHeader
-        className="mb-6"
+        className="page-header"
         title="Planner"
         description={formatRange(weekStart, weekEnd)}
         actions={
-          <div className="planner-controls">
+          <div className="page-actions planner-controls">
             {/* The three that move the same thing, grouped so they stay on one
                 line together when the row wraps under a narrow heading. */}
             <div className="week-step">

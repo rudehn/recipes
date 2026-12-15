@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-import { Button, Card, CardHeader, Dialog, EmptyState, Fieldset, Input, Textarea } from "@rudehn/ui";
+import { Button, Card, CardHeader, Dialog, EmptyState, Fieldset, Input, PageHeader, Textarea } from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -46,6 +46,22 @@ describe("a design-system title", () => {
  * inside it, and kept a phone sheet's last row clear of the home indicator.
  * The design system's Dialog does all three itself.
  */
+describe("a design-system PageHeader", () => {
+  it("holds its actions in one wrapper, a child of the header, which the phone rule stretches", () => {
+    render(
+      <PageHeader
+        className="page-header"
+        title="Recipes"
+        actions={<div className="page-actions"><Button>New recipe</Button></div>}
+      />,
+    );
+    const header = screen.getByRole("heading", { name: "Recipes" }).closest("header");
+    expect(header).toHaveClass("page-header");
+    const actions = header!.querySelector(".page-actions")!;
+    expect(actions.parentElement!.parentElement).toBe(header);
+  });
+});
+
 describe("a dialog", () => {
   it("is a sheet on a phone, its last row clear of the home indicator", async () => {
     render(<Dialog open title="Merge">Words</Dialog>);

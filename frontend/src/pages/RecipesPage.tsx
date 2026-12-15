@@ -238,11 +238,11 @@ export default function RecipesPage() {
   return (
     <>
       <PageHeader
-        className="mb-6"
+        className="page-header"
         title="Recipes"
         description={saved === null ? undefined : `${saved} saved`}
         actions={
-          <>
+          <div className="page-actions">
             <Button variant="outline" render={<Link to="/recipes/search" />}>
               <SearchIcon aria-hidden="true" />
               Find online
@@ -251,7 +251,7 @@ export default function RecipesPage() {
               <Plus aria-hidden="true" />
               New recipe
             </Button>
-          </>
+          </div>
         }
       />
 

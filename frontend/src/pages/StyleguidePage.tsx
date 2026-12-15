@@ -107,7 +107,7 @@ export default function StyleguidePage() {
   return (
     <>
       <PageHeader
-        className="mb-6"
+        className="page-header"
         title="Styleguide"
         description={`${groups.length} token groups`}
         actions={

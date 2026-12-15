@@ -368,7 +368,7 @@ export default function RecipeFormPage() {
 
   return (
     <>
-      <PageHeader className="mb-6" title={isEdit ? "Edit recipe" : "New recipe"} />
+      <PageHeader className="page-header" title={isEdit ? "Edit recipe" : "New recipe"} />
 
       {!isEdit && pickedDraft && (
         <div className="import-box">

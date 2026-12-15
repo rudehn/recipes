@@ -324,7 +324,7 @@ export default function GroceryPage() {
   return (
     <div className="grocery-layout">
       <PageHeader
-        className="mb-6"
+        className="page-header"
         title="Groceries"
         description={rangeDays > 0 ? `${rangeDays} day${rangeDays === 1 ? "" : "s"} of meals` : undefined}
       />

@@ -599,6 +599,19 @@ p:where(.text-muted-foreground) { margin: 0; }
   flex: 1;
 }
 
+/* The design system's PageHeader opens every page; the gap under it is the
+   page's, as are the actions row a page passes it (see the phone block). */
+.page-header {
+  margin-bottom: var(--legacy-space-24);
+}
+
+/* A page's actions, as one row inside the header's own actions slot. */
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--legacy-space-8);
+}
+
 /* Pushes whatever follows it to the trailing edge of a flex row. */
 .spacer { flex: 1; }
 
@@ -5131,6 +5144,21 @@ body.has-install-hint .page {
   /* --------------------------------------------------------- headings --- */
 
   h1 { font-size: var(--legacy-text-2xl); }
+
+  /* The header's title and its actions row sit closer together. The gap is
+     the design system's utility, a layer above this sheet, so only an
+     !important here reaches it. */
+  .page-header {
+    row-gap: var(--legacy-space-8) !important;
+    margin-bottom: var(--legacy-space-16);
+  }
+
+  /* A page's actions take a line of their own rather than trailing off the
+     end of the heading's: two buttons splitting the width is a row you can
+     hit. The header's actions slot is the line, .page-actions fills it. */
+  .page-header > :has(> .page-actions) { flex: 0 0 100%; }
+  .page-actions { flex: 1; }
+  .page-actions > :is(button, a) { flex: 1; }
 
   .searchbar { min-width: 0; }
 

@@ -173,7 +173,7 @@ export default function IngredientPage() {
   return (
     <div className="ingredient-layout">
       <PageHeader
-        className="mb-6"
+        className="page-header"
         title={data.name}
         description={`${data.recipe_count} recipe${data.recipe_count === 1 ? "" : "s"}`}
       />
