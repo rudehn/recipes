@@ -719,6 +719,13 @@ p:where(.text-muted-foreground) { margin: 0; }
   flex: 1;
 }
 
+/* The card clips what overflows it, so a title that is one long word would
+   lose its end: hyphenate it, and break it only as a last resort. */
+.recipe-card h3 {
+  hyphens: auto;
+  overflow-wrap: break-word;
+}
+
 .recipe-card .desc {
   color: var(--legacy-muted);
   font-size: var(--legacy-text-md);

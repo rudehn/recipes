@@ -368,6 +368,19 @@ describe("a planned meal's title", () => {
 });
 
 /**
+ * A recipe's title on its card. The card clips what overflows it, so a title
+ * that is one long word lost its end instead of wrapping.
+ */
+describe("a recipe card's title", () => {
+  const rule = /(?:^|\n)\.recipe-card h3\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+
+  it("hyphenates a word that cannot fit, and breaks one only as a last resort", () => {
+    expect(rule).toMatch(/hyphens:\s*auto/);
+    expect(rule).toMatch(/overflow-wrap:\s*break-word/);
+  });
+});
+
+/**
  * A tap on a phone. Chrome and Safari flash their own translucent blue over
  * whatever was tapped, which is nobody's colour in this app; the app's own
  * pressed states say the same thing in its own terms.
