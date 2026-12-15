@@ -396,6 +396,40 @@ describe("SettingsPage", () => {
       expect(screen.getByText("Kids").closest("li")).toHaveTextContent("1 meal");
     });
 
+    it("closes the Labels card at the card's own padding", async () => {
+      backendWithLabels();
+      renderApp("/settings");
+
+      const card = (await screen.findByRole("heading", { name: "Labels" })).closest("section")!;
+      const rows = within(card).getAllByRole("listitem");
+      expect(rows.at(-1)).toHaveClass("last:pb-0");
+    });
+
+    it("renames in the design system's field, as tall as the buttons beside it", async () => {
+      backendWithLabels();
+      const { user } = renderApp("/settings");
+
+      await user.click(await screen.findByRole("button", { name: "Rename Dad" }));
+      // text-control is the Input's key class (designSystemMarkup.test.tsx);
+      // the compact height is what its size="sm" renders, the height of the
+      // size="sm" Save and Cancel beside it (44px on touch, as they are).
+      expect(screen.getByRole("textbox", { name: "New name for Dad" })).toHaveClass(
+        "text-control",
+        "h-(--control-height-compact)",
+      );
+    });
+
+    it("lets a long label name wrap inside its row", async () => {
+      const longName = "Grandparents".repeat(3);
+      mockBackend({
+        "GET /api/pricing/status": { enabled: false, store: null },
+        "GET /api/labels": [{ id: 3, name: longName, meals: 2 }],
+      });
+      renderApp("/settings");
+
+      expect(await screen.findByText(longName)).toHaveClass("min-w-0", "wrap-anywhere");
+    });
+
     it("renames a label in place", async () => {
       const backend = backendWithLabels({
         "PATCH /api/labels/:id": (req: MockRequest) => ({ id: 1, ...(req.body as object) }),

@@ -252,77 +252,85 @@ function LabelsPanel() {
   return (
     <Card as="section">
       <CardHeader title="Labels" />
-      <p className="page-note">
-        Markers you put on planned meals, such as who a meal is for. Make one from a
-        meal&rsquo;s ⋯ menu in the planner.
-      </p>
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-sm text-muted-foreground">
+          Markers you put on planned meals, such as who a meal is for. Make one from a
+          meal&rsquo;s ⋯ menu in the planner.
+        </p>
 
-      {error && (
-        <LoadFailure
-          what="your labels"
-          message={error}
-          onRetry={reload}
-          showing={labels !== null}
-        />
-      )}
+        {error && (
+          <LoadFailure
+            what="your labels"
+            message={error}
+            onRetry={reload}
+            showing={labels !== null}
+            // No mb-4: the column's gap spaces the notice.
+            className=""
+          />
+        )}
 
-      {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
+        {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
 
-      {labels?.length === 0 && <p className="list-status">No labels yet.</p>}
+        {labels?.length === 0 && <p className="m-0 text-sm text-muted-foreground">No labels yet.</p>}
 
-      {labels && labels.length > 0 && (
-        <ul className="label-list">
-          {labels.map((l) => (
-            <li key={l.id}>
-              {renaming?.id === l.id ? (
-                <form
-                  className="label-rename"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void rename(l);
-                  }}
-                >
-                  <input
-                    aria-label={`New name for ${l.name}`}
-                    autoFocus
-                    maxLength={40}
-                    value={renaming.name}
-                    onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
-                    onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
-                  />
-                  <Button size="sm" variant="primary" type="submit">
-                    Save
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => setRenaming(null)}>
-                    Cancel
-                  </Button>
-                </form>
-              ) : (
-                <>
-                  <span className="name">{l.name}</span>
-                  <span className="count">{meals(l.meals)}</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Rename ${l.name}`}
-                    onClick={() => setRenaming({ id: l.id, name: l.name })}
+        {labels && labels.length > 0 && (
+          <ul className="m-0 list-none p-0">
+            {labels.map((l) => (
+              <li key={l.id} className="flex items-center gap-2 border-t border-border py-2 last:pb-0">
+                {renaming?.id === l.id ? (
+                  <form
+                    className="flex min-w-0 flex-1 items-center gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void rename(l);
+                    }}
                   >
-                    Rename
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Delete ${l.name}`}
-                    onClick={() => remove(l)}
-                  >
-                    Delete
-                  </Button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                    {/* size="sm" is as tall as the Save and Cancel beside it,
+                        so a row keeps its height when it opens. */}
+                    <Input
+                      size="sm"
+                      className="min-w-0 flex-1"
+                      aria-label={`New name for ${l.name}`}
+                      autoFocus
+                      maxLength={40}
+                      value={renaming.name}
+                      onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
+                      onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
+                    />
+                    <Button size="sm" variant="primary" type="submit">
+                      Save
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setRenaming(null)}>
+                      Cancel
+                    </Button>
+                  </form>
+                ) : (
+                  <>
+                    <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">{l.name}</span>
+                    <span className="text-sm text-muted-foreground">{meals(l.meals)}</span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Rename ${l.name}`}
+                      onClick={() => setRenaming({ id: l.id, name: l.name })}
+                    >
+                      Rename
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={`Delete ${l.name}`}
+                      onClick={() => remove(l)}
+                    >
+                      Delete
+                    </Button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Card>
   );
 }

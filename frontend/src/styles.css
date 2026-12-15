@@ -2609,45 +2609,6 @@ body.has-install-hint .page {
 
 .repeat-menu > button:not(.repeat-choice) { align-self: flex-end; }
 
-/* The Labels panel in Settings. */
-.label-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.label-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-10);
-  padding: var(--legacy-space-8) 0;
-  border-top: 1px solid var(--legacy-line-soft);
-}
-
-/* The card's own padding closes the list, as it does every other card. */
-.label-list li:last-child { padding-bottom: 0; }
-
-.label-list .name {
-  flex: 1;
-  min-width: 0;
-  font-weight: var(--legacy-weight-semibold);
-  overflow-wrap: anywhere;
-}
-
-.label-list .count {
-  font-size: var(--legacy-text-sm);
-  color: var(--legacy-muted);
-}
-
-.label-rename {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  flex: 1;
-}
-
-.label-rename input { flex: 1; min-width: 0; }
-
 .plan-add {
   margin-top: auto;
   align-self: stretch;

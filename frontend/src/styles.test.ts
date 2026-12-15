@@ -479,8 +479,8 @@ describe("the settings page", () => {
     expect(css).not.toMatch(/\.(settings-layout|settings-card|store-(current|pointer|search|zip-field|result|detail)|inline-link)\b/);
   });
 
-  it("closes the Labels card at the card's own padding, not a row's as well", () => {
-    expect(css).toMatch(/\.label-list li:last-child\s*\{[^}]*padding-bottom:\s*0/);
+  it("has no rule left for the Labels card", () => {
+    expect(css).not.toMatch(/\.label-(list|rename)\b/);
   });
 });
 

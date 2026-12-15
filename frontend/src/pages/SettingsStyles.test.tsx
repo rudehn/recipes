@@ -11,7 +11,7 @@ import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { Store } from "../api";
-import { mockBackend, type Routes } from "../test/backend";
+import { HttpError, mockBackend, type Routes } from "../test/backend";
 import { cartStatus } from "../test/fixtures";
 import { renderApp } from "../test/render";
 import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
@@ -102,8 +102,58 @@ describe("the Grocery pricing card", () => {
   });
 });
 
+/** The Labels card, once its heading is on screen. */
+async function labelsCard() {
+  return (await screen.findByRole("heading", { name: "Labels" })).closest("section")!;
+}
+
+describe("the Labels card", () => {
+  const pricingOff = { "GET /api/pricing/status": { enabled: false, store: null } };
+
+  it.each<[string, unknown[], string]>([
+    ["two labels", labels, "Kids"],
+    ["no labels", [], "No labels yet."],
+  ])("draws with no old class, and no browser margins, with %s", async (_, list, shown) => {
+    mockBackend({ ...pricingOff, "GET /api/labels": list });
+    renderApp("/settings");
+    await screen.findByText(shown);
+
+    const card = await labelsCard();
+    expect(oldClassesIn(card)).toEqual([]);
+    expectNoBrowserMargins(card);
+  });
+
+  it("draws with no old class, and no browser margins, with a rename open", async () => {
+    mockBackend({ ...pricingOff, "GET /api/labels": labels });
+    const { user } = renderApp("/settings");
+    await user.click(await screen.findByRole("button", { name: "Rename Dad" }));
+
+    const card = await labelsCard();
+    expect(oldClassesIn(card)).toEqual([]);
+    expectNoBrowserMargins(card);
+  });
+
+  it("draws with no old class, and no browser margins, with a rename refused", async () => {
+    mockBackend({
+      ...pricingOff,
+      "GET /api/labels": labels,
+      "PATCH /api/labels/:id": new HttpError(409, 'There is already a label called "Kids".'),
+    });
+    const { user } = renderApp("/settings");
+    await user.click(await screen.findByRole("button", { name: "Rename Dad" }));
+    const field = screen.getByRole("textbox", { name: "New name for Dad" });
+    await user.clear(field);
+    await user.type(field, "Kids{Enter}");
+    await screen.findByText(/There is already a label/);
+
+    const card = await labelsCard();
+    expect(oldClassesIn(card)).toEqual([]);
+    expectNoBrowserMargins(card);
+  });
+});
+
 describe("the Settings page", () => {
-  // The allow-list shrinks as each card moves: to these after Task 3, and to
+  // The allow-list shrinks as each card moves: to these after Task 4, and to
   // ["page-header"] (the page frame's, Phase 9) after Task 5.
   it("renders no old class but the ones its unmoved cards still own", async () => {
     mockBackend({
@@ -116,7 +166,7 @@ describe("the Settings page", () => {
     await screen.findByRole("heading", { name: "Kroger cart" });
     await screen.findByText("Dad");
     expect(oldClassesIn(screen.getByRole("main"))).toEqual(
-      ["callback-address", "count", "label-list", "name", "page-header", "page-note", "section-note"],
+      ["callback-address", "page-header", "page-note", "section-note"],
     );
   });
 });
