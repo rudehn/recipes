@@ -108,6 +108,10 @@ export default function SettingsPage() {
             }
           />
           <div className="flex flex-col gap-3">
+            {/* Choosing or changing the store failed. Here in its card, not at
+                the foot of the page, where on a phone it lands out of sight. */}
+            {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
+
             {store ? (
               <>
                 <StoreLines store={store} />
@@ -191,12 +195,6 @@ export default function SettingsPage() {
             they come first. Keyed, so the labels move rather than load again
             once the status says where they go. */}
         {labelsFirst ? [labelsPanel, pricingPanels] : [pricingPanels, labelsPanel]}
-
-        {action.error && (
-          <Alert variant="destructive" className="max-w-none">
-            {action.error}
-          </Alert>
-        )}
       </div>
     </div>
   );

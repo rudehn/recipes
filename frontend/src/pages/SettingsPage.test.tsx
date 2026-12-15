@@ -171,6 +171,40 @@ describe("SettingsPage", () => {
     expect(await screen.findByLabelText("ZIP code")).toBeInTheDocument();
   });
 
+  // The page runs on, past the cart and the labels; at the foot of it, on a
+  // phone, the refusal would land out of sight of the button that caused it.
+  it("reports a store that could not be saved in the pricing card, by the stores", async () => {
+    mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/stores": [riverside, beavercreek],
+      "PUT /api/pricing/store": new HttpError(409, "That store could not be saved."),
+    });
+
+    const { user } = renderApp("/settings");
+    await user.type(await screen.findByLabelText("ZIP code"), "45431");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+    const result = await screen.findByText(riverside.name);
+    await user.click(within(result.closest("li")!).getByRole("button", { name: "Use this store" }));
+
+    const card = screen.getByRole("heading", { name: "Grocery pricing" }).closest("section")!;
+    expect(await within(card).findByText("That store could not be saved.")).toBeInTheDocument();
+  });
+
+  it("reports a store that could not be cleared in the pricing card", async () => {
+    mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "DELETE /api/pricing/store": new HttpError(502, "Could not reach the server"),
+    });
+
+    const { user } = renderApp("/settings");
+    await user.click(await screen.findByRole("button", { name: "Change store" }));
+
+    const card = screen.getByRole("heading", { name: "Grocery pricing" }).closest("section")!;
+    expect(await within(card).findByText("Could not reach the server")).toBeInTheDocument();
+  });
+
   it("reports a failed lookup instead of showing an empty result list", async () => {
     mockBackend({
       "GET /api/cart/status": cartStatus({ configured: false }),
