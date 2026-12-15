@@ -259,12 +259,17 @@ function LabelsPanel() {
   // Opening a rename unmounts its Rename button, so closing it would drop
   // keyboard focus to the page. Focus goes back to that label's button, once
   // it is on screen again (after a save, once the list holds the new name).
+  // Deleting a label unmounts its row, so focus goes on down the list: the
+  // next label's Rename, or the previous one's after the last, or once none
+  // is left, the note that says so ("empty").
   const renameButtons = useRef(new Map<number, HTMLButtonElement>());
-  const [refocus, setRefocus] = useState<number | null>(null);
+  const emptyNote = useRef<HTMLParagraphElement>(null);
+  const [refocus, setRefocus] = useState<number | "empty" | null>(null);
   useEffect(() => {
-    const button = refocus === null ? undefined : renameButtons.current.get(refocus);
-    if (!button) return;
-    button.focus();
+    const target =
+      refocus === "empty" ? emptyNote.current : refocus === null ? undefined : renameButtons.current.get(refocus);
+    if (!target) return;
+    target.focus();
     setRefocus(null);
   }, [refocus, renaming, labels]);
 
@@ -287,7 +292,12 @@ function LabelsPanel() {
 
   async function remove(label: LabelUsage) {
     if (!window.confirm(`Delete “${label.name}”? It is on ${meals(label.meals)}.`)) return;
-    if (await action.run(() => api.deleteLabel(label.id))) reload();
+    if (await action.run(() => api.deleteLabel(label.id))) {
+      const at = labels?.indexOf(label) ?? -1;
+      const neighbour = labels?.[at + 1] ?? labels?.[at - 1];
+      setRefocus(neighbour?.id ?? "empty");
+      reload();
+    }
   }
 
   return (
@@ -313,7 +323,13 @@ function LabelsPanel() {
 
         {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
 
-        {labels?.length === 0 && <p className="m-0 text-sm text-muted-foreground">No labels yet.</p>}
+        {/* Focusable only from code, for when the last label is deleted; it
+            takes no ring, being no control. */}
+        {labels?.length === 0 && (
+          <p ref={emptyNote} tabIndex={-1} className="m-0 text-sm text-muted-foreground outline-none">
+            No labels yet.
+          </p>
+        )}
 
         {labels && labels.length > 0 && (
           <ul className="m-0 list-none p-0">

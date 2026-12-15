@@ -650,5 +650,52 @@ describe("SettingsPage", () => {
       expect(confirm).toHaveBeenCalledWith("Delete “Kids”? It is on 1 meal.");
       expect(backend.requestsTo("DELETE /api/labels/:id")).toHaveLength(0);
     });
+
+    /** A backend whose labels lose each one deleted. */
+    function backendDeleting(start: typeof labels) {
+      let current = start;
+      return mockBackend({
+        "GET /api/pricing/status": { enabled: false, store: null },
+        "GET /api/labels": () => current,
+        "DELETE /api/labels/:id": (req: MockRequest) => {
+          current = current.filter((l) => `/api/labels/${l.id}` !== req.path);
+          return undefined;
+        },
+      });
+    }
+
+    it.each([
+      ["the next label's Rename button", "Delete Dad", "Rename Kids"],
+      ["the previous label's Rename button, when the last goes", "Delete Kids", "Rename Dad"],
+    ])("after a delete, puts focus on %s", async (_, del, next) => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      backendDeleting(labels);
+      const { user } = renderApp("/settings");
+
+      await user.click(await screen.findByRole("button", { name: del }));
+
+      await waitFor(() => expect(screen.getByRole("button", { name: next })).toHaveFocus());
+    });
+
+    it("puts focus on the empty list's note once the only label is deleted", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      backendDeleting([labels[0]]);
+      const { user } = renderApp("/settings");
+
+      await user.click(await screen.findByRole("button", { name: "Delete Dad" }));
+
+      await waitFor(() => expect(screen.getByText("No labels yet.")).toHaveFocus());
+    });
+
+    it("keeps focus on Delete when the delete is refused", async () => {
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+      backendWithLabels({ "DELETE /api/labels/:id": new HttpError(502, "Could not reach the server") });
+      const { user } = renderApp("/settings");
+
+      await user.click(await screen.findByRole("button", { name: "Delete Dad" }));
+
+      await screen.findByText("Could not reach the server");
+      expect(screen.getByRole("button", { name: "Delete Dad" })).toHaveFocus();
+    });
   });
 });
