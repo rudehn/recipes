@@ -1,6 +1,6 @@
-import { Alert, Button } from "@rudehn/ui";
+import { Alert, Button, Field, Select, Textarea } from "@rudehn/ui";
 import { X } from "lucide-react";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import {
   api,
@@ -45,6 +45,11 @@ function saveDraft(text: string) {
   }
 }
 
+/** How a pasted list is read, under the box it is pasted into. */
+const NOTE =
+  "One item per line, or commas on a single line. “eggs x2” orders two; " +
+  "“2 lb ground beef” orders enough to cover it. Lines already ticked off are left out.";
+
 const PLACEHOLDER = "milk\neggs x2\n2 lb ground beef\npaper towels";
 
 /**
@@ -62,7 +67,6 @@ const PLACEHOLDER = "milk\neggs x2\n2 lb ground beef\npaper towels";
  * under the reader could not be checked against the list they pasted.
  */
 export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }) {
-  const fieldId = useId();
   const [text, setText] = useState(readDraft);
   const [plan, setPlan] = useState<PastePlan | null>(null);
   const [finding, setFinding] = useState(false);
@@ -165,24 +169,21 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
     return (
       <div className="cart-review paste-list">
         {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
-        <label className="paste-label" htmlFor={fieldId}>
-          Your shopping list
-        </label>
-        <textarea
-          id={fieldId}
-          autoFocus
-          // Grows with the list, so a week's shopping is seen whole rather
-          // than scrolled inside a box; past that the box scrolls.
-          rows={Math.min(16, Math.max(6, text.split("\n").length + 1))}
-          value={text}
-          placeholder={PLACEHOLDER}
-          onChange={(e) => edit(e.target.value)}
-        />
-        <p className="section-note">
-          One item per line, or commas on a single line. &ldquo;eggs x2&rdquo; orders two;
-          &ldquo;2 lb ground beef&rdquo; orders enough to cover it. Lines already ticked off
-          are left out.
-        </p>
+        <Field
+          label="Your shopping list"
+          hint={NOTE}
+          className="paste-field max-w-none"
+        >
+          <Textarea
+            autoFocus
+            // Grows with the list, so a week's shopping is seen whole rather
+            // than scrolled inside a box; past that the box scrolls.
+            rows={Math.min(16, Math.max(6, text.split("\n").length + 1))}
+            value={text}
+            placeholder={PLACEHOLDER}
+            onChange={(e) => edit(e.target.value)}
+          />
+        </Field>
         <div className="cart-send">
           <Button
             variant="primary"
@@ -244,13 +245,18 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
       )}
 
       <div className="cart-send">
-        <label>
-          Collect by{" "}
-          <select value={modality} onChange={(e) => setModality(e.target.value as Modality)}>
-            <option value="DELIVERY">Delivery</option>
-            <option value="PICKUP">Pickup</option>
-          </select>
-        </label>
+        <Field label="Collect by">
+          <Select
+            options={[
+              { value: "DELIVERY", label: "Delivery" },
+              { value: "PICKUP", label: "Pickup" },
+            ]}
+            value={modality}
+            onValueChange={(next) => {
+              if (next) setModality(next);
+            }}
+          />
+        </Field>
         <Button
           variant="primary"
           onClick={send}

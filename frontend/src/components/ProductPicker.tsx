@@ -1,4 +1,4 @@
-import { Dialog } from "@rudehn/ui";
+import { Dialog, Input } from "@rudehn/ui";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { Link } from "react-router-dom";
@@ -77,7 +77,7 @@ export function ProductPickerModal({
       initialFocus={searchBox}
     >
       <div className="modal-search bg-popover">
-        <input
+        <Input
           ref={searchBox}
           aria-label="Search products"
           placeholder="Search this store…"

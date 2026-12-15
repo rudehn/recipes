@@ -3361,8 +3361,6 @@ body.has-install-hint .page {
 
 .modal-search:first-child { margin-top: calc(-1 * var(--legacy-space-4)); }
 
-.modal-search input { width: 100%; }
-
 /* The recipe picker holds its height while its matches narrow, rather than
    shrinking under the search's suggestions - which it would cut short - and
    jumping about the screen with every letter typed. Its body fills what the
@@ -3819,22 +3817,13 @@ body.has-install-hint .page {
 
 /* ------------------------------------------------------ a pasted list --- */
 
-.paste-label {
-  display: block;
-  margin-bottom: var(--legacy-space-8);
-  font-size: var(--legacy-text-sm);
-  font-weight: var(--legacy-weight-semibold);
-}
+/* Resized only upwards: the panel is already the width of the page. Its
+   height comes from its rows, which grow with the list. */
+.paste-list textarea { resize: vertical; }
 
-/* Tall enough to see a week's list without scrolling inside it, and resized
-   only upwards: the panel is already the width of the page. */
-.paste-list textarea {
-  display: block;
-  width: 100%;
-  min-height: 9rem;
-  resize: vertical;
-  line-height: var(--legacy-leading-normal);
-}
+/* The list's field, with its note, stands off the button that looks it up
+   as the note did when it sat on its own under the box. */
+.paste-field { margin-bottom: var(--legacy-space-12); }
 
 .paste-list .section-note { margin: var(--legacy-space-8) 0 var(--legacy-space-12); }
 
@@ -3892,7 +3881,13 @@ body.has-install-hint .page {
   gap: var(--legacy-space-10) var(--legacy-space-16);
 }
 
-.cart-send label {
+/* A pasted list's "Collect by" is a Field, its label over its select, so
+   the button lines up with the select rather than the pair's middle. */
+.paste-list .cart-send { align-items: flex-end; }
+
+/* The grocery list's own "Collect by", a native select in its label. A
+   design-system Field's label sits a level down, and keeps its own type. */
+.cart-send > label {
   display: flex;
   align-items: center;
   gap: var(--legacy-space-8);
@@ -4706,16 +4701,6 @@ body.has-install-hint .page {
 .merge-title { font-weight: var(--legacy-weight-semibold); margin: 0; }
 
 .merge-changes { margin: 0; padding-left: var(--legacy-space-20); display: grid; gap: var(--legacy-space-8); }
-
-.merge-question { font-weight: var(--legacy-weight-semibold); margin: 0 0 var(--legacy-space-10); }
-
-.merge-choice { display: grid; gap: var(--legacy-space-6); }
-
-.merge-choice label { display: flex; gap: var(--legacy-space-8); align-items: center; }
-
-/* Without the browser's own margin, which set each answer a few pixels in
-   from the question above it. */
-.merge-choice input { margin: 0; }
 
 .suggestion-row {
   display: flex;

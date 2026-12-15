@@ -1,4 +1,4 @@
-import { Button, Dialog } from "@rudehn/ui";
+import { Button, Dialog, Input } from "@rudehn/ui";
 import { useCallback, useMemo, useRef, useState, type Ref } from "react";
 import { Link } from "react-router-dom";
 
@@ -295,7 +295,7 @@ export function FoodPickerModal({
         </p>
       )}
       <div className="modal-search bg-popover">
-        <input
+        <Input
           ref={searchBox}
           aria-label="Search foods"
           placeholder="Search USDA foods…"

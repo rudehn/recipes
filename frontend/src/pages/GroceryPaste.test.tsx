@@ -201,14 +201,13 @@ describe("pasting a list into the Kroger cart", () => {
     await user.click(screen.getByRole("button", { name: "Take ground beef off this order" }));
     expect(within(row("ground beef")).getByText("Taken off this order")).toBeInTheDocument();
     // Delivery unless asked otherwise.
-    expect(screen.getByRole("combobox")).toHaveValue("DELIVERY");
-    await user.selectOptions(screen.getByRole("combobox"), "PICKUP");
+    expect(screen.getByRole("combobox", { name: "Collect by" })).toHaveTextContent("Delivery");
     await user.click(screen.getByRole("button", { name: "Send 2 items to Kroger" }));
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/paste/add")).toHaveLength(1));
     expect(backend.requestsTo("POST /api/cart/paste/add")[0].body).toEqual({
       text: "milk\neggs x2\n2 lb ground beef\nsaffron",
-      modality: "PICKUP",
+      modality: "DELIVERY",
       quantities: { egg: 3 },
       removed: ["ground-beef"],
     });
@@ -218,6 +217,35 @@ describe("pasting a list into the Kroger cart", () => {
     expect(screen.getByRole("link", { name: "Open your cart" })).toBeInTheDocument();
     const card = screen.getByRole("heading", { name: "1 still to add yourself" }).closest("section")!;
     expect(within(card).getByText("saffron")).toBeInTheDocument();
+  });
+
+  it("collects by the chosen way", async () => {
+    const backend = withCart({
+      "POST /api/cart/paste/preview": pastePlan({ lines: [milk] }),
+      "POST /api/cart/paste/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+    });
+
+    const { user } = renderApp(WEEK);
+    await pasteAndFind(user, "milk");
+
+    await user.click(await screen.findByRole("combobox", { name: "Collect by" }));
+    await user.click(await screen.findByRole("option", { name: "Pickup" }));
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Collect by" })).toHaveTextContent("Pickup"),
+    );
+    await user.click(screen.getByRole("button", { name: "Send 1 item to Kroger" }));
+
+    await waitFor(() => expect(backend.requestsTo("POST /api/cart/paste/add")).toHaveLength(1));
+    expect(backend.requestsTo("POST /api/cart/paste/add")[0].body).toMatchObject({ modality: "PICKUP" });
+  });
+
+  it("opens on the list, ready to type into", async () => {
+    withCart();
+
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "Paste a list" }));
+
+    expect(screen.getByLabelText("Your shopping list")).toHaveFocus();
   });
 
   it("puts a line taken off back", async () => {

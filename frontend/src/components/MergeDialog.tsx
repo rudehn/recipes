@@ -1,5 +1,5 @@
-import { Alert, Button, Dialog, DialogClose } from "@rudehn/ui";
-import { useCallback, useId, useMemo, useRef, useState } from "react";
+import { Alert, Button, Dialog, DialogClose, Input, RadioGroup } from "@rudehn/ui";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -92,7 +92,7 @@ export function MergeDialog({
       ) : (
         <>
           <div className="modal-search bg-popover">
-            <input
+            <Input
               ref={searchBox}
               aria-label="Find the ingredient"
               placeholder={`What else is “${ingredient.name}” called?`}
@@ -248,7 +248,6 @@ function ConflictLine<T>({
   setChoices: (next: MergeChoices) => void;
 }) {
   const conflict = preview[need] as Conflict<T> | null;
-  const question = useId();
 
   if (preview.needs.includes(need)) {
     const drawn: [MergeSide, string][] = [];
@@ -267,25 +266,15 @@ function ConflictLine<T>({
           ];
     // The question opens the item, so the item's bullet sits beside it: a
     // fieldset's legend is drawn outside the item's first line, which put
-    // the bullet beside the first answer instead.
+    // the bullet beside the first answer instead. Uncontrolled: a new
+    // direction remounts the panel, and its answers start empty with it.
     return (
       <li>
-        <p className="merge-question" id={question}>
-          Which {need} to keep?
-        </p>
-        <div className="merge-choice" role="radiogroup" aria-labelledby={question}>
-          {options.map(([side, text]) => (
-            <label key={side}>
-              <input
-                type="radio"
-                name={need}
-                checked={choices[need] === side}
-                onChange={() => setChoices({ ...choices, [need]: side })}
-              />
-              {text}
-            </label>
-          ))}
-        </div>
+        <RadioGroup
+          label={`Which ${need} to keep?`}
+          options={options.map(([value, text]) => ({ value, label: text }))}
+          onValueChange={(side) => setChoices({ ...choices, [need]: side })}
+        />
       </li>
     );
   }

@@ -1,4 +1,4 @@
-import { Alert, Button } from "@rudehn/ui";
+import { Alert, Button, Input } from "@rudehn/ui";
 import { useState } from "react";
 
 import { api, type EditedLine, type IngredientLine } from "../api";
@@ -68,9 +68,9 @@ export function LineFixer({
   return (
     <form className="line-fixer" onSubmit={save} aria-label={`Fix ${line.name}`}>
       <div className="line-fixer-fields">
-        <input aria-label="Quantity" placeholder="Qty" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-        <input aria-label="Unit" placeholder="Unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
-        <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input aria-label="Quantity" placeholder="Qty" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+        <Input aria-label="Unit" placeholder="Unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
+        <Input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       {line.source_line && <p className="source-line">The website wrote: {line.source_line}</p>}
       {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
