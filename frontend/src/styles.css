@@ -4529,67 +4529,6 @@ body.has-install-hint .page {
 
 /* ---------- Pantry ---------- */
 
-.settings-layout { max-width: var(--legacy-width-compact); }
-
-/* Nothing else separates the page's cards, and they were drawn touching. */
-.settings-layout .settings-card + .settings-card { margin-top: var(--legacy-space-16); }
-
-/* Where the products picked at the store are kept, under the store itself. */
-.store-pointer {
-  margin: var(--legacy-space-12) 0 0;
-  padding-top: var(--legacy-space-12);
-  border-top: 1px solid var(--legacy-line-soft);
-  font-size: var(--legacy-text-sm);
-  color: var(--legacy-muted);
-}
-
-.store-search {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--legacy-space-10);
-  margin-bottom: var(--legacy-space-16);
-}
-
-/* The field grows; the button keeps its own width beside it. */
-.store-zip-field { flex: 1; }
-
-.store-result {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-16);
-  padding: var(--legacy-space-12) 0;
-  border-top: 1px solid var(--legacy-line-soft);
-}
-
-.store-detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-4);
-  flex: 1;
-  min-width: 0;
-}
-
-.store-current {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-4);
-}
-
-/* Store names run long ("Kroger Marketplace - Beavercreek") and are shown
-   exactly as Kroger returns them, so they wrap rather than being clipped. */
-.store-result .name,
-.store-current .name {
-  font-weight: var(--legacy-weight-semibold);
-  overflow-wrap: anywhere;
-}
-
-.store-result .address,
-.store-current .address {
-  font-size: var(--legacy-text-sm);
-  color: var(--legacy-muted);
-  overflow-wrap: anywhere;
-}
-
 .ingredients-layout { max-width: var(--legacy-width-compact); }
 
 .pantry-add {
@@ -4793,11 +4732,6 @@ body.has-install-hint .page {
 }
 
 /* ---------- Recipe search: comparing candidate recipes ---------- */
-
-.inline-link {
-  color: var(--legacy-accent-ink);
-  text-decoration: underline;
-}
 
 .result-tabs-header {
   margin-bottom: var(--legacy-space-20);

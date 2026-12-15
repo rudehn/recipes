@@ -1,4 +1,4 @@
-import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, TextLink } from "@rudehn/ui";
 import { ShoppingCart, Tag } from "lucide-react";
 import { Fragment, useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -45,6 +45,9 @@ export default function SettingsPage() {
     try {
       setResults(await api.searchStores(trimmed));
     } catch (cause) {
+      // The last search's stores answered another ZIP code; left up, they
+      // would read as this one's.
+      setResults(null);
       setSearchError(errorMessage(cause, "Could not look up stores just now."));
     } finally {
       setSearching(false);
@@ -72,10 +75,11 @@ export default function SettingsPage() {
   const pricingPanels = (
     <Fragment key="pricing">
       {status && !status.enabled && (
-        <Card as="section" className="settings-card">
+        <Card as="section">
           <CardHeader title="Grocery pricing" />
           <EmptyState
             as="h3"
+            size="sm"
             icon={<Tag aria-hidden="true" />}
             title="Pricing is switched off"
             description={
@@ -90,7 +94,7 @@ export default function SettingsPage() {
       )}
 
       {status?.enabled && (
-        <Card as="section" className="settings-card">
+        <Card as="section">
           <CardHeader
             title="Grocery pricing"
             actions={
@@ -101,62 +105,63 @@ export default function SettingsPage() {
               ) : undefined
             }
           />
-          {store ? (
-            <>
-              <div className="store-current">
-                <span className="name">{store.name}</span>
-                <span className="address">{store.address}</span>
-              </div>
-              {/* Each pick lives with its ingredient now, beside its food and
-                  its staple, so this page only says where to find them. */}
-              <p className="store-pointer">
-                Products you&rsquo;ve picked are on each ingredient&rsquo;s page, under{" "}
-                <Link className="inline-link" to="/ingredients?view=all">
-                  Ingredients
-                </Link>
-                .
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="page-note">
-                Prices are set store by store, so pick the one you shop at. Nothing can
-                be priced until you do.
-              </p>
+          <div className="flex flex-col gap-3">
+            {store ? (
+              <>
+                <StoreLines store={store} />
+                {/* Each pick lives with its ingredient now, beside its food and
+                    its staple, so this page only says where to find them. */}
+                <p className="m-0 border-t border-border pt-3 text-sm text-muted-foreground">
+                  Products you&rsquo;ve picked are on each ingredient&rsquo;s page, under{" "}
+                  <TextLink render={<Link to="/ingredients?view=all" />}>Ingredients</TextLink>.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="m-0 text-sm text-muted-foreground">
+                  Prices are set store by store, so pick the one you shop at. Nothing can
+                  be priced until you do.
+                </p>
 
-              <form className="store-search" onSubmit={search}>
-                <Field label="ZIP code" className="max-w-none store-zip-field">
-                  <Input
-                    inputMode="numeric"
-                    placeholder="45431"
-                    value={zip}
-                    onChange={(e) => setZip(e.target.value)}
-                  />
-                </Field>
-                <Button type="submit" variant="primary" disabled={searching}>
-                  {searching ? "Searching…" : "Find stores"}
-                </Button>
-              </form>
-
-              {searchError && <Alert variant="destructive" className="max-w-none">{searchError}</Alert>}
-
-              {results?.length === 0 && (
-                <p className="list-status">No stores found near that ZIP code.</p>
-              )}
-
-              {results?.map((s) => (
-                <div key={s.location_id} className="store-result">
-                  <div className="store-detail">
-                    <span className="name">{s.name}</span>
-                    <span className="address">{s.address}</span>
-                  </div>
-                  <Button variant="outline" size="sm" onClick={() => choose(s)}>
-                    Use this store
+                {/* The field grows; the button keeps its own width beside it. */}
+                <form className="flex items-end gap-2" onSubmit={search}>
+                  <Field label="ZIP code" className="max-w-none flex-1">
+                    <Input
+                      inputMode="numeric"
+                      placeholder="45431"
+                      value={zip}
+                      onChange={(e) => setZip(e.target.value)}
+                    />
+                  </Field>
+                  <Button type="submit" variant="primary" disabled={searching}>
+                    {searching ? "Searching…" : "Find stores"}
                   </Button>
-                </div>
-              ))}
-            </>
-          )}
+                </form>
+
+                {searchError && <Alert variant="destructive" className="max-w-none">{searchError}</Alert>}
+
+                {results?.length === 0 && (
+                  <p className="m-0 text-sm text-muted-foreground">No stores found near that ZIP code.</p>
+                )}
+
+                {results && results.length > 0 && (
+                  <ul aria-label="Stores" className="m-0 list-none p-0">
+                    {results.map((s) => (
+                      <li
+                        key={s.location_id}
+                        className="flex items-center gap-4 border-t border-border py-3 last:pb-0"
+                      >
+                        <StoreLines store={s} />
+                        <Button variant="outline" size="sm" onClick={() => choose(s)}>
+                          Use this store
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
         </Card>
       )}
 
@@ -165,28 +170,44 @@ export default function SettingsPage() {
   );
 
   return (
-    <div className="settings-layout">
+    <div className="max-w-xl">
       <PageHeader className="page-header" title="Settings" />
 
-      {loadError && (
-        <LoadFailure
-          what="your settings"
-          message={loadError}
-          onRetry={reload}
-          showing={status !== null}
-        />
-      )}
+      <div className="flex flex-col gap-4">
+        {loadError && (
+          <LoadFailure
+            what="your settings"
+            message={loadError}
+            onRetry={reload}
+            showing={status !== null}
+          />
+        )}
 
-      {/* With pricing off, the labels are the one thing here to change, so
-          they come first. Keyed, so the labels move rather than load again
-          once the status says where they go. */}
-      {labelsFirst ? [labelsPanel, pricingPanels] : [pricingPanels, labelsPanel]}
+        {/* With pricing off, the labels are the one thing here to change, so
+            they come first. Keyed, so the labels move rather than load again
+            once the status says where they go. */}
+        {labelsFirst ? [labelsPanel, pricingPanels] : [pricingPanels, labelsPanel]}
 
-      {action.error && (
-        <Alert variant="destructive" className="mb-4 max-w-none">
-          {action.error}
-        </Alert>
-      )}
+        {action.error && (
+          <Alert variant="destructive" className="max-w-none">
+            {action.error}
+          </Alert>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A store's name over its address. Both are shown exactly as Kroger returns
+ * them and run long ("Kroger Marketplace - Beavercreek"), so they wrap rather
+ * than being clipped, and the column can shrink beside a row's button.
+ */
+function StoreLines({ store }: { store: Store }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="text-sm font-medium wrap-anywhere">{store.name}</span>
+      <span className="text-sm text-muted-foreground wrap-anywhere">{store.address}</span>
     </div>
   );
 }
@@ -227,7 +248,7 @@ function LabelsPanel() {
   }
 
   return (
-    <Card as="section" className="settings-card">
+    <Card as="section">
       <CardHeader title="Labels" />
       <p className="page-note">
         Markers you put on planned meals, such as who a meal is for. Make one from a
@@ -422,7 +443,7 @@ function CartPanel() {
   if (!cart) return null;
 
   return (
-    <Card as="section" className="settings-card">
+    <Card as="section">
       <CardHeader
         title="Kroger cart"
         actions={

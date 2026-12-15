@@ -70,7 +70,7 @@ describe("SettingsPage", () => {
     expect(screen.getByText(riverside.name)).toBeInTheDocument();
 
     await user.click(
-      within(result.closest(".store-result") as HTMLElement).getByRole("button", {
+      within(result.closest("li")!).getByRole("button", {
         name: "Use this store",
       }),
     );
@@ -84,6 +84,43 @@ describe("SettingsPage", () => {
     expect(backend.requestsTo("GET /api/pricing/stores")[0].searchParams.get("zip")).toBe(
       "45431",
     );
+  });
+
+  it("lists the stores found, each with its own button", async () => {
+    mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/stores": [riverside, beavercreek],
+    });
+
+    const { user } = renderApp("/settings");
+
+    await user.type(await screen.findByLabelText("ZIP code"), "45431");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+
+    const rows = within(await screen.findByRole("list", { name: "Stores" })).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect(within(row).getByRole("button", { name: "Use this store" })).toBeInTheDocument();
+    }
+  });
+
+  it("lets a long store name wrap inside its row", async () => {
+    const longName = "Kroger" + "Marketplace".repeat(4);
+    mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/stores": [{ ...beavercreek, name: longName }],
+    });
+
+    const { user } = renderApp("/settings");
+
+    await user.type(await screen.findByLabelText("ZIP code"), "45431");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+
+    const name = await screen.findByText(longName);
+    expect(name).toHaveClass("wrap-anywhere");
+    expect(name.parentElement).toHaveClass("min-w-0");
   });
 
   it("does not call the server for something that is not a ZIP code", async () => {
@@ -149,6 +186,27 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("No stores found near that ZIP code.")).not.toBeInTheDocument();
   });
 
+  it("drops the last search's stores when the next lookup fails", async () => {
+    let stores: unknown = [];
+    mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/stores": () => stores,
+    });
+
+    const { user } = renderApp("/settings");
+
+    await user.type(await screen.findByLabelText("ZIP code"), "99999");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+    await screen.findByText("No stores found near that ZIP code.");
+
+    stores = new HttpError(502, "Could not reach Kroger");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+
+    expect(await screen.findByText("Could not reach Kroger")).toBeInTheDocument();
+    expect(screen.queryByText("No stores found near that ZIP code.")).not.toBeInTheDocument();
+  });
+
   it("says so when a ZIP code has no stores near it", async () => {
     mockBackend({
       "GET /api/cart/status": cartStatus({ configured: false }),
@@ -164,6 +222,36 @@ describe("SettingsPage", () => {
     expect(
       await screen.findByText("No stores found near that ZIP code."),
     ).toBeInTheDocument();
+  });
+
+  describe("the page", () => {
+    /** The parent of the card headed `name`. */
+    const column = (name: string) => screen.getByRole("heading", { name }).closest("section")!.parentElement;
+
+    it("stacks its cards in one column, a gap apart, whichever comes first", async () => {
+      // Pricing off: Labels come first.
+      mockBackend({
+        "GET /api/pricing/status": { enabled: false, store: null },
+        "GET /api/labels": [],
+      });
+      const { unmount } = renderApp("/settings");
+      await screen.findByRole("heading", { name: "Pricing is switched off" });
+      expect(column("Grocery pricing")).toBe(column("Labels"));
+      expect(column("Grocery pricing")).toHaveClass("flex", "flex-col", "gap-4");
+      unmount();
+
+      // Pricing on, with a store and a cart: Labels come last.
+      mockBackend({
+        "GET /api/pricing/status": { enabled: true, store: riverside },
+        "GET /api/cart/status": cartStatus(),
+        "GET /api/labels": [],
+      });
+      renderApp("/settings");
+      await screen.findByRole("heading", { name: "Kroger cart" });
+      expect(column("Grocery pricing")).toBe(column("Labels"));
+      expect(column("Kroger cart")).toBe(column("Labels"));
+      expect(column("Grocery pricing")).toHaveClass("flex", "flex-col", "gap-4");
+    });
   });
 
   describe("remembered products", () => {

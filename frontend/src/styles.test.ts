@@ -475,8 +475,8 @@ describe("an ingredient's panels", () => {
  * stood between them.
  */
 describe("the settings page", () => {
-  it("keeps its panels apart", () => {
-    expect(css).toMatch(/\.settings-layout \.settings-card \+ \.settings-card\s*\{[^}]*margin-top:\s*var\(--legacy-space-/);
+  it("has no rule left for the page's frame or its store", () => {
+    expect(css).not.toMatch(/\.(settings-layout|settings-card|store-(current|pointer|search|zip-field|result|detail)|inline-link)\b/);
   });
 
   it("closes the Labels card at the card's own padding, not a row's as well", () => {
