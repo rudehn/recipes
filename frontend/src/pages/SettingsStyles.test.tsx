@@ -150,6 +150,17 @@ describe("the Labels card", () => {
     expect(oldClassesIn(card)).toEqual([]);
     expectNoBrowserMargins(card);
   });
+
+  it("reports a failed load at the card's size, under the card's own title", async () => {
+    mockBackend({ ...pricingOff, "GET /api/labels": new HttpError(502, "The server is having a moment.") });
+    renderApp("/settings");
+
+    // A level below the card's h2, and the EmptyState size="sm" classes, as
+    // the pricing card's empty state: a page-sized one outshouts "Labels".
+    const title = await screen.findByRole("heading", { level: 3, name: "Couldn't load your labels" });
+    expect(title.parentElement?.parentElement).toHaveClass("gap-2", "px-4", "py-6");
+    expect(title).toHaveClass("text-sm");
+  });
 });
 
 /** The Kroger cart card, once its heading is on screen. */

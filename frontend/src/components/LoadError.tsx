@@ -35,6 +35,7 @@ export function LoadFailure({
   onRetry,
   showing,
   className,
+  inCard = false,
 }: {
   /** What failed to load, as it reads after "Couldn't load": "your recipes". */
   what: string;
@@ -47,6 +48,12 @@ export function LoadFailure({
    * below (`mb-4`); a page whose column spaces its children passes "".
    */
   className?: string;
+  /**
+   * Whether the failure fills a Card rather than a page: its title then sits
+   * a level below the card's own and at the card's size, as any EmptyState
+   * inside a Card does.
+   */
+  inCard?: boolean;
 }) {
   if (showing) {
     return (
@@ -66,6 +73,8 @@ export function LoadFailure({
 
   return (
     <EmptyState
+      as={inCard ? "h3" : "h2"}
+      size={inCard ? "sm" : "md"}
       icon={<WifiOff aria-hidden="true" />}
       title={`Couldn't load ${what}`}
       description={`${asSentence(message)} Nothing has been lost.`}

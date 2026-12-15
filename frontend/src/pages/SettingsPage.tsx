@@ -291,6 +291,7 @@ function LabelsPanel() {
             showing={labels !== null}
             // No mb-4: the column's gap spaces the notice.
             className=""
+            inCard
           />
         )}
 
