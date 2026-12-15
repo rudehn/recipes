@@ -110,6 +110,31 @@ describe("SettingsPage", () => {
     expect(name.parentElement).toHaveClass("min-w-0");
   });
 
+  // Disabling the focused button would drop keyboard focus to the page, so
+  // it stays focusable and says it is busy instead.
+  it("keeps Find stores focusable while it searches, and searches once", async () => {
+    let answer!: (stores: unknown) => void;
+    const backend = mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/stores": () => new Promise((resolve) => (answer = resolve)),
+    });
+
+    const { user } = renderApp("/settings");
+    await user.type(await screen.findByLabelText("ZIP code"), "45431");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+
+    const busy = await screen.findByRole("button", { name: "Searching…" });
+    expect(busy).toBeEnabled();
+    expect(busy).toHaveAttribute("aria-disabled", "true");
+    expect(busy).toHaveFocus();
+    await user.click(busy);
+    expect(backend.requestsTo("GET /api/pricing/stores")).toHaveLength(1);
+
+    answer([riverside]);
+    expect(await screen.findByRole("button", { name: "Find stores" })).toHaveFocus();
+  });
+
   it("does not call the server for something that is not a ZIP code", async () => {
     const backend = mockBackend({
       "GET /api/cart/status": cartStatus({ configured: false }),

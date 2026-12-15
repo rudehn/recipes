@@ -50,6 +50,7 @@ export default function SettingsPage() {
 
   async function search(e: React.FormEvent) {
     e.preventDefault();
+    if (searching) return;
     // The last search's stores answered another ZIP code, and a store that
     // could not be chosen was one of them; left up beside this search's error
     // or answer, either would read as this one's.
@@ -157,7 +158,9 @@ export default function SettingsPage() {
                       onChange={(e) => setZip(e.target.value)}
                     />
                   </Field>
-                  <Button type="submit" variant="primary" disabled={searching}>
+                  {/* Busy rather than disabled: disabling the focused button
+                      would drop keyboard focus to the page. */}
+                  <Button type="submit" variant="primary" aria-disabled={searching || undefined}>
                     {searching ? "Searching…" : "Find stores"}
                   </Button>
                 </form>
