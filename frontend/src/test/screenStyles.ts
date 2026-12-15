@@ -12,6 +12,19 @@ import { resolve } from "node:path";
 import { expect } from "vitest";
 
 /**
+ * The distinct class names `css`'s selectors name, in order, comments
+ * stripped. An escaped character is part of its name
+ * (`.active\:translate-y-px` names `active:translate-y-px`, not `active`).
+ * A class named only inside `:not(...)` is left out: the rule excludes it
+ * rather than drawing it.
+ */
+export function classNamesIn(css: string): string[] {
+  const named = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/:not\([^()]*\)/g, "");
+  const names = [...named.matchAll(/\.(-?(?:[_a-zA-Z]|\\.)(?:[\w-]|\\.)*)/g)];
+  return [...new Set(names.map((m) => m[1].replace(/\\(.)/g, "$1")))];
+}
+
+/**
  * Every class a selector in `styles.css` names, comments stripped, as in
  * `appCss.test.ts`. The section keyed on design-system markup is left out:
  * its keys are classes the design system's components render on purpose.
@@ -22,8 +35,7 @@ function oldClassNames(): Set<string> {
   const start = sheet.indexOf(header);
   const end = sheet.indexOf("/* ---------- ", start + header.length);
   if (start < 0 || end < 0) throw new Error("styles.css has lost its design-system markup section");
-  const ours = (sheet.slice(0, start) + sheet.slice(end)).replace(/\/\*[\s\S]*?\*\//g, "");
-  return new Set([...ours.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)].map((m) => m[1]));
+  return new Set(classNamesIn(sheet.slice(0, start) + sheet.slice(end)));
 }
 
 const OLD = oldClassNames();

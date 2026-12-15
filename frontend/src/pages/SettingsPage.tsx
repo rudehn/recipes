@@ -35,6 +35,9 @@ export default function SettingsPage() {
 
   async function search(e: React.FormEvent) {
     e.preventDefault();
+    // The last search's stores answered another ZIP code; left up beside this
+    // one's error or answer, they would read as this one's.
+    setResults(null);
     const trimmed = zip.trim();
     if (!/^\d{5}$/.test(trimmed)) {
       setSearchError("Enter a 5-digit ZIP code.");
@@ -45,9 +48,6 @@ export default function SettingsPage() {
     try {
       setResults(await api.searchStores(trimmed));
     } catch (cause) {
-      // The last search's stores answered another ZIP code; left up, they
-      // would read as this one's.
-      setResults(null);
       setSearchError(errorMessage(cause, "Could not look up stores just now."));
     } finally {
       setSearching(false);
@@ -180,6 +180,7 @@ export default function SettingsPage() {
             message={loadError}
             onRetry={reload}
             showing={status !== null}
+            // No mb-4: the column's gap spaces the notice like a card.
             className=""
           />
         )}

@@ -207,6 +207,50 @@ describe("SettingsPage", () => {
     expect(screen.queryByText("No stores found near that ZIP code.")).not.toBeInTheDocument();
   });
 
+  it("shows only the ZIP error when a bad ZIP follows a search that found none", async () => {
+    mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/stores": [],
+    });
+
+    const { user } = renderApp("/settings");
+
+    const zip = await screen.findByLabelText("ZIP code");
+    await user.type(zip, "99999");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+    await screen.findByText("No stores found near that ZIP code.");
+
+    await user.clear(zip);
+    await user.type(zip, "Dayton");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+
+    expect(await screen.findByText("Enter a 5-digit ZIP code.")).toBeInTheDocument();
+    expect(screen.queryByText("No stores found near that ZIP code.")).not.toBeInTheDocument();
+  });
+
+  it("lists no stores when a bad ZIP follows a search that found some", async () => {
+    mockBackend({
+      "GET /api/cart/status": cartStatus({ configured: false }),
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/stores": [riverside, beavercreek],
+    });
+
+    const { user } = renderApp("/settings");
+
+    const zip = await screen.findByLabelText("ZIP code");
+    await user.type(zip, "45431");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+    await screen.findByRole("list", { name: "Stores" });
+
+    await user.clear(zip);
+    await user.type(zip, "4543");
+    await user.click(screen.getByRole("button", { name: "Find stores" }));
+
+    expect(await screen.findByText("Enter a 5-digit ZIP code.")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Stores" })).not.toBeInTheDocument();
+  });
+
   it("says so when a ZIP code has no stores near it", async () => {
     mockBackend({
       "GET /api/cart/status": cartStatus({ configured: false }),

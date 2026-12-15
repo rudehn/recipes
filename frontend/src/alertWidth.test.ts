@@ -41,6 +41,8 @@ it("gives every Alert its column's width", () => {
   const capped = sources(root).flatMap((file) =>
     alertTags(readFileSync(file, "utf8"))
       // A literal class list, or an expression such as cn(..., "max-w-none").
+      // Known limit: an expression is read as text, so a conditional with one
+      // uncapped branch (a ? "max-w-none" : "") still passes.
       .filter((tag) => !/className=(?:"[^"]*|\{[^}]*"[^"]*)\bmax-w-none\b/.test(tag))
       .map((tag) => `${relative(root, file)}: ${tag.split("\n")[0]}`),
   );
