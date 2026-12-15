@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { TagCount } from "../api";
-import { chipsThatFit } from "../chipFit";
+import { chipsThatFit, naturalWidth } from "../chipFit";
 
 /** How many tags the row offers before the rest are left to All tags. */
 const QUICK_TAGS = 4;
@@ -52,11 +52,9 @@ export function QuickRow({
       // its name that is clipped, so add back what the name is cut by: the
       // fit must be judged on natural widths, or a row a little too narrow
       // for four tags would squeeze the first and wrongly keep all four.
-      const widths = chips.map((chip) => {
-        const name = chip.querySelector<HTMLElement>(".quick-name");
-        const cut = name ? Math.max(0, name.scrollWidth - name.offsetWidth) : 0;
-        return chip.offsetWidth + cut;
-      });
+      const widths = chips.map((chip) =>
+        naturalWidth(chip, chip.querySelector<HTMLElement>(".quick-name")),
+      );
       setKept(
         chipsThatFit({
           widths,

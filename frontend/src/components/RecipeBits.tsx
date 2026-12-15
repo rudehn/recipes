@@ -3,7 +3,7 @@ import { Clock } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { api, imageUrl, type RecipeSummary } from "../api";
-import { chipsThatFit } from "../chipFit";
+import { cardTagsThatFit } from "../chipFit";
 import { descriptionParagraphs } from "../description";
 import { EMPTY_SEARCH, toFilters, type Search } from "../recipeSearch";
 import { useAppliedSearch } from "../useAppliedSearch";
@@ -65,23 +65,7 @@ export function TagChips({ tags }: { tags: readonly string[] }) {
   useLayoutEffect(() => {
     const el = row.current;
     if (!el) return;
-    const measure = () => {
-      const chips = [...el.children] as HTMLElement[];
-      setKept(
-        chipsThatFit({
-          // A tag already cut short reports its cut width; its name's
-          // scrollWidth says how much more it wants.
-          widths: chips.slice(0, -1).map((chip) => {
-            const name = chip.firstElementChild as HTMLElement | null;
-            return chip.offsetWidth + (name ? name.scrollWidth - name.clientWidth : 0);
-          }),
-          total: tags.length,
-          plus: chips[chips.length - 1].offsetWidth,
-          gap: parseFloat(getComputedStyle(el).columnGap) || 0,
-          room: el.clientWidth,
-        }),
-      );
-    };
+    const measure = () => setKept(cardTagsThatFit(el, tags.length));
     measure();
     // Absent under jsdom, which lays nothing out to measure anyway.
     if (typeof ResizeObserver === "undefined") return;
