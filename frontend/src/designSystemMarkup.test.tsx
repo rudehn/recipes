@@ -30,6 +30,26 @@ import {
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+/**
+ * The tokens' touch block, braces balanced, so an assertion about it cannot
+ * be met by a rule that follows it.
+ */
+function tokensTouchBlock(): string {
+  const theme = readFileSync(
+    createRequire(import.meta.url).resolve("@rudehn/tokens/theme.css"),
+    "utf8",
+  );
+  const start = theme.indexOf("@media (pointer: coarse)");
+  expect(start, "the tokens have no touch block").toBeGreaterThan(-1);
+  const open = theme.indexOf("{", start);
+  let depth = 0;
+  for (let i = open; i < theme.length; i++) {
+    if (theme[i] === "{") depth++;
+    else if (theme[i] === "}" && --depth === 0) return theme.slice(open + 1, i);
+  }
+  throw new Error("Unbalanced braces in the tokens' touch block");
+}
+
 describe("a design-system Button", () => {
   it("carries the pressed state the old tap dimming steps around", () => {
     render(<Button>Save</Button>);
@@ -110,6 +130,18 @@ describe("a design-system PageHeader", () => {
     const actions = header!.querySelector(".page-actions")!;
     expect(actions.parentElement!.parentElement).toBe(header);
   });
+
+  it("wraps its actions under the title, and a long title inside the page", () => {
+    render(<PageHeader title="Recipes" actions={<Button>New recipe</Button>} />);
+    const title = screen.getByRole("heading", { name: "Recipes" });
+    expect(title.closest("header")).toHaveClass("flex-wrap");
+    expect(title).toHaveClass("wrap-anywhere");
+  });
+
+  it("titles the page with the class the old heading rule steps around", () => {
+    render(<PageHeader title="Recipes" />);
+    expect(screen.getByRole("heading", { level: 1, name: "Recipes" })).toHaveClass("tracking-tight");
+  });
 });
 
 /**
@@ -129,6 +161,13 @@ describe("a dialog", () => {
     render(<Dialog open title="Merge">Words</Dialog>);
     const body = (await screen.findByText("Words")).closest('[data-slot="dialog-body"]');
     expect(body).toHaveClass("overflow-y-auto", "px-6");
+  });
+
+  it("pads its body 4px top and bottom, which a picker's held search takes in", async () => {
+    // .modal-search reaches up by --legacy-space-4 to sit flush with this.
+    render(<Dialog open title="Merge">Words</Dialog>);
+    const body = (await screen.findByText("Words")).closest('[data-slot="dialog-body"]');
+    expect(body).toHaveClass("py-1");
   });
 
   it("titles itself with the class the old heading rule steps around", async () => {
@@ -161,6 +200,17 @@ describe("a design-system fieldset", () => {
     expect(group.tagName).toBe("FIELDSET");
     expect(group).toHaveClass("min-w-0");
   });
+
+  it("writes its error in a paragraph with the class the paragraph rule keys on", () => {
+    render(
+      <Fieldset legend="Photo" error="Choose a smaller photo.">
+        <span />
+      </Fieldset>,
+    );
+    const error = screen.getByText("Choose a smaller photo.");
+    expect(error.tagName).toBe("P");
+    expect(error).toHaveClass("text-destructive-text");
+  });
 });
 
 describe("an empty state", () => {
@@ -168,6 +218,11 @@ describe("an empty state", () => {
     render(<EmptyState title="Nothing to buy" description="Plan some meals." />);
     expect(screen.getByText("Plan some meals.").tagName).toBe("P");
     expect(screen.getByText("Plan some meals.")).toHaveClass("text-muted-foreground");
+  });
+
+  it("titles itself with the class the old heading rule steps around", () => {
+    render(<EmptyState title="Nothing to buy" />);
+    expect(screen.getByRole("heading", { name: "Nothing to buy" })).toHaveClass("tracking-tight");
   });
 });
 
@@ -210,11 +265,7 @@ describe("a disabled button", () => {
  */
 describe("controls on a touch screen", () => {
   it("are a full tap tall at the default density, size sm included", () => {
-    const theme = readFileSync(
-      createRequire(import.meta.url).resolve("@rudehn/tokens/theme.css"),
-      "utf8",
-    );
-    const touch = theme.slice(theme.indexOf("@media (pointer: coarse)"));
+    const touch = tokensTouchBlock();
     expect(touch).toMatch(/--control-height:\s*2\.75rem/);
     expect(touch).toMatch(/--control-height-compact:\s*2\.75rem/);
   });
@@ -222,11 +273,7 @@ describe("controls on a touch screen", () => {
   it("write their text at 16px at least, so iOS does not zoom the page into a focused field", () => {
     // The old 16px touch rule loses to a design-system control's text-control
     // utility; the 16px comes from the tokens' own touch block instead.
-    const theme = readFileSync(
-      createRequire(import.meta.url).resolve("@rudehn/tokens/theme.css"),
-      "utf8",
-    );
-    const touch = theme.slice(theme.indexOf("@media (pointer: coarse)"));
+    const touch = tokensTouchBlock();
     const size = touch.match(/--control-font-size:\s*([\d.]+)rem/);
     expect(size).not.toBeNull();
     expect(Number(size![1])).toBeGreaterThanOrEqual(1);

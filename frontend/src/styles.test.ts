@@ -369,14 +369,15 @@ describe("a planned meal's title", () => {
 
 /**
  * A recipe's title on its card. The card clips what overflows it, so a title
- * that is one long word lost its end instead of wrapping.
+ * that is one long word lost its end instead of wrapping. It breaks plainly,
+ * with no hyphen added to the recipe's name.
  */
 describe("a recipe card's title", () => {
   const rule = /(?:^|\n)\.recipe-card h3\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
 
-  it("hyphenates a word that cannot fit, and breaks one only as a last resort", () => {
-    expect(rule).toMatch(/hyphens:\s*auto/);
+  it("breaks a word that cannot fit rather than losing its end, with no hyphen", () => {
     expect(rule).toMatch(/overflow-wrap:\s*break-word/);
+    expect(rule).not.toMatch(/hyphens/);
   });
 });
 
@@ -447,6 +448,11 @@ describe("an ingredient's panels", () => {
    */
   it("hold the suggested merges on their own edges, with no rule under the last", () => {
     expect(css).toMatch(/\.suggestions-card \.suggestion-row\s*\{[^}]*padding-inline:\s*0/);
+    // The first question, not the card body's first child: the heading's
+    // sentence can come before it.
+    expect(css).toMatch(
+      /\.suggestions-card \.suggestion-row:nth-child\(1 of \.suggestion-row\)\s*\{[^}]*padding-top:\s*0/,
+    );
     expect(css).toMatch(/\.suggestions-card \.suggestion-row:last-child\s*\{[^}]*border-bottom:\s*none/);
   });
 
@@ -471,6 +477,10 @@ describe("an ingredient's panels", () => {
 describe("the settings page", () => {
   it("keeps its panels apart", () => {
     expect(css).toMatch(/\.settings-layout \.settings-card \+ \.settings-card\s*\{[^}]*margin-top:\s*var\(--legacy-space-/);
+  });
+
+  it("closes the Labels card at the card's own padding, not a row's as well", () => {
+    expect(css).toMatch(/\.label-list li:last-child\s*\{[^}]*padding-bottom:\s*0/);
   });
 });
 
@@ -552,7 +562,6 @@ describe("the label filter's row on a phone", () => {
   });
 });
 
-/** Every checkbox in the app is its green, never the browser's blue. */
 describe("a phone sheet's last word", () => {
   it("is as wide as the sheet", () => {
     expect(css).toMatch(/\.meal-sheet-remove,\s*\.place-sheet-place\s*\{\s*flex:\s*1;\s*\}/);
@@ -565,6 +574,7 @@ describe("a phone sheet's last word", () => {
   });
 });
 
+/** Every checkbox in the app is its green, never the browser's blue. */
 describe("a checkbox on the planner", () => {
   it("is the app's green", () => {
     for (const owner of ["label-checklist", "label-filter-unlabelled"]) {
@@ -610,10 +620,6 @@ describe("design-system markup beside the old element rules", () => {
     );
   });
 
-  it("has no rule left for the old dialog", () => {
-    expect(css).not.toMatch(/\.modal(?:-backdrop)?(?![\w-])/);
-  });
-
   it("leaves a design-system Button's press to the Button", () => {
     expect(css).toContain(
       String.raw`:where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active`,
@@ -637,8 +643,20 @@ describe("design-system markup beside the old element rules", () => {
     expect(css).toMatch(/:where\(h1, h2, h3\)\.tracking-tight\s*\{[^}]*font-family:\s*inherit/);
   });
 
-  it("takes the browser's margins off design-system paragraphs", () => {
-    expect(css).toMatch(/p:where\(\.text-muted-foreground\)\s*\{[^}]*margin:\s*0/);
+  it("takes the browser's margins off design-system paragraphs, a fieldset's error among them", () => {
+    expect(css).toMatch(
+      /p:where\(\.text-muted-foreground, \.text-destructive-text\)\s*\{[^}]*margin:\s*0/,
+    );
+  });
+});
+
+/**
+ * The design system's Dialog draws every dialog now; a rule left on the old
+ * classes would match nothing and say something untrue about the screen.
+ */
+describe("the old dialog", () => {
+  it("has no rule left for the old dialog", () => {
+    expect(css).not.toMatch(/\.modal(?:-backdrop)?(?![\w-])/);
   });
 });
 
@@ -680,6 +698,10 @@ describe("a page's header", () => {
     expect(body(css, ".page-header")).toMatch(/margin-bottom:\s*var\(--legacy-space-24\)/);
   });
 
+  it("wraps its actions row rather than letting it run off a narrow page", () => {
+    expect(body(css, ".page-actions")).toMatch(/flex-wrap:\s*wrap/);
+  });
+
   it("sits tighter on a phone", () => {
     const phone = body(mediaBlock(below(PHONE)), ".page-header");
     expect(phone).toMatch(/margin-bottom:\s*var\(--legacy-space-16\)/);
@@ -719,6 +741,12 @@ describe("a picker's search", () => {
     expect(rule).toMatch(/z-index:\s*var\(--legacy-z-raised\)/);
   });
 
+  it("beats the dialog body's first-child reset, which it equals in weight, by coming after it", () => {
+    const reset = css.indexOf('[data-slot="dialog-body"] > :first-child');
+    expect(reset).toBeGreaterThan(-1);
+    expect(css.indexOf(".modal-search:first-child")).toBeGreaterThan(reset);
+  });
+
   it("takes in the body's top padding, so no row shows above it and its ring is not cut", () => {
     // Its ground is the dialog's bg-popover, set on the element (see
     // RecipeBits.test.tsx): this sheet keeps to its own properties.
@@ -726,6 +754,21 @@ describe("a picker's search", () => {
     expect(css).toMatch(
       /\.modal-search:first-child\s*\{[^}]*margin-top:\s*calc\(-1 \* var\(--legacy-space-4\)\)/,
     );
+  });
+});
+
+/**
+ * A picker holds one height while its search narrows, rather than shrinking
+ * under the search's suggestions and jumping about with every letter, and its
+ * body fills what the title leaves.
+ */
+describe("a picker dialog", () => {
+  it.each([
+    ["picks-sheet-dialog", "min(88vh, 640px)"],
+    ["recipe-picker-dialog", "min(76vh, 640px)"],
+  ])("%s keeps one height, its body filling it", (dialog, height) => {
+    expect(css).toContain(`.${dialog} { height: ${height}; }`);
+    expect(css).toContain(`.${dialog} > [data-slot="dialog-body"] { flex: 1; }`);
   });
 });
 

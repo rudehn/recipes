@@ -418,9 +418,10 @@ fieldset:where(.min-w-0) {
    browser's 1em above and below every p; without it an EmptyState's
    description sat a line away from its title and its actions, where the
    component spaces them with a gap. text-muted-foreground is the class every
-   design-system paragraph renders. :where() keeps this at element weight, so
-   a design-system margin utility (a hint's -mt-1) still wins. */
-p:where(.text-muted-foreground) { margin: 0; }
+   design-system description or hint paragraph renders, text-destructive-text
+   the one a Fieldset's error paragraph renders. :where() keeps this at element
+   weight, so a design-system margin utility (a hint's -mt-1) still wins. */
+p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
 
 /* A dialog's words start under its title and end above its footer at the
    component's own spacing. Preflight would zero the browser's 1em on a p,
@@ -608,6 +609,7 @@ p:where(.text-muted-foreground) { margin: 0; }
 /* A page's actions, as one row inside the header's own actions slot. */
 .page-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--legacy-space-8);
 }
@@ -721,9 +723,8 @@ p:where(.text-muted-foreground) { margin: 0; }
 }
 
 /* The card clips what overflows it, so a title that is one long word would
-   lose its end: hyphenate it, and break it only as a last resort. */
+   lose its end: break it rather than lose it. */
 .recipe-card h3 {
-  hyphens: auto;
   overflow-wrap: break-word;
 }
 
@@ -2623,6 +2624,9 @@ body.has-install-hint .page {
   border-top: 1px solid var(--legacy-line-soft);
 }
 
+/* The card's own padding closes the list, as it does every other card. */
+.label-list li:last-child { padding-bottom: 0; }
+
 .label-list .name {
   flex: 1;
   min-width: 0;
@@ -3366,6 +3370,9 @@ body.has-install-hint .page {
   padding-bottom: var(--legacy-space-12);
 }
 
+/* Equal in weight to the dialog body's first-child reset in the markup
+   section (an attribute or a class, and a pseudo-class, in each), so this
+   wins only by coming later in the sheet: keep it below that section. */
 .modal-search:first-child { margin-top: calc(-1 * var(--legacy-space-4)); }
 
 /* The recipe picker holds its height while its matches narrow, rather than
@@ -3919,7 +3926,6 @@ body.has-install-hint .page {
 
 .callback-address-action {
   margin-top: 0;
-  min-width: 0;
   max-width: 100cqi;
 }
 
@@ -3932,7 +3938,7 @@ body.has-install-hint .page {
   overflow-x: auto;
   white-space: nowrap;
   padding: var(--legacy-space-8) var(--legacy-space-10);
-  /* --legacy-bg against the panel's --legacy-surface, so it reads as inset. */
+  /* --legacy-bg against the card's own ground, so it reads as inset. */
   background: var(--legacy-bg);
   border: 1px solid var(--legacy-line-soft);
   border-radius: var(--legacy-radius-sm);
@@ -4730,7 +4736,7 @@ body.has-install-hint .page {
 /* On an ingredient's page the questions sit in a card, on its edges like
    its other lines, and the card's own edge closes the last one: inset and
    ruled as on the list, they started a step in from the heading above and
-   left a stray rule just inside the panel's bottom. */
+   left a stray rule just inside the card's bottom edge. */
 .suggestions-card .suggestion-row { padding-inline: 0; }
 
 .suggestions-card .suggestion-row:nth-child(1 of .suggestion-row) { padding-top: 0; }
@@ -4779,7 +4785,6 @@ body.has-install-hint .page {
   /* Wide enough for the placeholder, which was clipping mid-word at 240px. */
   min-width: 280px;
 }
-
 
 /* What a panel or list says when it has nothing to list. */
 .empty-note {
@@ -5130,7 +5135,6 @@ body.has-install-hint .page {
    */
   .brand { min-height: var(--legacy-tap); }
 
-
   .serv { gap: var(--legacy-space-8); }
 
   .serv button {
@@ -5175,7 +5179,11 @@ body.has-install-hint .page {
   /* A token's x reaches past the token to a 32px target rather than making
      it taller, so a field of tokens stays the height of every other field.
      The Chip sizes its button in utilities, which outrank this sheet, so the
-     reach is an overlay on the button, 6px past its 20px on every side. */
+     reach is an overlay on the button, 6px past its 20px on every side.
+     The button sits 2px inside the token's end (its 1px padding and the
+     border), so the overlay reaches 4px past the token: the token rows'
+     gaps (.tag-input, .recipe-search-box) have to stay at least 4px, or one
+     token's x would take taps meant for the next token. */
   :is(.tag-input-token, .recipe-search-token) > button {
     position: relative;
   }
@@ -5511,15 +5519,15 @@ body.has-install-hint .page {
   .line-fixer-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .line-fixer-fields > :nth-child(3) { grid-area: 1 / 1 / 2 / 3; }
 
-  /* The URL is the long thing in the row and the button is the short one, so
-     the button gives up its place in the line rather than the field giving up
-     its last twenty characters to a placeholder that reads "Paste a recipe
-     URL to im". */
   /* Each option a thumb's width, the two together the width of the box. */
   .import-box .import-switcher { align-self: stretch; }
 
   .import-switcher > button { flex: 1; }
 
+  /* The URL is the long thing in the row and the button is the short one, so
+     the button gives up its place in the line rather than the field giving up
+     its last twenty characters to a placeholder that reads "Paste a recipe
+     URL to im". */
   .import-box .import-row { flex-wrap: wrap; }
 
   .import-box .import-row input { flex: 1 0 100%; }
