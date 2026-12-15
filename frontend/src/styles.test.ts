@@ -207,11 +207,11 @@ describe("the Recipes page controls", () => {
 });
 
 /**
- * The Ingredients switcher on a phone. Its fill is the design system's
- * ToggleGroup `fill` now, which the page turns on below PHONE; the old
- * stylesheet keeps no rule for the page's frame, its switchers or its staples.
+ * The Ingredients page's old rules, gone with the markup that used them: the
+ * switchers fill a phone's row through the design system's ToggleGroup
+ * `fill`, and the frame and staples are drawn in Tailwind.
  */
-describe("the Ingredients switcher on a phone", () => {
+describe("the Ingredients page's old rules", () => {
   it("has no rule left for the old segmented track", () => {
     expect(css).not.toMatch(/\.segmented\b/);
   });

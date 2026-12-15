@@ -155,7 +155,9 @@ export default function IngredientsPage() {
       await runStaples(
         () => api.updatePantryItem(kept.id, { in_stock }),
         () => {
-          refocus(switchOf);
+          // Only while the switch still has focus: someone who has moved on
+          // since keeps their place when the answer comes back.
+          if (switchOf() === document.activeElement) refocus(switchOf);
           showStock(item.key, kept.in_stock);
         },
       )
@@ -241,9 +243,13 @@ export default function IngredientsPage() {
               </div>
             )}
 
-            {query.trim() && shown.length === 0 && !(view === "look" && lookBy === "recipe") && (
-              <p className={NO_MATCH}>No ingredients match “{query.trim()}”.</p>
-            )}
+            {/* Staples says so in its own part, under the add form. */}
+            {query.trim() &&
+              shown.length === 0 &&
+              view !== "staples" &&
+              !(view === "look" && lookBy === "recipe") && (
+                <p className={NO_MATCH}>No ingredients match “{query.trim()}”.</p>
+              )}
 
             {view === "staples" && (
               <StaplesView
@@ -339,6 +345,11 @@ function StaplesView({
           Add
         </Button>
       </form>
+
+      {/* Where the groups would be, so it does not read as the page's end. */}
+      {staples.length === 0 && query.trim() && (
+        <p className={NO_MATCH}>No ingredients match “{query.trim()}”.</p>
+      )}
 
       {staples.length === 0 && !query && (
         <EmptyState

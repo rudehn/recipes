@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { IngredientSummary } from "../api";
@@ -237,8 +237,8 @@ describe("IngredientsPage: staples", () => {
     });
     const { user } = renderApp("/ingredients");
 
-    const toggle = await screen.findByRole("switch", { name: "rice in stock" });
-    await user.click(toggle);
+    (await screen.findByRole("switch", { name: "rice in stock" })).focus();
+    await user.keyboard(" ");
 
     const moved = within(screen.getByRole("region", { name: "In stock" })).getByRole("switch", {
       name: "rice in stock",
@@ -253,13 +253,68 @@ describe("IngredientsPage: staples", () => {
     });
     const { user } = renderApp("/ingredients");
 
-    await user.click(await screen.findByRole("switch", { name: "rice in stock" }));
+    (await screen.findByRole("switch", { name: "rice in stock" })).focus();
+    await user.keyboard(" ");
     await screen.findByRole("alert");
 
     const back = within(screen.getByRole("region", { name: "To restock" })).getByRole("switch", {
       name: "rice in stock",
     });
     expect(back).toHaveFocus();
+  });
+
+  it("leaves focus where the person put it when the server puts a switch back later", async () => {
+    let refuse: () => void = () => {};
+    mockBackend({
+      "GET /api/ingredients": list(staple("rice", false)),
+      "PUT /api/pantry/:id": () =>
+        new Promise((resolve) => {
+          refuse = () => resolve(new HttpError(502, "The server is having a moment."));
+        }),
+    });
+    const { user } = renderApp("/ingredients");
+    (await screen.findByRole("switch", { name: "rice in stock" })).focus();
+    await user.keyboard(" ");
+
+    // A tap on the page's background, away from the switch, before the server answers.
+    act(() => (document.activeElement as HTMLElement).blur());
+    refuse();
+    await screen.findByRole("alert");
+
+    expect(screen.getByRole("switch", { name: "rice in stock" })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("shows a search that finds no staple where the groups would be, under the add form", async () => {
+    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    const { user } = renderApp("/ingredients");
+    await screen.findByRole("link", { name: "rice" });
+
+    await user.type(screen.getByRole("searchbox", { name: "Search ingredients" }), "zzz");
+
+    const line = screen.getByText("No ingredients match “zzz”.");
+    const form = screen.getByRole("textbox", { name: "Add a staple" }).closest("form")!;
+    expect(form.compareDocumentPosition(line)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("puts a failed add first in the Staples view while a search finds nothing", async () => {
+    mockBackend({
+      "GET /api/ingredients": list(staple("rice")),
+      "POST /api/pantry": new HttpError(409, "rice is already a staple."),
+    });
+    const { user } = renderApp("/ingredients");
+    await screen.findByRole("link", { name: "rice" });
+    await user.type(screen.getByRole("searchbox", { name: "Search ingredients" }), "zzz");
+
+    await user.type(screen.getByRole("textbox", { name: "Add a staple" }), "rice");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    const alert = await screen.findByRole("alert");
+    const intro = screen.getByText(/Staples you always keep on hand/);
+    expect(alert.compareDocumentPosition(intro)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(alert.compareDocumentPosition(screen.getByText("No ingredients match “zzz”."))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("reports a failed switch in the Staples column, and clears it when the next action starts", async () => {
@@ -477,6 +532,25 @@ describe("IngredientsPage: suggested merges", () => {
       }),
     );
     expect(backend.requestsTo("GET /api/ingredients")).toHaveLength(2);
+  });
+
+  it("clears a refused \"Not the same\" once a staple's switch is flipped", async () => {
+    mockBackend({
+      "GET /api/ingredients": { ingredients: [cumin, ground, staple("rice")], suggestions: [suggestion] },
+      "POST /api/ingredients/suggestions/dismiss": new HttpError(502, "The server is having a moment."),
+      "PUT /api/pantry/:id": () => new Promise(() => {}),
+    });
+    const { user } = renderApp("/ingredients?view=look");
+    await screen.findByRole("region", { name: "Might be the same" });
+    await user.click(screen.getByRole("button", { name: "Not the same" }));
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: /Staples/ }));
+    await user.click(screen.getByRole("switch", { name: "rice in stock" }));
+    await user.click(screen.getByRole("button", { name: /Needs a look/ }));
+
+    await screen.findByRole("region", { name: "Might be the same" });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("merges one through the ingredient's page", async () => {
