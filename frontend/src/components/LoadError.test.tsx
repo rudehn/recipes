@@ -55,4 +55,15 @@ describe("LoadFailure", () => {
       "Showing the last version that loaded. Database is down.",
     );
   });
+
+  it("keeps its gap below beside data still showing, unless its page spaces it", () => {
+    const failure = (className?: string) => (
+      <LoadFailure what="your recipes" message="Down" onRetry={() => {}} showing className={className} />
+    );
+    const { rerender } = render(failure());
+    expect(screen.getByRole("status")).toHaveClass("mb-4");
+
+    rerender(failure(""));
+    expect(screen.getByRole("status")).not.toHaveClass("mb-4");
+  });
 });

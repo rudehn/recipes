@@ -93,4 +93,15 @@ describe("useAction", () => {
 
     expect(result.current.error).toBeNull();
   });
+
+  it("forgets a failure when told the screen has moved on", async () => {
+    const { result } = renderHook(() => useAction());
+    await act(async () => {
+      await result.current.run(() => Promise.reject(new Error("Database is down")));
+    });
+
+    act(() => result.current.clear());
+
+    expect(result.current.error).toBeNull();
+  });
 });

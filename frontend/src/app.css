@@ -6,3 +6,8 @@
 @import "@rudehn/tokens/theme.css";
 @import "@rudehn/ui/styles.css";
 @import "./styles.css" layer(legacy);
+
+/* Equals below(PHONE) in layout.ts, which layout.test.ts pins.
+   Not a --breakpoint-phone: that compiles to an exclusive, rem-based query, so it would
+   disagree with useMediaQuery at exactly 720px and whenever the text size is not 16px. */
+@custom-variant phone (@media (max-width: 720px));

@@ -2609,45 +2609,6 @@ body.has-install-hint .page {
 
 .repeat-menu > button:not(.repeat-choice) { align-self: flex-end; }
 
-/* The Labels panel in Settings. */
-.label-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.label-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-10);
-  padding: var(--legacy-space-8) 0;
-  border-top: 1px solid var(--legacy-line-soft);
-}
-
-/* The card's own padding closes the list, as it does every other card. */
-.label-list li:last-child { padding-bottom: 0; }
-
-.label-list .name {
-  flex: 1;
-  min-width: 0;
-  font-weight: var(--legacy-weight-semibold);
-  overflow-wrap: anywhere;
-}
-
-.label-list .count {
-  font-size: var(--legacy-text-sm);
-  color: var(--legacy-muted);
-}
-
-.label-rename {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  flex: 1;
-}
-
-.label-rename input { flex: 1; min-width: 0; }
-
 .plan-add {
   margin-top: auto;
   align-self: stretch;
@@ -3909,57 +3870,6 @@ body.has-install-hint .page {
   color: var(--legacy-muted);
 }
 
-/* An address that has to match another one exactly, so it gets a line of its
-   own rather than sitting inside a sentence. It scrolls rather than wrapping:
-   a URL broken across two lines reads as though the break were part of it,
-   which is the one misreading this block exists to prevent. */
-.callback-address {
-  margin-top: var(--legacy-space-12);
-}
-
-/* The address as the cart-off empty state's action. The row's gap already
-   spaces it from the sentence above. The row is as wide as its widest item,
-   and an address that never wraps would make it wider than the card, so the
-   address is held to the empty state's own width (its container) and
-   scrolls inside that instead. */
-.cart-off { container-type: inline-size; }
-
-.callback-address-action {
-  margin-top: 0;
-  max-width: 100cqi;
-}
-
-.callback-address .section-note {
-  margin-bottom: var(--legacy-space-8);
-}
-
-.callback-address code {
-  display: block;
-  overflow-x: auto;
-  white-space: nowrap;
-  padding: var(--legacy-space-8) var(--legacy-space-10);
-  /* --legacy-bg against the card's own ground, so it reads as inset. */
-  background: var(--legacy-bg);
-  border: 1px solid var(--legacy-line-soft);
-  border-radius: var(--legacy-radius-sm);
-  font-size: var(--legacy-text-sm);
-  -webkit-user-select: all;
-  user-select: all;
-}
-
-.cart-connection {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-4);
-}
-
-.cart-connection .connected {
-  margin: 0;
-  font-weight: var(--legacy-weight-semibold);
-}
-
-.cart-connection .page-note { margin: 0; }
-
 /* The price and the picture of what it buys, side by side. */
 .priced {
   display: flex;
@@ -4529,67 +4439,6 @@ body.has-install-hint .page {
 
 /* ---------- Pantry ---------- */
 
-.settings-layout { max-width: var(--legacy-width-compact); }
-
-/* Nothing else separates the page's cards, and they were drawn touching. */
-.settings-layout .settings-card + .settings-card { margin-top: var(--legacy-space-16); }
-
-/* Where the products picked at the store are kept, under the store itself. */
-.store-pointer {
-  margin: var(--legacy-space-12) 0 0;
-  padding-top: var(--legacy-space-12);
-  border-top: 1px solid var(--legacy-line-soft);
-  font-size: var(--legacy-text-sm);
-  color: var(--legacy-muted);
-}
-
-.store-search {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--legacy-space-10);
-  margin-bottom: var(--legacy-space-16);
-}
-
-/* The field grows; the button keeps its own width beside it. */
-.store-zip-field { flex: 1; }
-
-.store-result {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-16);
-  padding: var(--legacy-space-12) 0;
-  border-top: 1px solid var(--legacy-line-soft);
-}
-
-.store-detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-4);
-  flex: 1;
-  min-width: 0;
-}
-
-.store-current {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-4);
-}
-
-/* Store names run long ("Kroger Marketplace - Beavercreek") and are shown
-   exactly as Kroger returns them, so they wrap rather than being clipped. */
-.store-result .name,
-.store-current .name {
-  font-weight: var(--legacy-weight-semibold);
-  overflow-wrap: anywhere;
-}
-
-.store-result .address,
-.store-current .address {
-  font-size: var(--legacy-text-sm);
-  color: var(--legacy-muted);
-  overflow-wrap: anywhere;
-}
-
 .ingredients-layout { max-width: var(--legacy-width-compact); }
 
 .pantry-add {
@@ -4793,11 +4642,6 @@ body.has-install-hint .page {
 }
 
 /* ---------- Recipe search: comparing candidate recipes ---------- */
-
-.inline-link {
-  color: var(--legacy-accent-ink);
-  text-decoration: underline;
-}
 
 .result-tabs-header {
   margin-bottom: var(--legacy-space-20);

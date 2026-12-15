@@ -1,12 +1,14 @@
-import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader } from "@rudehn/ui";
-import { ShoppingCart, Tag } from "lucide-react";
-import { Fragment, useCallback, useState } from "react";
+import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, TextLink } from "@rudehn/ui";
+import { Pencil, ShoppingCart, Tag, Trash2 } from "lucide-react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
 import { LoadFailure } from "../components/LoadError";
 import { formatWhen } from "../dates";
+import { below, PHONE } from "../layout";
 import { useAction } from "../useAction";
+import { useMediaQuery } from "../useMediaQuery";
 import { errorMessage, useLoad } from "../useLoad";
 
 /**
@@ -33,8 +35,27 @@ export default function SettingsPage() {
   const [searchError, setSearchError] = useState<string | null>(null);
   const action = useAction();
 
+  // Choosing a store unmounts its row's button, and changing it unmounts
+  // Change store, which would drop keyboard focus to the page. Focus goes to
+  // what took the button's place, once the reloaded status has drawn it.
+  const changeStoreButton = useRef<HTMLButtonElement>(null);
+  const zipField = useRef<HTMLInputElement>(null);
+  const [refocus, setRefocus] = useState<"change store" | "zip" | null>(null);
+  useEffect(() => {
+    const target = refocus === "change store" ? changeStoreButton.current : refocus === "zip" ? zipField.current : null;
+    if (!target) return;
+    target.focus();
+    setRefocus(null);
+  }, [refocus, status]);
+
   async function search(e: React.FormEvent) {
     e.preventDefault();
+    if (searching) return;
+    // The last search's stores answered another ZIP code, and a store that
+    // could not be chosen was one of them; left up beside this search's error
+    // or answer, either would read as this one's.
+    setResults(null);
+    action.clear();
     const trimmed = zip.trim();
     if (!/^\d{5}$/.test(trimmed)) {
       setSearchError("Enter a 5-digit ZIP code.");
@@ -55,6 +76,7 @@ export default function SettingsPage() {
     if (await action.run(() => api.selectStore(store.location_id))) {
       setResults(null);
       setZip("");
+      setRefocus("change store");
       reload();
     }
   }
@@ -62,6 +84,7 @@ export default function SettingsPage() {
   async function changeStore() {
     if (await action.run(() => api.clearStore())) {
       setResults(null);
+      setRefocus("zip");
       reload();
     }
   }
@@ -72,10 +95,11 @@ export default function SettingsPage() {
   const pricingPanels = (
     <Fragment key="pricing">
       {status && !status.enabled && (
-        <Card as="section" className="settings-card">
+        <Card as="section">
           <CardHeader title="Grocery pricing" />
           <EmptyState
             as="h3"
+            size="sm"
             icon={<Tag aria-hidden="true" />}
             title="Pricing is switched off"
             description={
@@ -90,73 +114,81 @@ export default function SettingsPage() {
       )}
 
       {status?.enabled && (
-        <Card as="section" className="settings-card">
+        <Card as="section">
           <CardHeader
             title="Grocery pricing"
             actions={
               store ? (
-                <Button variant="outline" size="sm" onClick={changeStore}>
+                <Button ref={changeStoreButton} variant="outline" size="sm" onClick={changeStore}>
                   Change store
                 </Button>
               ) : undefined
             }
           />
-          {store ? (
-            <>
-              <div className="store-current">
-                <span className="name">{store.name}</span>
-                <span className="address">{store.address}</span>
-              </div>
-              {/* Each pick lives with its ingredient now, beside its food and
-                  its staple, so this page only says where to find them. */}
-              <p className="store-pointer">
-                Products you&rsquo;ve picked are on each ingredient&rsquo;s page, under{" "}
-                <Link className="inline-link" to="/ingredients?view=all">
-                  Ingredients
-                </Link>
-                .
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="page-note">
-                Prices are set store by store, so pick the one you shop at. Nothing can
-                be priced until you do.
-              </p>
+          <div className="flex flex-col gap-3">
+            {/* Choosing or changing the store failed. Here in its card, not at
+                the foot of the page, where on a phone it lands out of sight. */}
+            {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
 
-              <form className="store-search" onSubmit={search}>
-                <Field label="ZIP code" className="max-w-none store-zip-field">
-                  <Input
-                    inputMode="numeric"
-                    placeholder="45431"
-                    value={zip}
-                    onChange={(e) => setZip(e.target.value)}
-                  />
-                </Field>
-                <Button type="submit" variant="primary" disabled={searching}>
-                  {searching ? "Searching…" : "Find stores"}
-                </Button>
-              </form>
+            {store ? (
+              <>
+                <StoreLines store={store} />
+                {/* Each pick lives with its ingredient now, beside its food and
+                    its staple, so this page only says where to find them. */}
+                <p className="m-0 border-t border-border pt-3 text-sm text-muted-foreground">
+                  Products you&rsquo;ve picked are on each ingredient&rsquo;s page, under{" "}
+                  <TextLink render={<Link to="/ingredients?view=all" />}>Ingredients</TextLink>.
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="m-0 text-sm text-muted-foreground">
+                  Prices are set store by store, so pick the one you shop at. Nothing can
+                  be priced until you do.
+                </p>
 
-              {searchError && <Alert variant="destructive" className="max-w-none">{searchError}</Alert>}
-
-              {results?.length === 0 && (
-                <p className="list-status">No stores found near that ZIP code.</p>
-              )}
-
-              {results?.map((s) => (
-                <div key={s.location_id} className="store-result">
-                  <div className="store-detail">
-                    <span className="name">{s.name}</span>
-                    <span className="address">{s.address}</span>
-                  </div>
-                  <Button variant="outline" size="sm" onClick={() => choose(s)}>
-                    Use this store
+                {/* The field grows; the button keeps its own width beside it. */}
+                <form className="flex items-end gap-2" onSubmit={search}>
+                  <Field label="ZIP code" className="max-w-none flex-1">
+                    <Input
+                      ref={zipField}
+                      inputMode="numeric"
+                      placeholder="45431"
+                      value={zip}
+                      onChange={(e) => setZip(e.target.value)}
+                    />
+                  </Field>
+                  {/* Busy rather than disabled: disabling the focused button
+                      would drop keyboard focus to the page. */}
+                  <Button type="submit" variant="primary" aria-disabled={searching || undefined}>
+                    {searching ? "Searching…" : "Find stores"}
                   </Button>
-                </div>
-              ))}
-            </>
-          )}
+                </form>
+
+                {searchError && <Alert variant="destructive" className="max-w-none">{searchError}</Alert>}
+
+                {results?.length === 0 && (
+                  <p className="m-0 text-sm text-muted-foreground">No stores found near that ZIP code.</p>
+                )}
+
+                {results && results.length > 0 && (
+                  <ul aria-label="Stores" className="m-0 list-none p-0">
+                    {results.map((s) => (
+                      <li
+                        key={s.location_id}
+                        className="flex items-center gap-4 border-t border-border py-3 last:pb-0"
+                      >
+                        <StoreLines store={s} />
+                        <Button variant="outline" size="sm" onClick={() => choose(s)}>
+                          Use this store
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
         </Card>
       )}
 
@@ -165,28 +197,40 @@ export default function SettingsPage() {
   );
 
   return (
-    <div className="settings-layout">
+    <div className="max-w-xl">
       <PageHeader className="page-header" title="Settings" />
 
-      {loadError && (
-        <LoadFailure
-          what="your settings"
-          message={loadError}
-          onRetry={reload}
-          showing={status !== null}
-        />
-      )}
+      <div className="flex flex-col gap-4">
+        {loadError && (
+          <LoadFailure
+            what="your settings"
+            message={loadError}
+            onRetry={reload}
+            showing={status !== null}
+            // No mb-4: the column's gap spaces the notice like a card.
+            className=""
+          />
+        )}
 
-      {/* With pricing off, the labels are the one thing here to change, so
-          they come first. Keyed, so the labels move rather than load again
-          once the status says where they go. */}
-      {labelsFirst ? [labelsPanel, pricingPanels] : [pricingPanels, labelsPanel]}
+        {/* With pricing off, the labels are the one thing here to change, so
+            they come first. Keyed, so the labels move rather than load again
+            once the status says where they go. */}
+        {labelsFirst ? [labelsPanel, pricingPanels] : [pricingPanels, labelsPanel]}
+      </div>
+    </div>
+  );
+}
 
-      {action.error && (
-        <Alert variant="destructive" className="mb-4 max-w-none">
-          {action.error}
-        </Alert>
-      )}
+/**
+ * A store's name over its address. Both are shown exactly as Kroger returns
+ * them and run long ("Kroger Marketplace - Beavercreek"), so they wrap rather
+ * than being clipped, and the column can shrink beside a row's button.
+ */
+function StoreLines({ store }: { store: Store }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="text-sm font-medium wrap-anywhere">{store.name}</span>
+      <span className="text-sm text-muted-foreground wrap-anywhere">{store.address}</span>
     </div>
   );
 }
@@ -208,98 +252,150 @@ function LabelsPanel() {
   } = useLoad(useCallback(() => api.listLabels(), []));
   const [renaming, setRenaming] = useState<{ id: number; name: string } | null>(null);
   const action = useAction();
+  // On a phone the row's buttons are icons, so a long name has the room. An
+  // icon button is the default control height, so the rename form takes that
+  // height too, and a row keeps its height when it opens (both are 44px on
+  // touch; 36px in a narrow window with a mouse).
+  const phone = useMediaQuery(below(PHONE));
+  const formSize = phone ? "md" : "sm";
+
+  // Opening a rename unmounts its Rename button, so closing it would drop
+  // keyboard focus to the page. Focus goes back to that label's button, once
+  // it is on screen again (after a save, once the list holds the new name).
+  // Deleting a label unmounts its row, so focus goes on down the list: the
+  // next label's Rename, or the previous one's after the last, or once none
+  // is left, the note that says so ("empty").
+  const renameButtons = useRef(new Map<number, HTMLButtonElement>());
+  const emptyNote = useRef<HTMLParagraphElement>(null);
+  const [refocus, setRefocus] = useState<number | "empty" | null>(null);
+  useEffect(() => {
+    const target =
+      refocus === "empty" ? emptyNote.current : refocus === null ? undefined : renameButtons.current.get(refocus);
+    if (!target) return;
+    target.focus();
+    setRefocus(null);
+  }, [refocus, renaming, labels]);
+
+  function closeRename(label: LabelUsage) {
+    setRenaming(null);
+    setRefocus(label.id);
+  }
 
   async function rename(label: LabelUsage) {
     const name = renaming?.name.trim() ?? "";
     if (!name || name === label.name) {
-      setRenaming(null);
+      closeRename(label);
       return;
     }
     if (await action.run(() => api.renameLabel(label.id, name))) {
-      setRenaming(null);
+      closeRename(label);
       reload();
     }
   }
 
   async function remove(label: LabelUsage) {
     if (!window.confirm(`Delete “${label.name}”? It is on ${meals(label.meals)}.`)) return;
-    if (await action.run(() => api.deleteLabel(label.id))) reload();
+    if (await action.run(() => api.deleteLabel(label.id))) {
+      const at = labels?.indexOf(label) ?? -1;
+      const neighbour = labels?.[at + 1] ?? labels?.[at - 1];
+      setRefocus(neighbour?.id ?? "empty");
+      reload();
+    }
   }
 
   return (
-    <Card as="section" className="settings-card">
+    <Card as="section">
       <CardHeader title="Labels" />
-      <p className="page-note">
-        Markers you put on planned meals, such as who a meal is for. Make one from a
-        meal&rsquo;s ⋯ menu in the planner.
-      </p>
+      <div className="flex flex-col gap-3">
+        <p className="m-0 text-sm text-muted-foreground">
+          Markers you put on planned meals, such as who a meal is for. Make one from a
+          meal&rsquo;s ⋯ menu in the planner.
+        </p>
 
-      {error && (
-        <LoadFailure
-          what="your labels"
-          message={error}
-          onRetry={reload}
-          showing={labels !== null}
-        />
-      )}
+        {error && (
+          <LoadFailure
+            what="your labels"
+            message={error}
+            onRetry={reload}
+            showing={labels !== null}
+            // No mb-4: the column's gap spaces the notice.
+            className=""
+            inCard
+          />
+        )}
 
-      {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
+        {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
 
-      {labels?.length === 0 && <p className="list-status">No labels yet.</p>}
+        {/* Focusable only from code, for when the last label is deleted; it
+            takes no ring, being no control. */}
+        {labels?.length === 0 && (
+          <p ref={emptyNote} tabIndex={-1} className="m-0 text-sm text-muted-foreground outline-none">
+            No labels yet.
+          </p>
+        )}
 
-      {labels && labels.length > 0 && (
-        <ul className="label-list">
-          {labels.map((l) => (
-            <li key={l.id}>
-              {renaming?.id === l.id ? (
-                <form
-                  className="label-rename"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void rename(l);
-                  }}
-                >
-                  <input
-                    aria-label={`New name for ${l.name}`}
-                    autoFocus
-                    maxLength={40}
-                    value={renaming.name}
-                    onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
-                    onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
-                  />
-                  <Button size="sm" variant="primary" type="submit">
-                    Save
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={() => setRenaming(null)}>
-                    Cancel
-                  </Button>
-                </form>
-              ) : (
-                <>
-                  <span className="name">{l.name}</span>
-                  <span className="count">{meals(l.meals)}</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Rename ${l.name}`}
-                    onClick={() => setRenaming({ id: l.id, name: l.name })}
+        {labels && labels.length > 0 && (
+          <ul className="m-0 list-none p-0">
+            {labels.map((l) => (
+              <li key={l.id} className="flex items-center gap-2 border-t border-border py-2 last:pb-0">
+                {renaming?.id === l.id ? (
+                  <form
+                    className="flex min-w-0 flex-1 items-center gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void rename(l);
+                    }}
                   >
-                    Rename
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Delete ${l.name}`}
-                    onClick={() => remove(l)}
-                  >
-                    Delete
-                  </Button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                    {/* As tall as the Save and Cancel beside it, and as the
+                        buttons of a closed row. */}
+                    <Input
+                      size={formSize}
+                      className="min-w-0 flex-1"
+                      aria-label={`New name for ${l.name}`}
+                      autoFocus
+                      maxLength={40}
+                      value={renaming.name}
+                      onChange={(e) => setRenaming({ id: l.id, name: e.target.value })}
+                      onKeyDown={(e) => e.key === "Escape" && closeRename(l)}
+                    />
+                    <Button size={formSize} variant="primary" type="submit">
+                      Save
+                    </Button>
+                    <Button variant="outline" size={formSize} onClick={() => closeRename(l)}>
+                      Cancel
+                    </Button>
+                  </form>
+                ) : (
+                  <>
+                    <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">{l.name}</span>
+                    <span className="text-sm text-muted-foreground">{meals(l.meals)}</span>
+                    <Button
+                      ref={(el) => {
+                        if (el) renameButtons.current.set(l.id, el);
+                        else renameButtons.current.delete(l.id);
+                      }}
+                      variant="outline"
+                      size={phone ? "icon" : "sm"}
+                      aria-label={`Rename ${l.name}`}
+                      onClick={() => setRenaming({ id: l.id, name: l.name })}
+                    >
+                      {phone ? <Pencil aria-hidden="true" /> : "Rename"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size={phone ? "icon" : "sm"}
+                      aria-label={`Delete ${l.name}`}
+                      onClick={() => remove(l)}
+                    >
+                      {phone ? <Trash2 aria-hidden="true" /> : "Delete"}
+                    </Button>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </Card>
   );
 }
@@ -336,6 +432,60 @@ const SIGN_IN_OUTCOME: Record<string, { variant: "default" | "destructive"; text
 };
 
 /**
+ * The callback address, laid out to be compared character by character.
+ *
+ * Kroger matches it exactly, and the differences that break it are the ones
+ * that are hardest to see in running prose: a trailing slash, http for https,
+ * a hostname that is nearly right. So it is a read-only field of its own, in
+ * monospace: a value a caret can move through and a screen reader announces,
+ * that selects whole on focus so it copies in one go. A field never wraps, so
+ * no line break can be mistaken for part of the address, and its clipped end
+ * reads as more to the right the way any field's does.
+ */
+function CallbackAddress({ uri, hint }: { uri: string; hint?: string }) {
+  // Whether the tap now under way is the one focusing the field. Its mouseup
+  // or touchend would place a caret, undoing the selection focus just made -
+  // on iOS Safari, after focus - so that one tap's is cancelled. A later tap,
+  // on the field already focused, is someone placing a caret, and keeps it.
+  const focusingTap = useRef(false);
+
+  if (!uri) return null;
+
+  function selectAll(field: HTMLInputElement) {
+    // Both: iOS Safari does not always honour select() on a read-only field.
+    field.select();
+    field.setSelectionRange(0, field.value.length);
+  }
+
+  function endTap(e: React.MouseEvent<HTMLInputElement> | React.TouchEvent<HTMLInputElement>) {
+    // iOS fires touchend before the focus; the tap ends at its mouseup there.
+    if (!focusingTap.current || document.activeElement !== e.currentTarget) return;
+    focusingTap.current = false;
+    e.preventDefault();
+    selectAll(e.currentTarget);
+  }
+
+  return (
+    <Field label="Callback address" hint={hint} className="max-w-none">
+      <Input
+        readOnly
+        value={uri}
+        className="font-mono"
+        onPointerDown={(e) => {
+          focusingTap.current = document.activeElement !== e.currentTarget;
+        }}
+        onFocus={(e) => selectAll(e.currentTarget)}
+        onMouseUp={endTap}
+        onTouchEnd={endTap}
+        onBlur={() => {
+          focusingTap.current = false;
+        }}
+      />
+    </Field>
+  );
+}
+
+/**
  * Connecting a Kroger account, so the grocery list can be ordered.
  *
  * A second, separate permission from the API key that prices the list, and
@@ -346,36 +496,14 @@ const SIGN_IN_OUTCOME: Record<string, { variant: "default" | "destructive"; text
  * and Kroger keeps its own record of what the account has authorised, which
  * only the account holder can revoke. Implying otherwise would be the more
  * comfortable lie.
- */
-/**
- * The callback address, laid out to be compared character by character.
  *
- * Kroger matches it exactly, and the differences that break it are the ones
- * that are hardest to see in running prose: a trailing slash, http for https,
- * a hostname that is nearly right. So it gets its own line, in monospace, with
- * nothing wrapped around it that could be mistaken for part of the string.
+ * A status that could not be loaded is reported in the card, as the Labels
+ * card reports its own: without the card, the page would read as having no
+ * cart feature at all.
  */
-function CallbackAddress({
-  uri,
-  lede,
-  className,
-}: {
-  uri: string;
-  lede?: string;
-  className?: string;
-}) {
-  if (!uri) return null;
-  return (
-    <div className={["callback-address", className].filter(Boolean).join(" ")}>
-      {lede && <p className="section-note">{lede}</p>}
-      <code>{uri}</code>
-    </div>
-  );
-}
-
 function CartPanel() {
   const [params, setParams] = useSearchParams();
-  const { data: cart, reload } = useLoad(useCallback(() => api.cartStatus(), []));
+  const { data: cart, error, reload } = useLoad(useCallback(() => api.cartStatus(), []));
   const [connecting, setConnecting] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const action = useAction();
@@ -419,101 +547,112 @@ function CartPanel() {
     }
   }
 
-  if (!cart) return null;
+  if (!cart && !error) return null;
 
   return (
-    <Card as="section" className="settings-card">
+    <Card as="section">
       <CardHeader
         title="Kroger cart"
         actions={
-          cart.connected ? (
+          cart?.connected ? (
             <Button variant="outline" size="sm" onClick={disconnect}>
               Disconnect
             </Button>
           ) : undefined
         }
       />
-      {outcome && (
-        <Alert
-          variant={outcome.variant}
-          role="status"
-          className="mb-4 max-w-none"
-          action={
-            <Button variant="outline" size="sm" onClick={dismiss}>
-              Dismiss
-            </Button>
-          }
-        >
-          {outcome.text}
-        </Alert>
-      )}
-
-      {failure && <Alert variant="destructive" className="max-w-none">{failure}</Alert>}
-
-      {!cart.configured && (
-        <EmptyState
-          as="h3"
-          className="cart-off"
-          icon={<ShoppingCart aria-hidden="true" />}
-          title="Sending to a cart is switched off"
-          description={
-            <>
-              Prices work, but ordering needs one more setting. Set{" "}
-              <code>KROGER_REDIRECT_URI</code> to this app&rsquo;s callback address, and
-              register the same address on your Kroger app, then restart.
-            </>
-          }
-          // Guessed from the address bar here, because the server has no
-          // value to report - that is what "not configured" means.
-          actions={
-            <CallbackAddress
-              className="callback-address-action"
-              uri={`${window.location.origin}/api/cart/callback`}
-            />
-          }
-        />
-      )}
-
-      {cart.configured && !cart.connected && (
-        <>
-          <p className="page-note">
-            Prices are read with this server&rsquo;s own API key. A cart belongs to a
-            person, so ordering needs you to sign in to Kroger once and allow it. You
-            will be taken to Kroger, and back here afterwards.
-          </p>
-          <Button variant="primary" onClick={connect} disabled={connecting}>
-            {connecting ? "Taking you to Kroger…" : "Connect Kroger account"}
-          </Button>
-          {/* The one thing that goes wrong before the sign-in even starts.
-              Kroger compares this against the app's registered redirect URI
-              and refuses on its own page, so the browser never comes back and
-              nothing here can detect it - the address can only be put where
-              it is easy to check against. */}
-          <CallbackAddress
-            uri={cart.redirect_uri}
-            lede="Kroger refuses the sign-in on its own error page unless your Kroger app has this exact address registered as a redirect URI:"
+      <div className="flex flex-col gap-3">
+        {error && (
+          <LoadFailure
+            what="the Kroger cart"
+            message={error}
+            onRetry={reload}
+            showing={cart !== null}
+            // No mb-4: the column's gap spaces the notice.
+            className=""
+            inCard
           />
-        </>
-      )}
+        )}
 
-      {cart.connected && (
-        <div className="cart-connection">
-          <p className="connected">
-            Connected
-            {cart.connected_at && ` since ${formatWhen(new Date(cart.connected_at))}`}.
-          </p>
-          {cart.last_sent_at && (
-            <p className="page-note">
-              A list was last sent {formatWhen(new Date(cart.last_sent_at))}.
+        {outcome && (
+          <Alert
+            variant={outcome.variant}
+            role="status"
+            className="max-w-none"
+            action={
+              <Button variant="outline" size="sm" onClick={dismiss}>
+                Dismiss
+              </Button>
+            }
+          >
+            {outcome.text}
+          </Alert>
+        )}
+
+        {failure && <Alert variant="destructive" className="max-w-none">{failure}</Alert>}
+
+        {cart && !cart.configured && (
+          <>
+            <EmptyState
+              as="h3"
+              size="sm"
+              icon={<ShoppingCart aria-hidden="true" />}
+              title="Sending to a cart is switched off"
+              description={
+                <>
+                  Prices work, but ordering needs one more setting. Set{" "}
+                  <code>KROGER_REDIRECT_URI</code> to this app&rsquo;s callback address, and
+                  register the same address on your Kroger app, then restart.
+                </>
+              }
+            />
+            {/* Guessed from the address bar here, because the server has no
+                value to report - that is what "not configured" means. */}
+            <CallbackAddress uri={`${window.location.origin}/api/cart/callback`} />
+          </>
+        )}
+
+        {cart?.configured && !cart.connected && (
+          <>
+            <p className="m-0 text-sm text-muted-foreground">
+              Prices are read with this server&rsquo;s own API key. A cart belongs to a
+              person, so ordering needs you to sign in to Kroger once and allow it. You
+              will be taken to Kroger, and back here afterwards.
             </p>
-          )}
-          <p className="page-note">
-            Disconnecting stops this app from adding anything. Kroger keeps its own
-            record of what you allowed, which you can withdraw from your Kroger
-            account.
-          </p>
-        </div>
-      )}
+            <Button variant="primary" className="self-start" onClick={connect} disabled={connecting}>
+              {connecting ? "Taking you to Kroger…" : "Connect Kroger account"}
+            </Button>
+            {/* The one thing that goes wrong before the sign-in even starts.
+                Kroger compares this against the app's registered redirect URI
+                and refuses on its own page, so the browser never comes back and
+                nothing here can detect it - the address can only be put where
+                it is easy to check against. */}
+            <CallbackAddress
+              uri={cart.redirect_uri}
+              hint="Kroger refuses the sign-in on its own error page unless your Kroger app has this exact address registered as a redirect URI."
+            />
+          </>
+        )}
+
+        {cart?.connected && (
+          <div className="flex flex-col gap-1">
+            <p className="m-0 text-sm font-medium">
+              Connected
+              {cart.connected_at && ` since ${formatWhen(new Date(cart.connected_at))}`}.
+            </p>
+            {cart.last_sent_at && (
+              <p className="m-0 text-sm text-muted-foreground">
+                A list was last sent {formatWhen(new Date(cart.last_sent_at))}.
+              </p>
+            )}
+            <p className="m-0 text-sm text-muted-foreground">
+              Disconnecting stops this app from adding anything. Kroger keeps its own
+              record of what you allowed, which you can withdraw from your Kroger
+              account.
+            </p>
+          </div>
+        )}
+      </div>
     </Card>
   );
 }

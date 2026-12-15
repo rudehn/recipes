@@ -1,4 +1,4 @@
-import { Alert, Button, EmptyState } from "@rudehn/ui";
+import { Alert, Button, cn, EmptyState } from "@rudehn/ui";
 import { WifiOff } from "lucide-react";
 
 /**
@@ -34,6 +34,8 @@ export function LoadFailure({
   message,
   onRetry,
   showing,
+  className,
+  inCard = false,
 }: {
   /** What failed to load, as it reads after "Couldn't load": "your recipes". */
   what: string;
@@ -41,12 +43,23 @@ export function LoadFailure({
   onRetry: () => void;
   /** Whether the page still has data on screen from an earlier load. */
   showing: boolean;
+  /**
+   * The notice's spacing beside data still showing, in place of its gap
+   * below (`mb-4`); a page whose column spaces its children passes "".
+   */
+  className?: string;
+  /**
+   * Whether the failure fills a Card rather than a page: its title then sits
+   * a level below the card's own and at the card's size, as any EmptyState
+   * inside a Card does.
+   */
+  inCard?: boolean;
 }) {
   if (showing) {
     return (
       <Alert
         role="status"
-        className="mb-4 max-w-none"
+        className={cn(className ?? "mb-4", "max-w-none")}
         action={
           <Button variant="outline" size="sm" onClick={onRetry}>
             Try again
@@ -60,6 +73,8 @@ export function LoadFailure({
 
   return (
     <EmptyState
+      as={inCard ? "h3" : "h2"}
+      size={inCard ? "sm" : "md"}
       icon={<WifiOff aria-hidden="true" />}
       title={`Couldn't load ${what}`}
       description={`${asSentence(message)} Nothing has been lost.`}

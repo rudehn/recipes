@@ -2,10 +2,10 @@
  * The widths the app changes shape at.
  *
  * A media query cannot read a custom property, so these numbers are written
- * out in styles.css as well - the one duplication the token layer cannot
- * remove. layout.test.ts reads both files and fails if they drift, which is
- * the same trade the stylesheet already makes for the theme colour: state it
- * twice, then make disagreement loud.
+ * out in styles.css, and in app.css as the phone: variant, as well - the one
+ * duplication the token layer cannot remove. layout.test.ts reads those files
+ * and fails if they drift, which is the same trade the stylesheet already
+ * makes for the theme colour: state it twice, then make disagreement loud.
  *
  * More than one, because they answer different questions. PHONE is "does
  * this have a thumb and no room" - it moves navigation to the bottom of the

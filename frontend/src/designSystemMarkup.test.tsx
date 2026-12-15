@@ -73,6 +73,16 @@ describe("a design-system title", () => {
   });
 });
 
+describe("a card's header", () => {
+  // The recipe page sets Ingredients (a Stepper beside its title) next to
+  // Instructions (a title alone); both headers must be one control tall.
+  it("gives a lone title a control-tall header, so cards side by side line up", () => {
+    render(<CardHeader title="Instructions" />);
+    const header = screen.getByRole("heading", { name: "Instructions" }).parentElement?.parentElement;
+    expect(header).toHaveClass("min-h-(--control-height)", "items-center");
+  });
+});
+
 /**
  * A card's tags are Badges in a row of the card's own: the row's rules reach
  * each one as a child, and TagChips measures the name inside the first.
