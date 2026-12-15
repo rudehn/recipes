@@ -1,3 +1,4 @@
+import { Dialog } from "@rudehn/ui";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { api, imageUrl, type RecipeSummary } from "../api";
@@ -5,9 +6,10 @@ import { chipsThatFit } from "../chipFit";
 import { descriptionParagraphs } from "../description";
 import { EMPTY_SEARCH, toFilters, type Search } from "../recipeSearch";
 import { useAppliedSearch } from "../useAppliedSearch";
+import type { DialogPresence } from "../useDialogData";
 import { errorMessage, useLoad } from "../useLoad";
 import { RecipeSearchBox } from "./RecipeSearchBox";
-import { Chip, Chips, Modal } from "./ui";
+import { Chip, Chips } from "./ui";
 
 /** How many matches the picker shows before asking for a narrower search. */
 const PICKER_LIMIT = 20;
@@ -128,7 +130,9 @@ export function RecipePickerModal({
   title,
   onPick,
   onClose,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresence & {
   title: string;
   onPick: (recipe: RecipeSummary) => void;
   onClose: () => void;
@@ -162,12 +166,24 @@ export function RecipePickerModal({
     }
   }
 
-  // Escape, the focus trap and the focus restore belong to Modal.
+  const searchBox = useRef<HTMLInputElement>(null);
+
+  // Escape, the focus trap and the focus restore belong to the Dialog.
   return (
-    <Modal title={title} onClose={onClose}>
+    <Dialog
+      title={title}
+      className="recipe-picker-dialog"
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      onOpenChangeComplete={onOpenChangeComplete}
+      initialFocus={searchBox}
+    >
       <div className="modal-search">
         <RecipeSearchBox
-          autoFocus
+          inputRef={searchBox}
+          quietFocus
           search={search}
           onChange={setSearch}
           draft={draft}
@@ -198,6 +214,6 @@ export function RecipePickerModal({
           </p>
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

@@ -1,12 +1,13 @@
-import { useCallback, useMemo, useState } from "react";
+import { Dialog } from "@rudehn/ui";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { Link } from "react-router-dom";
 
 import { api, type CostLine } from "../api";
 import { useDebounced } from "../useDebounced";
+import type { DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { ProductImage } from "./ProductImage";
-import { Modal } from "./ui";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -28,7 +29,9 @@ export function ProductPickerModal({
   onClose,
   offerNone = true,
   ingredientKey,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresence & {
   line: Pick<CostLine, "key" | "name" | "product" | "hand_picked">;
   /** Null: the ingredient is not to be priced. */
   onPick: (productId: string | null) => void;
@@ -62,11 +65,21 @@ export function ProductPickerModal({
     return [current, ...found];
   }, [data, line.product]);
 
+  const searchBox = useRef<HTMLInputElement>(null);
+
   return (
-    <Modal title={`Product for “${line.name}”`} onClose={onClose}>
+    <Dialog
+      title={`Product for “${line.name}”`}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      onOpenChangeComplete={onOpenChangeComplete}
+      initialFocus={searchBox}
+    >
       <div className="modal-search">
         <input
-          autoFocus
+          ref={searchBox}
           aria-label="Search products"
           placeholder="Search this store…"
           value={query}
@@ -114,6 +127,6 @@ export function ProductPickerModal({
           </Link>
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }

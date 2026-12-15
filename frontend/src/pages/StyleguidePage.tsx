@@ -1,12 +1,10 @@
 import { Button } from "@rudehn/ui";
-import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
   Banner,
   Chip,
   Chips,
-  Modal,
   PageHead,
 } from "../components/ui";
 import tokenGroups, { type Token, type TokenGroup } from "virtual:design-tokens";
@@ -110,7 +108,6 @@ function Section({
 
 export default function StyleguidePage() {
   const groups = tokenGroups;
-  const [modalOpen, setModalOpen] = useState(false);
 
   return (
     <>
@@ -141,27 +138,6 @@ export default function StyleguidePage() {
             </Button>
           </Banner>
         </div>
-      </Section>
-
-      <Section
-        title="Modal"
-        note="Focus moves in on open, is trapped while open, and returns to the trigger on close."
-      >
-        <div className="sg-row">
-          <Button variant="outline" onClick={() => setModalOpen(true)}>
-            Open a dialog
-          </Button>
-        </div>
-        {modalOpen && (
-          <Modal title="A dialog" onClose={() => setModalOpen(false)}>
-            <div className="modal-list">
-              <p className="modal-note">
-                Tab cycles inside this dialog. Escape closes it, and focus goes back
-                to the button that opened it.
-              </p>
-            </div>
-          </Modal>
-        )}
       </Section>
 
       {groups.map((group) => (

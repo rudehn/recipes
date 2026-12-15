@@ -22,12 +22,4 @@ describe("StyleguidePage", () => {
     expect(screen.getByRole("heading", { name: "Danger" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Radius" })).toBeInTheDocument();
   });
-
-  it("opens the dialog it documents", async () => {
-    const { user } = renderInRouter(<StyleguidePage />);
-
-    await user.click(screen.getByRole("button", { name: "Open a dialog" }));
-
-    expect(await screen.findByRole("dialog", { name: "A dialog" })).toBeInTheDocument();
-  });
 });

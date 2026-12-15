@@ -196,13 +196,13 @@ describe("RecipePickerModal", () => {
   it("closes on the close button, the backdrop, and Escape", async () => {
     mockBackend({ "GET /api/recipes": page([curry]) });
     const onClose = vi.fn();
-    const { user, container } = renderPicker({ onClose });
+    const { user } = renderPicker({ onClose });
     await screen.findByRole("button", { name: /Weeknight chicken curry/ });
 
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    await user.click(container.querySelector(".modal-backdrop")!);
+    await user.click(document.body);
     expect(onClose).toHaveBeenCalledTimes(2);
 
     await user.keyboard("{Escape}");
@@ -272,16 +272,16 @@ describe("RecipePickerModal", () => {
     // The backdrop closes on click; the dialog on top of it must not.
     mockBackend({ "GET /api/recipes": page([curry]) });
     const onClose = vi.fn();
-    const { user, container } = renderPicker({ onClose });
+    const { user } = renderPicker({ onClose });
     await screen.findByRole("button", { name: /Weeknight chicken curry/ });
 
-    await user.click(container.querySelector(".modal")!);
+    await user.click(screen.getByRole("dialog"));
 
     expect(onClose).not.toHaveBeenCalled();
   });
 
   it("stops listening for Escape once it is gone", async () => {
-    // The listener is on window, so a leaked one would close the next modal.
+    // A listener left behind would close the next dialog.
     mockBackend({ "GET /api/recipes": page([curry]) });
     const onClose = vi.fn();
     const { user, unmount } = renderPicker({ onClose });
@@ -293,13 +293,14 @@ describe("RecipePickerModal", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("is a dialog assistive tech can name", async () => {
+  it("is a dialog assistive tech can name, with the page behind it hidden", async () => {
     mockBackend({ "GET /api/recipes": page([curry]) });
-    renderPicker();
+    const { container } = renderPicker();
 
-    const dialog = await screen.findByRole("dialog", { name: "Add to dinner" });
+    await screen.findByRole("dialog", { name: "Add to dinner" });
 
-    expect(dialog).toHaveAttribute("aria-modal", "true");
+    // Modal: what is behind it is out of reach until it closes.
+    expect(container).toHaveAttribute("aria-hidden", "true");
   });
 
   it("moves focus to the box the cook came here to type in", async () => {

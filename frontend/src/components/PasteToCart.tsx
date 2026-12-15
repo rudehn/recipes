@@ -10,6 +10,7 @@ import {
   type PastePlan,
 } from "../api";
 import { CART_PROBLEM_LABELS, unsizedLabel } from "../issues";
+import { useDialogData } from "../useDialogData";
 import { errorMessage } from "../useLoad";
 import { CartStepper } from "./CartStepper";
 import { ProductImage } from "./ProductImage";
@@ -75,6 +76,7 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
   const [modality, setModality] = useState<Modality>("DELIVERY");
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState<PastedLine | null>(null);
+  const { data: pickingShown, dialog: pickerDialog } = useDialogData(picking);
 
   function edit(next: string) {
     setText(next);
@@ -263,16 +265,17 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
         </Button>
       </div>
 
-      {picking && (
+      {pickingShown && (
         <ProductPickerModal
-          line={picking}
+          {...pickerDialog}
+          line={pickingShown}
           offerNone={false}
           onPick={(productId) => {
-            const line = picking;
+            const line = pickingShown;
             if (productId) void choose(line, () => api.setMatch(line.key, productId));
           }}
           onForget={() => {
-            const line = picking;
+            const line = pickingShown;
             void choose(line, () => api.forgetMatch(line.key));
           }}
           onClose={() => setPicking(null)}

@@ -12,8 +12,9 @@
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { resolve } from "node:path";
 
-import { Button, Card, CardHeader, EmptyState, Fieldset, Input, Textarea } from "@rudehn/ui";
+import { Button, Card, CardHeader, Dialog, EmptyState, Fieldset, Input, Textarea } from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
@@ -37,6 +38,31 @@ describe("a design-system title", () => {
       </Card>,
     );
     expect(screen.getByRole("heading", { name: "Pantry" })).toHaveClass("tracking-tight");
+  });
+});
+
+/**
+ * The old dialog's own rules put its words on the header's edges, scrolling
+ * inside it, and kept a phone sheet's last row clear of the home indicator.
+ * The design system's Dialog does all three itself.
+ */
+describe("a dialog", () => {
+  it("is a sheet on a phone, its last row clear of the home indicator", async () => {
+    render(<Dialog open title="Merge">Words</Dialog>);
+    const dialog = await screen.findByRole("dialog", { name: "Merge" });
+    expect(dialog.className).toContain("max-sm:pb-[calc(var(--space-6)+env(safe-area-inset-bottom))]");
+    expect(readFileSync(resolve(process.cwd(), "index.html"), "utf8")).toMatch(/name="viewport"[^>]*viewport-fit=cover/);
+  });
+
+  it("scrolls its words inside the dialog, on the header's edges", async () => {
+    render(<Dialog open title="Merge">Words</Dialog>);
+    const body = (await screen.findByText("Words")).closest('[data-slot="dialog-body"]');
+    expect(body).toHaveClass("overflow-y-auto", "px-6");
+  });
+
+  it("titles itself with the class the old heading rule steps around", async () => {
+    render(<Dialog open title="Merge">Words</Dialog>);
+    expect(await screen.findByRole("heading", { name: "Merge" })).toHaveClass("tracking-tight");
   });
 });
 

@@ -329,6 +329,40 @@ describe("PlannerPage", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
       });
 
+      it("closes cleanly when what opened it is gone", async () => {
+        // Removing the meal takes its card, and the button that opened the
+        // sheet, with it: focus has nowhere of its own to go back to.
+        setViewportWidth(375);
+        const errors = vi.spyOn(console, "error");
+        const meal = plannedMeal({ entry_id: 3, plan_date: "2026-07-30", recipe: curry });
+        let meals = [meal];
+        mockBackend({
+          "GET /api/meal-plan": () => meals,
+          "DELETE /api/meal-plan/:id": () => {
+            meals = [];
+          },
+        });
+        const { user } = renderApp("/planner");
+
+        await user.click(await screen.findByRole("button", { name: "Weeknight chicken curry" }));
+        await user.click(
+          within(await sheet("Thursday dinner")).getByRole("button", { name: "Remove from Thursday" }),
+        );
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        await waitFor(() =>
+          expect(
+            screen.queryByRole("button", { name: "Weeknight chicken curry" }),
+          ).not.toBeInTheDocument(),
+        );
+        const active = document.activeElement;
+        expect(
+          active === document.body || document.querySelector(".planner-page")!.contains(active),
+        ).toBe(true);
+        expect(errors).not.toHaveBeenCalled();
+        errors.mockRestore();
+      });
+
       it("makes a label from the sheet and puts it on the meal", async () => {
         setViewportWidth(375);
         const meal = plannedMeal({ entry_id: 3, plan_date: "2026-07-30", recipe: curry });
@@ -654,6 +688,27 @@ describe("PlannerPage", () => {
           await user.click(button);
         }
         expect(within(dialog).queryByRole("group", { name: "Day" })).not.toBeInTheDocument();
+      });
+
+      it("opens the picks sheet on its search, without dropping its suggestions over the picks", async () => {
+        setViewportWidth(375);
+        mockBackend({
+          "GET /api/meal-plan": [],
+          "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
+          "GET /api/recipes/searches": [],
+        });
+        const { user } = renderApp("/planner");
+        await screen.findByText("Jul 27 – Aug 2, 2026");
+
+        await user.click(screen.getByRole("button", { name: "Picks" }));
+        const picks = await sheet("Picks");
+
+        const search = within(picks).getByRole("combobox", { name: "Search recipes" });
+        await waitFor(() => expect(search).toHaveFocus());
+        // Long enough for the recent searches to have been asked for and shown.
+        await new Promise((done) => setTimeout(done, 50));
+        expect(search).toHaveAttribute("aria-expanded", "false");
+        expect(within(picks).queryByText(/Searches you open a recipe from/)).not.toBeInTheDocument();
       });
 
       it("places a pick on a day and meal from the picks sheet", async () => {

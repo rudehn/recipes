@@ -1,4 +1,4 @@
-import { Button, Card, CardHeader, EmptyState, Switch } from "@rudehn/ui";
+import { Button, Card, CardHeader, Dialog, DialogClose, EmptyState, Switch } from "@rudehn/ui";
 import { Carrot } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -18,12 +18,13 @@ import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { Banner, Modal, PageHead } from "../components/ui";
+import { Banner, PageHead } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
 import { useAction } from "../useAction";
 import { useAutoGrow } from "../useAutoGrow";
+import { useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -84,6 +85,13 @@ export default function IngredientPage() {
   // Set by the merge that brought the owner here, so the banner can offer
   // to take it back.
   const merged = (location.state as { merged?: Merged } | null)?.merged ?? null;
+
+  // Each dialog keeps what it shows while it slides out.
+  const productDialog = useDialogData(choosing === "product");
+  const foodDialog = useDialogData(choosing !== "product" && choosing);
+  const mergeDialog = useDialogData(merging);
+  const rereadDialog = useDialogData(rereads);
+  const unmergeDialog = useDialogData(unmerging);
 
   // Opened under a merged-away name: show the target's address, so a link
   // copied from here is the one that keeps working.
@@ -156,7 +164,9 @@ export default function IngredientPage() {
 
   const staple = data.staple;
   const standing = data.product;
-  const changedReads = (rereads ?? []).filter(
+  const choosingFood = foodDialog.data;
+  const unmergingShown = unmergeDialog.data;
+  const changedReads = (rereadDialog.data ?? []).filter(
     (r) =>
       r.after.name !== r.before.name || r.after.quantity !== r.before.quantity || r.after.unit !== r.before.unit,
   );
@@ -440,8 +450,9 @@ export default function IngredientPage() {
         </Button>
       </div>
 
-      {choosing === "product" && standing && (
+      {productDialog.data && standing && (
         <ProductPickerModal
+          {...productDialog.dialog}
           line={{
             key: data.key,
             name: data.name,
@@ -453,17 +464,19 @@ export default function IngredientPage() {
           onClose={() => setChoosing(null)}
         />
       )}
-      {choosing !== null && choosing !== "product" && (
+      {choosingFood && (
         <FoodPickerModal
-          line={{ key: choosing.key, name: foodLabel(data.name, choosing), food: choosing.food }}
-          onPick={(chosen) => change(() => api.chooseFood(choosing.key, chosen?.fdc_id ?? null))}
+          {...foodDialog.dialog}
+          line={{ key: choosingFood.key, name: foodLabel(data.name, choosingFood), food: choosingFood.food }}
+          onPick={(chosen) => change(() => api.chooseFood(choosingFood.key, chosen?.fdc_id ?? null))}
           onClose={() => setChoosing(null)}
         />
       )}
-      {merging && (
+      {mergeDialog.data && (
         <MergeDialog
+          {...mergeDialog.dialog}
           ingredient={data}
-          pair={merging === "pick" ? undefined : merging}
+          pair={mergeDialog.data === "pick" ? undefined : mergeDialog.data}
           onClose={() => setMerging(null)}
           onMerged={(done) => {
             setMerging(null);
@@ -474,25 +487,16 @@ export default function IngredientPage() {
           }}
         />
       )}
-      {rereads && (
-        <Modal title="Read the lines again" onClose={() => setRereads(null)}>
-          <div className="modal-body">
-            <ul className="reread-list">
-              {rereads.map((r) => {
-                const changed = changedReads.includes(r);
-                return (
-                  <li key={r.id}>
-                    <span className="before">{lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.before })}</span>
-                    {changed ? (
-                      <span className="after">→ {lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.after })}</span>
-                    ) : (
-                      <span className="unchanged">unchanged</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="modal-actions">
+      {rereadDialog.data && (
+        <Dialog
+          title="Read the lines again"
+          {...rereadDialog.dialog}
+          onOpenChange={(open) => {
+            if (!open) setRereads(null);
+          }}
+          footer={
+            <>
+              <DialogClose render={<Button variant="outline">Cancel</Button>} />
               <Button
                 variant="primary"
                 disabled={changedReads.length === 0}
@@ -504,24 +508,40 @@ export default function IngredientPage() {
               >
                 Save changes
               </Button>
-              <Button variant="outline" onClick={() => setRereads(null)}>Cancel</Button>
-            </div>
-          </div>
-        </Modal>
+            </>
+          }
+        >
+          <ul className="reread-list">
+            {rereadDialog.data.map((r) => {
+              const changed = changedReads.includes(r);
+              return (
+                <li key={r.id}>
+                  <span className="before">{lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.before })}</span>
+                  {changed ? (
+                    <span className="after">→ {lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.after })}</span>
+                  ) : (
+                    <span className="unchanged">unchanged</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Dialog>
       )}
-      {unmerging && (
-        <Modal title={`Unmerge ${unmerging.name}?`} onClose={() => setUnmerging(null)}>
-          <div className="modal-body">
-            <p>
-              “{unmerging.name}” goes back to being its own ingredient, with its own grocery line. It
-              starts fresh: an automatic product, and its default food if it has one. What moved to{" "}
-              {data.name} stays with it.
-            </p>
-            <div className="modal-actions">
+      {unmergingShown && (
+        <Dialog
+          title={`Unmerge ${unmergingShown.name}?`}
+          {...unmergeDialog.dialog}
+          onOpenChange={(open) => {
+            if (!open) setUnmerging(null);
+          }}
+          footer={
+            <>
+              <DialogClose render={<Button variant="outline">Cancel</Button>} />
               <Button
                 variant="primary"
                 onClick={() => {
-                  const going = unmerging;
+                  const going = unmergingShown;
                   setUnmerging(null);
                   // The banner offers to undo a merge; once any name is unmerged it
                   // may be stale, so drop it.
@@ -533,10 +553,15 @@ export default function IngredientPage() {
               >
                 Unmerge
               </Button>
-              <Button variant="outline" onClick={() => setUnmerging(null)}>Cancel</Button>
-            </div>
-          </div>
-        </Modal>
+            </>
+          }
+        >
+          <p>
+            “{unmergingShown.name}” goes back to being its own ingredient, with its own grocery line. It
+            starts fresh: an automatic product, and its default food if it has one. What moved to{" "}
+            {data.name} stays with it.
+          </p>
+        </Dialog>
       )}
     </div>
   );

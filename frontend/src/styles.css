@@ -95,7 +95,6 @@
   --legacy-note-line: #9a6b00;
 
   /* ---------- Overlays ---------- */
-  --legacy-scrim: color-mix(in srgb, var(--legacy-ink) 45%, transparent);
   /* The sticky topbar, translucent over whatever scrolls beneath it. */
   --legacy-bg-blur: color-mix(in srgb, var(--legacy-bg) 92%, transparent);
   --legacy-placeholder-fill: linear-gradient(135deg, #f3e7d3, #ecd9c3);
@@ -196,9 +195,8 @@
   --legacy-z-overlay: 10;
   --legacy-z-topbar: 20;
   /* Above the topbar, because on a short phone screen the two can meet, and
-     below the modal, because a dialog is the thing being answered. */
+     below a dialog, because a dialog is the thing being answered. */
   --legacy-z-hint: 30;
-  --legacy-z-modal: 50;
 
   /* ---------- Content measure ---------- */
   --legacy-width-page: 1120px;
@@ -276,10 +274,6 @@
     --legacy-note-ink: #241a00;
     --legacy-note-line: #e8b53a;
 
-    /* Deliberately not derived from --legacy-ink the way the light theme does it:
-       --legacy-ink is nearly white here, and a scrim whose job is to darken the page
-       behind a dialog cannot follow the text colour. */
-    --legacy-scrim: color-mix(in srgb, #000 62%, transparent);
     --legacy-placeholder-fill: linear-gradient(135deg, #2f2820, #3a3122);
 
     /* Black and far stronger: a 6% warm brown is invisible on this ground. */
@@ -3348,20 +3342,18 @@ body.has-install-hint .page {
 /* Move to… and Copy to…, side by side across the sheet. */
 .meal-sheet-place button { flex: 1; }
 
-.meal-sheet-remove {
-  display: flex;
-  padding-top: var(--legacy-space-12);
-  border-top: 1px solid var(--legacy-line-soft);
-}
-
-.meal-sheet-remove button,
-.place-sheet-actions button { flex: 1; }
+/* The sheets' last word, the width of the footer they end in. */
+.meal-sheet-remove,
+.place-sheet-place { flex: 1; }
 
 .meal-sheet-back { margin-top: var(--legacy-space-12); }
 
 /* The Picks panel as a sheet: the sheet is already its surface and border.
-   It keeps one height while a search narrows, like the recipe picker. */
-.modal:has(.picks-sheet-body) { height: min(88vh, 640px); }
+   It keeps one height while a search narrows, like the recipe picker, its
+   body filling what the title leaves. */
+.picks-sheet-dialog { height: min(88vh, 640px); }
+
+.picks-sheet-dialog > [data-slot="dialog-body"] { flex: 1; }
 
 .picks-sheet-body .picks-panel {
   padding: 0;
@@ -3437,73 +3429,28 @@ body.has-install-hint .page {
   color: var(--legacy-danger);
 }
 
-.place-sheet-actions {
-  display: flex;
-  margin-top: var(--legacy-space-12);
-}
+/* ---------- Dialog contents ---------- */
 
-/* ---------- Modal ---------- */
+/* A picker's search, above its list. */
+.modal-search { padding-bottom: var(--legacy-space-12); }
 
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--legacy-scrim);
-  display: grid;
-  place-items: center;
-  z-index: var(--legacy-z-modal);
-  padding: var(--legacy-space-20);
-}
-
-.modal {
-  background: var(--legacy-surface);
-  border-radius: var(--legacy-radius-md);
-  box-shadow: var(--legacy-shadow-lift);
-  width: min(460px, 100%);
-  max-height: 76vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.modal header {
-  padding: var(--legacy-space-20) var(--legacy-space-20) var(--legacy-space-12);
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-12);
-}
-
-.modal header h3 { flex: 1; }
-
-.modal .modal-search {
-  padding: 0 var(--legacy-space-20) var(--legacy-space-12);
-}
-
-.modal .modal-search input { width: 100%; }
+.modal-search input { width: 100%; }
 
 /* The recipe picker holds its height while its matches narrow, rather than
    shrinking under the search's suggestions - which it would cut short - and
-   jumping about the screen with every letter typed. */
-.modal:has(.modal-search .recipe-search) { height: min(76vh, 640px); }
+   jumping about the screen with every letter typed. Its body fills what the
+   title leaves, so the suggestions have that room to drop into. */
+.recipe-picker-dialog { height: min(76vh, 640px); }
 
-.modal:has(.modal-search .recipe-search) .modal-list { flex: 1; }
+.recipe-picker-dialog > [data-slot="dialog-body"] { flex: 1; }
 
-.modal .modal-list {
-  overflow-y: auto;
-  padding: 0 var(--legacy-space-12) var(--legacy-space-16);
-}
+/* A picker's rows reach past the body's edges by their own padding, so
+   their words line up with the title and the search, and a row's hover
+   reaches nearer the dialog's edge. */
+.modal-list { margin-inline: calc(-1 * var(--legacy-space-10)); }
 
-/* What a dialog says when it is more than a list - the merge preview, the
-   lines read again, the unmerge question - on the header's edges, scrolling
-   inside the dialog when it runs long. On a phone the dialog is a sheet
-   against the bottom edge, so its answers keep clear of the home indicator. */
-.modal .modal-body {
-  overflow-y: auto;
-  padding: 0 var(--legacy-space-20) max(var(--legacy-space-20), env(safe-area-inset-bottom));
-}
-
-.modal-body > :first-child { margin-top: 0; }
-
-.modal-body .modal-note { padding-inline: 0; }
+/* A note on its own in the body, rather than one of a list's rows. */
+:not(.modal-list) > .modal-note { padding-inline: 0; }
 
 .modal-recipe {
   display: flex;
@@ -4630,9 +4577,9 @@ body.has-install-hint .page {
 
 /* What else a shared choice changes, said before it is made. Above the search,
    on the search field's own edges. */
-.modal .modal-reach {
+.modal-reach {
   margin: 0;
-  padding: 0 var(--legacy-space-20) var(--legacy-space-12);
+  padding-bottom: var(--legacy-space-12);
   font-size: var(--legacy-text-sm);
   color: var(--legacy-muted);
 }
@@ -4814,10 +4761,6 @@ body.has-install-hint .page {
 .ingredient-lines .recipe { color: var(--legacy-muted); font-size: var(--legacy-text-sm); }
 
 .merged-name { display: inline-flex; align-items: center; gap: var(--legacy-space-6); margin-right: var(--legacy-space-8); }
-
-/* The answer buttons at the foot of a dialog: the merge, the unmerge, the
-   saving of lines read again. */
-.modal-actions { display: flex; flex-wrap: wrap; gap: var(--legacy-space-8); margin-top: var(--legacy-space-16); }
 
 .ingredient-merge { margin-top: var(--legacy-space-20); }
 
@@ -5690,25 +5633,6 @@ body.has-install-hint .page {
   .image-drop img { width: 120px; }
 
   .form-actions :is(button, a) { flex: 1; }
-
-  /* ------------------------------------------------------------ modal --- */
-
-  /*
-   * The picker is the whole screen while it is open rather than a card
-   * floating in the middle of one: a phone has no room to show a dialog and
-   * its context at once, and a sheet rising from the edge the thumb is at is
-   * both easier to reach and easier to dismiss.
-   */
-  .modal-backdrop {
-    padding: 0;
-    place-items: end stretch;
-  }
-
-  .modal {
-    width: 100%;
-    max-height: 88vh;
-    border-radius: var(--legacy-radius-md) var(--legacy-radius-md) 0 0;
-  }
 
   /* ------------------------------------------------------------ misc --- */
 

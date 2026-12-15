@@ -395,23 +395,6 @@ describe("a tap", () => {
  * header's edges, which on a phone also keeps its answers clear of the home
  * indicator.
  */
-describe("a dialog's own words", () => {
-  const body = /\.modal \.modal-body\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-
-  it("sit on the header's edges", () => {
-    expect(css).toMatch(/\.modal header\s*\{[^}]*padding:[^;]*var\(--legacy-space-20\)/);
-    expect(body).toMatch(/padding:\s*0 var\(--legacy-space-20\)/);
-  });
-
-  it("keep their answers clear of the home indicator", () => {
-    expect(body).toContain("env(safe-area-inset-bottom)");
-  });
-
-  it("scroll inside the dialog when they run long", () => {
-    expect(body).toMatch(/overflow-y:\s*auto/);
-  });
-});
-
 /**
  * An ingredient's page lays each panel out as a grid, and a grid stretches
  * what it holds: "Keep stocked" and "Stop keeping stocked" were drawn as
@@ -570,6 +553,10 @@ describe("the old stylesheet's custom properties", () => {
  * preflight is turned on.
  */
 describe("design-system markup beside the old element rules", () => {
+  it("has no rule left for the old dialog", () => {
+    expect(css).not.toMatch(/\.modal(?:-backdrop)?(?![\w-])/);
+  });
+
   it("leaves a design-system Button's press to the Button", () => {
     expect(css).toContain(
       String.raw`:where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active`,

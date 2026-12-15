@@ -15,6 +15,7 @@ import { formatQuantity } from "../quantity";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
 import { recipeSteps } from "../steps";
 import { useAction } from "../useAction";
+import { useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -72,6 +73,9 @@ export default function RecipeDetailPage() {
   const [explaining, setExplaining] = useState(() => nutritionLine !== null);
   const [choosingFor, setChoosingFor] = useState<NutritionLine | null>(null);
   const [pricingFor, setPricingFor] = useState<CostLine | null>(null);
+  // Each picker keeps its line while it slides out.
+  const foodDialog = useDialogData(choosingFor);
+  const productDialog = useDialogData(pricingFor);
   const nutritionSection = useRef<HTMLDetailsElement | null>(null);
   const action = useAction();
   // Cook-time scaling of the displayed ingredient amounts.
@@ -151,20 +155,23 @@ export default function RecipeDetailPage() {
   }
 
   async function chooseFood(food: FoodChoice | null) {
-    const line = choosingFor!;
+    const line = foodDialog.data;
+    if (!line) return;
     setChoosingFor(null);
     if (await action.run(() => api.chooseFood(line.key, food?.fdc_id ?? null))) reloadNutrition();
   }
 
   /** Pin a product, or say the ingredient is not to be priced. The grocery list's correction. */
   async function pickProduct(productId: string | null) {
-    const line = pricingFor!;
+    const line = productDialog.data;
+    if (!line) return;
     setPricingFor(null);
     if (await action.run(() => api.setMatch(line.key, productId))) reloadCost();
   }
 
   async function forgetProduct() {
-    const line = pricingFor!;
+    const line = productDialog.data;
+    if (!line) return;
     setPricingFor(null);
     if (await action.run(() => api.forgetMatch(line.key))) reloadCost();
   }
@@ -436,20 +443,22 @@ export default function RecipeDetailPage() {
         />
       )}
 
-      {pricingFor && (
+      {productDialog.data && (
         <ProductPickerModal
-          line={pricingFor}
-          ingredientKey={pricingFor.key}
+          {...productDialog.dialog}
+          line={productDialog.data}
+          ingredientKey={productDialog.data.key}
           onPick={pickProduct}
           onForget={forgetProduct}
           onClose={() => setPricingFor(null)}
         />
       )}
 
-      {choosingFor && (
+      {foodDialog.data && (
         <FoodPickerModal
-          line={choosingFor}
-          ingredientKey={choosingFor.ingredient_key}
+          {...foodDialog.dialog}
+          line={foodDialog.data}
+          ingredientKey={foodDialog.data.ingredient_key}
           recipeId={recipe.id}
           onPick={chooseFood}
           onClose={() => setChoosingFor(null)}

@@ -1,5 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import type { ChangeEvent, KeyboardEvent, ReactNode, Ref } from "react";
 
 import { api } from "../api";
 import type { RecentSearch, SearchSuggestions } from "../api";
@@ -76,7 +76,8 @@ export function RecipeSearchBox({
   draft,
   onDraft,
   onChooseRecipe,
-  autoFocus,
+  inputRef,
+  quietFocus: quietFirstFocus,
   placeholder = "Search recipes, tags or ingredients…",
 }: {
   search: Search;
@@ -86,8 +87,13 @@ export function RecipeSearchBox({
   onDraft: (text: string) => void;
   /** A recipe chosen from the suggestions, for the page to open, plan or pick. */
   onChooseRecipe: (id: number) => void;
-  /** Takes focus when it appears, for a dialog opened to search. */
-  autoFocus?: boolean;
+  /** The box's own field, for a dialog opened to search to give its first focus to. */
+  inputRef?: Ref<HTMLInputElement>;
+  /**
+   * The box's first focus is given, not the reader's doing, as a dialog
+   * opened to search gives it.
+   */
+  quietFocus?: boolean;
   /** What an empty box says, shorter where the box is narrow. */
   placeholder?: string;
 }) {
@@ -102,11 +108,12 @@ export function RecipeSearchBox({
   const list = useRef<HTMLUListElement>(null);
   // A press inside the dropdown is about to pick a row; see onBlur.
   const pressingList = useRef(false);
-  // The focus autoFocus gives was not the reader's doing: the box waits for
+  useImperativeHandle(inputRef, () => input.current!, []);
+  // A focus given by a dialog was not the reader's doing: the box waits for
   // them to type or click before it offers anything over what is below it,
   // and an Escape straight away is still the dialog's. Until then any focus
   // is quiet, since development StrictMode gives the field its focus twice.
-  const quietFocus = useRef(autoFocus ?? false);
+  const quietFocus = useRef(quietFirstFocus ?? false);
   const listId = useId();
 
   const typed = draft.trim();
@@ -289,7 +296,10 @@ export function RecipeSearchBox({
       }
       case "Escape":
         if (open) {
+          // Spent here: the dialog the box sits in closes on an Escape that
+          // reaches the document.
           e.preventDefault();
+          e.stopPropagation();
           close();
         }
         break;
@@ -395,7 +405,6 @@ export function RecipeSearchBox({
         ))}
         <input
           ref={input}
-          autoFocus={autoFocus}
           role="combobox"
           aria-label="Search recipes"
           aria-autocomplete="list"

@@ -1,5 +1,5 @@
-import { Button } from "@rudehn/ui";
-import { useCallback, useMemo, useState, type Ref } from "react";
+import { Button, Dialog } from "@rudehn/ui";
+import { useCallback, useMemo, useRef, useState, type Ref } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -11,8 +11,8 @@ import {
 } from "../api";
 import { ISSUE_LABELS } from "../issues";
 import { useDebounced } from "../useDebounced";
+import type { DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
-import { Modal } from "./ui";
 
 /** The reasons whose fix is editing the recipe line rather than choosing a food. */
 const RECIPE_SIDE: ReadonlySet<NutritionIssue> = new Set<NutritionIssue>([
@@ -237,7 +237,9 @@ export function FoodPickerModal({
   ingredientKey,
   onPick,
   onClose,
-}: {
+  open = true,
+  onOpenChangeComplete,
+}: DialogPresence & {
   line: Pick<NutritionLine, "key" | "name" | "food">;
   /** The recipe the picker was opened from, which is not an "other" recipe. Absent on an ingredient's own page. */
   recipeId?: number;
@@ -271,8 +273,18 @@ export function FoodPickerModal({
     const rest = (data ?? []).filter((food) => food.fdc_id !== current?.fdc_id);
     return current ? [current, ...rest] : rest;
   }, [data, line.food]);
+  const searchBox = useRef<HTMLInputElement>(null);
+
   return (
-    <Modal title={`Food for “${line.name}”`} onClose={onClose}>
+    <Dialog
+      title={`Food for “${line.name}”`}
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      onOpenChangeComplete={onOpenChangeComplete}
+      initialFocus={searchBox}
+    >
       {uses && (
         <p className="modal-reach">
           {others.length === 0
@@ -285,7 +297,7 @@ export function FoodPickerModal({
       )}
       <div className="modal-search">
         <input
-          autoFocus
+          ref={searchBox}
           aria-label="Search foods"
           placeholder="Search USDA foods…"
           value={query}
@@ -325,6 +337,6 @@ export function FoodPickerModal({
           </Link>
         )}
       </div>
-    </Modal>
+    </Dialog>
   );
 }
