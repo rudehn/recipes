@@ -3870,57 +3870,6 @@ body.has-install-hint .page {
   color: var(--legacy-muted);
 }
 
-/* An address that has to match another one exactly, so it gets a line of its
-   own rather than sitting inside a sentence. It scrolls rather than wrapping:
-   a URL broken across two lines reads as though the break were part of it,
-   which is the one misreading this block exists to prevent. */
-.callback-address {
-  margin-top: var(--legacy-space-12);
-}
-
-/* The address as the cart-off empty state's action. The row's gap already
-   spaces it from the sentence above. The row is as wide as its widest item,
-   and an address that never wraps would make it wider than the card, so the
-   address is held to the empty state's own width (its container) and
-   scrolls inside that instead. */
-.cart-off { container-type: inline-size; }
-
-.callback-address-action {
-  margin-top: 0;
-  max-width: 100cqi;
-}
-
-.callback-address .section-note {
-  margin-bottom: var(--legacy-space-8);
-}
-
-.callback-address code {
-  display: block;
-  overflow-x: auto;
-  white-space: nowrap;
-  padding: var(--legacy-space-8) var(--legacy-space-10);
-  /* --legacy-bg against the card's own ground, so it reads as inset. */
-  background: var(--legacy-bg);
-  border: 1px solid var(--legacy-line-soft);
-  border-radius: var(--legacy-radius-sm);
-  font-size: var(--legacy-text-sm);
-  -webkit-user-select: all;
-  user-select: all;
-}
-
-.cart-connection {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-4);
-}
-
-.cart-connection .connected {
-  margin: 0;
-  font-weight: var(--legacy-weight-semibold);
-}
-
-.cart-connection .page-note { margin: 0; }
-
 /* The price and the picture of what it buys, side by side. */
 .priced {
   display: flex;

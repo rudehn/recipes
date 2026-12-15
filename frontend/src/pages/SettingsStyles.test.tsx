@@ -10,7 +10,7 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { Store } from "../api";
+import type { CartStatus, Store } from "../api";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
 import { cartStatus } from "../test/fixtures";
 import { renderApp } from "../test/render";
@@ -152,10 +152,48 @@ describe("the Labels card", () => {
   });
 });
 
+/** The Kroger cart card, once its heading is on screen. */
+async function cartCard() {
+  return (await screen.findByRole("heading", { name: "Kroger cart" })).closest("section")!;
+}
+
+describe("the Kroger cart card", () => {
+  const pricingOn = { "GET /api/pricing/status": { enabled: true, store: null }, "GET /api/labels": labels };
+
+  it.each<[string, string, CartStatus, string | RegExp]>([
+    ["not configured", "/settings", cartStatus({ configured: false }), "Sending to a cart is switched off"],
+    ["configured and not connected", "/settings", cartStatus(), "Connect Kroger account"],
+    [
+      "connected with a last send",
+      "/settings",
+      cartStatus({
+        connected: true,
+        connected_at: "2026-07-01T15:00:00Z",
+        last_sent_at: "2026-07-28T17:30:00Z",
+      }),
+      /A list was last sent/,
+    ],
+    [
+      "the sign-in just connected",
+      "/settings?kroger=connected",
+      cartStatus({ connected: true, connected_at: "2026-07-29T15:42:00Z" }),
+      /your kroger account is connected/i,
+    ],
+    ["a stale sign-in", "/settings?kroger=stale", cartStatus(), /took too long/i],
+  ])("draws with no old class, and no browser margins, %s", async (_, path, cart, shown) => {
+    mockBackend({ ...pricingOn, "GET /api/cart/status": cart });
+    renderApp(path);
+    await screen.findByText(shown);
+
+    const card = await cartCard();
+    expect(oldClassesIn(card)).toEqual([]);
+    expectNoBrowserMargins(card);
+  });
+});
+
 describe("the Settings page", () => {
-  // The allow-list shrinks as each card moves: to these after Task 4, and to
-  // ["page-header"] (the page frame's, Phase 9) after Task 5.
-  it("renders no old class but the ones its unmoved cards still own", async () => {
+  /** Settings with every card it can show: pricing on, a cart to connect, labels. */
+  async function wholePage() {
     mockBackend({
       "GET /api/pricing/status": { enabled: true, store: null },
       "GET /api/cart/status": cartStatus(),
@@ -165,8 +203,16 @@ describe("the Settings page", () => {
 
     await screen.findByRole("heading", { name: "Kroger cart" });
     await screen.findByText("Dad");
-    expect(oldClassesIn(screen.getByRole("main"))).toEqual(
-      ["callback-address", "page-header", "page-note", "section-note"],
-    );
+    return screen.getByRole("main");
+  }
+
+  // The allow-list is what the page frame still owns (Phase 9), now that
+  // every card has moved.
+  it("renders no old class but the ones its unmoved frame still owns", async () => {
+    expect(oldClassesIn(await wholePage())).toEqual(["page-header"]);
+  });
+
+  it("leaves no paragraph or list with the browser's margins", async () => {
+    expectNoBrowserMargins(await wholePage());
   });
 });

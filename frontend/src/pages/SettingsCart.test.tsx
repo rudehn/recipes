@@ -12,7 +12,7 @@
  * outcome - including changing your mind - into something readable.
  */
 
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HttpError, mockBackend } from "../test/backend";
@@ -51,6 +51,10 @@ describe("connecting a Kroger cart", () => {
     expect(
       screen.queryByRole("button", { name: /connect kroger account/i }),
     ).not.toBeInTheDocument();
+    // Guessed from the address bar, since the server has none to report.
+    expect(screen.getByRole("textbox", { name: "Callback address" })).toHaveValue(
+      `${window.location.origin}/api/cart/callback`,
+    );
   });
 
   it("offers a sign-in once the server is set up for it", async () => {
@@ -82,9 +86,10 @@ describe("connecting a Kroger cart", () => {
     // A mismatch is refused on Kroger's own error page before the browser
     // ever comes back, so nothing here can detect it. The address can only be
     // put where it is easy to check against.
-    expect(
-      await screen.findByText("https://meals.werewolf-orfe.ts.net/api/cart/callback"),
-    ).toBeInTheDocument();
+    const field = await screen.findByRole("textbox", { name: "Callback address" });
+    expect(field).toHaveValue("https://meals.werewolf-orfe.ts.net/api/cart/callback");
+    expect(field).toHaveAttribute("readonly");
+    expect(field).toHaveAccessibleDescription(/Kroger refuses the sign-in on its own error page/);
   });
 
   it("shows the server's own value rather than guessing from the address bar", async () => {
@@ -99,12 +104,32 @@ describe("connecting a Kroger cart", () => {
 
     renderApp("/settings");
 
+    expect(await screen.findByRole("textbox", { name: "Callback address" })).toHaveValue(
+      "https://elsewhere.example/api/cart/callback",
+    );
     expect(
-      await screen.findByText("https://elsewhere.example/api/cart/callback"),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(`${window.location.origin}/api/cart/callback`),
+      screen.queryByDisplayValue(`${window.location.origin}/api/cart/callback`),
     ).not.toBeInTheDocument();
+  });
+
+  it("selects the whole address when it takes focus, so it copies in one go", async () => {
+    mockBackend({ "GET /api/pricing/status": PRICING, "GET /api/cart/status": cartStatus() });
+    renderApp("/settings");
+
+    const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Callback address" });
+    // focus() rather than a click: user-event places a caret on click, which a
+    // browser's own click is checked for in the Browser check.
+    act(() => field.focus());
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+  });
+
+  it("keeps the address as the server gave it", async () => {
+    mockBackend({ "GET /api/pricing/status": PRICING, "GET /api/cart/status": cartStatus() });
+    const { user } = renderApp("/settings");
+
+    const field = await screen.findByRole("textbox", { name: "Callback address" });
+    await user.type(field, "x");
+    expect(field).toHaveValue(cartStatus().redirect_uri);
   });
 
   it("hands the browser to Kroger rather than asking for a password here", async () => {

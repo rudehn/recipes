@@ -412,24 +412,23 @@ const SIGN_IN_OUTCOME: Record<string, { variant: "default" | "destructive"; text
  *
  * Kroger matches it exactly, and the differences that break it are the ones
  * that are hardest to see in running prose: a trailing slash, http for https,
- * a hostname that is nearly right. So it gets its own line, in monospace, with
- * nothing wrapped around it that could be mistaken for part of the string.
+ * a hostname that is nearly right. So it is a read-only field of its own, in
+ * monospace: a value a caret can move through and a screen reader announces,
+ * that selects whole on focus so it copies in one go. A field never wraps, so
+ * no line break can be mistaken for part of the address, and its clipped end
+ * reads as more to the right the way any field's does.
  */
-function CallbackAddress({
-  uri,
-  lede,
-  className,
-}: {
-  uri: string;
-  lede?: string;
-  className?: string;
-}) {
+function CallbackAddress({ uri, hint }: { uri: string; hint?: string }) {
   if (!uri) return null;
   return (
-    <div className={["callback-address", className].filter(Boolean).join(" ")}>
-      {lede && <p className="section-note">{lede}</p>}
-      <code>{uri}</code>
-    </div>
+    <Field label="Callback address" hint={hint} className="max-w-none">
+      <Input
+        readOnly
+        value={uri}
+        className="font-mono"
+        onFocus={(e) => e.currentTarget.select()}
+      />
+    </Field>
   );
 }
 
@@ -493,87 +492,86 @@ function CartPanel() {
           ) : undefined
         }
       />
-      {outcome && (
-        <Alert
-          variant={outcome.variant}
-          role="status"
-          className="mb-4 max-w-none"
-          action={
-            <Button variant="outline" size="sm" onClick={dismiss}>
-              Dismiss
-            </Button>
-          }
-        >
-          {outcome.text}
-        </Alert>
-      )}
+      <div className="flex flex-col gap-3">
+        {outcome && (
+          <Alert
+            variant={outcome.variant}
+            role="status"
+            className="max-w-none"
+            action={
+              <Button variant="outline" size="sm" onClick={dismiss}>
+                Dismiss
+              </Button>
+            }
+          >
+            {outcome.text}
+          </Alert>
+        )}
 
-      {failure && <Alert variant="destructive" className="max-w-none">{failure}</Alert>}
+        {failure && <Alert variant="destructive" className="max-w-none">{failure}</Alert>}
 
-      {!cart.configured && (
-        <EmptyState
-          as="h3"
-          className="cart-off"
-          icon={<ShoppingCart aria-hidden="true" />}
-          title="Sending to a cart is switched off"
-          description={
-            <>
-              Prices work, but ordering needs one more setting. Set{" "}
-              <code>KROGER_REDIRECT_URI</code> to this app&rsquo;s callback address, and
-              register the same address on your Kroger app, then restart.
-            </>
-          }
-          // Guessed from the address bar here, because the server has no
-          // value to report - that is what "not configured" means.
-          actions={
-            <CallbackAddress
-              className="callback-address-action"
-              uri={`${window.location.origin}/api/cart/callback`}
+        {!cart.configured && (
+          <>
+            <EmptyState
+              as="h3"
+              size="sm"
+              icon={<ShoppingCart aria-hidden="true" />}
+              title="Sending to a cart is switched off"
+              description={
+                <>
+                  Prices work, but ordering needs one more setting. Set{" "}
+                  <code>KROGER_REDIRECT_URI</code> to this app&rsquo;s callback address, and
+                  register the same address on your Kroger app, then restart.
+                </>
+              }
             />
-          }
-        />
-      )}
+            {/* Guessed from the address bar here, because the server has no
+                value to report - that is what "not configured" means. */}
+            <CallbackAddress uri={`${window.location.origin}/api/cart/callback`} />
+          </>
+        )}
 
-      {cart.configured && !cart.connected && (
-        <>
-          <p className="page-note">
-            Prices are read with this server&rsquo;s own API key. A cart belongs to a
-            person, so ordering needs you to sign in to Kroger once and allow it. You
-            will be taken to Kroger, and back here afterwards.
-          </p>
-          <Button variant="primary" onClick={connect} disabled={connecting}>
-            {connecting ? "Taking you to Kroger…" : "Connect Kroger account"}
-          </Button>
-          {/* The one thing that goes wrong before the sign-in even starts.
-              Kroger compares this against the app's registered redirect URI
-              and refuses on its own page, so the browser never comes back and
-              nothing here can detect it - the address can only be put where
-              it is easy to check against. */}
-          <CallbackAddress
-            uri={cart.redirect_uri}
-            lede="Kroger refuses the sign-in on its own error page unless your Kroger app has this exact address registered as a redirect URI:"
-          />
-        </>
-      )}
-
-      {cart.connected && (
-        <div className="cart-connection">
-          <p className="connected">
-            Connected
-            {cart.connected_at && ` since ${formatWhen(new Date(cart.connected_at))}`}.
-          </p>
-          {cart.last_sent_at && (
-            <p className="page-note">
-              A list was last sent {formatWhen(new Date(cart.last_sent_at))}.
+        {cart.configured && !cart.connected && (
+          <>
+            <p className="m-0 text-sm text-muted-foreground">
+              Prices are read with this server&rsquo;s own API key. A cart belongs to a
+              person, so ordering needs you to sign in to Kroger once and allow it. You
+              will be taken to Kroger, and back here afterwards.
             </p>
-          )}
-          <p className="page-note">
-            Disconnecting stops this app from adding anything. Kroger keeps its own
-            record of what you allowed, which you can withdraw from your Kroger
-            account.
-          </p>
-        </div>
-      )}
+            <Button variant="primary" className="self-start" onClick={connect} disabled={connecting}>
+              {connecting ? "Taking you to Kroger…" : "Connect Kroger account"}
+            </Button>
+            {/* The one thing that goes wrong before the sign-in even starts.
+                Kroger compares this against the app's registered redirect URI
+                and refuses on its own page, so the browser never comes back and
+                nothing here can detect it - the address can only be put where
+                it is easy to check against. */}
+            <CallbackAddress
+              uri={cart.redirect_uri}
+              hint="Kroger refuses the sign-in on its own error page unless your Kroger app has this exact address registered as a redirect URI."
+            />
+          </>
+        )}
+
+        {cart.connected && (
+          <div className="flex flex-col gap-1">
+            <p className="m-0 text-sm font-medium">
+              Connected
+              {cart.connected_at && ` since ${formatWhen(new Date(cart.connected_at))}`}.
+            </p>
+            {cart.last_sent_at && (
+              <p className="m-0 text-sm text-muted-foreground">
+                A list was last sent {formatWhen(new Date(cart.last_sent_at))}.
+              </p>
+            )}
+            <p className="m-0 text-sm text-muted-foreground">
+              Disconnecting stops this app from adding anything. Kroger keeps its own
+              record of what you allowed, which you can withdraw from your Kroger
+              account.
+            </p>
+          </div>
+        )}
+      </div>
     </Card>
   );
 }

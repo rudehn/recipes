@@ -482,6 +482,10 @@ describe("the settings page", () => {
   it("has no rule left for the Labels card", () => {
     expect(css).not.toMatch(/\.label-(list|rename)\b/);
   });
+
+  it("has no rule left for the Kroger cart card", () => {
+    expect(css).not.toMatch(/\.(callback-address|cart-off|cart-connection)\b/);
+  });
 });
 
 /**
