@@ -126,8 +126,8 @@ describe("RecipeFormPage: writing a recipe", () => {
 
     await user.type(screen.getByLabelText("Title"), "Toast");
     await user.type(screen.getByLabelText("Ingredient name"), "bread");
-    await user.click(screen.getByRole("button", { name: "+ Add ingredient" }));
-    await user.click(screen.getByRole("button", { name: "+ Add ingredient" }));
+    await user.click(screen.getByRole("button", { name: "Add ingredient" }));
+    await user.click(screen.getByRole("button", { name: "Add ingredient" }));
     await user.type(screen.getAllByLabelText("Quantity")[2], "2");
 
     await user.click(screen.getByRole("button", { name: "Create recipe" }));
@@ -252,7 +252,7 @@ describe("RecipeFormPage: writing a recipe", () => {
     const { user } = renderApp("/recipes/new");
 
     expect(ingredientRows()).toHaveLength(1);
-    await user.click(screen.getByRole("button", { name: "+ Add ingredient" }));
+    await user.click(screen.getByRole("button", { name: "Add ingredient" }));
     expect(ingredientRows()).toHaveLength(2);
 
     await user.click(screen.getAllByRole("button", { name: "Remove ingredient" })[0]);
@@ -286,7 +286,7 @@ describe("RecipeFormPage: writing a recipe", () => {
     formBackend({});
     const { user } = renderApp("/recipes/new");
 
-    await user.click(screen.getByRole("button", { name: "+ Add ingredient" }));
+    await user.click(screen.getByRole("button", { name: "Add ingredient" }));
     await user.type(ingredientRows()[0], "flour");
     await user.type(ingredientRows()[1], "sugar");
 

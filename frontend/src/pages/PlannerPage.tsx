@@ -1,4 +1,5 @@
-import { Alert, Button, Dialog } from "@rudehn/ui";
+import { Alert, Button, Dialog, PageHeader } from "@rudehn/ui";
+import { ChevronLeft, ChevronRight, ShoppingCart } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link, useSearchParams } from "react-router-dom";
@@ -28,7 +29,6 @@ import { useDragGuard } from "../components/planner/useDragGuard";
 import { usePlannedServings } from "../components/planner/usePlannedServings";
 import { usePlanWrites } from "../components/planner/usePlanWrites";
 import { RecipePickerModal } from "../components/RecipeBits";
-import { PageHead } from "../components/ui";
 import { PHONE, PICKS_PANEL, WEEK_GRID, below } from "../layout";
 import { useAction } from "../useAction";
 import { dialogPresence, useDialogData } from "../useDialogData";
@@ -262,54 +262,62 @@ export default function PlannerPage() {
   // .planner-page in styles.css), whatever the page shows.
   return (
     <div className="planner-page">
-      <PageHead title="Planner" sub={formatRange(weekStart, weekEnd)}>
-        <div className="planner-controls">
-          {/* The three that move the same thing, grouped so they stay on one
-              line together when the row wraps under a narrow heading. */}
-          <div className="week-step">
+      <PageHeader
+        className="mb-6"
+        title="Planner"
+        description={formatRange(weekStart, weekEnd)}
+        actions={
+          <div className="planner-controls">
+            {/* The three that move the same thing, grouped so they stay on one
+                line together when the row wraps under a narrow heading. */}
+            <div className="week-step">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setWeekStart((d) => addDays(d, -7))}
+                aria-label="Previous week"
+              >
+                <ChevronLeft aria-hidden="true" />
+                Prev
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setWeekStart(startOfWeek(new Date()))}
+              >
+                Today
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setWeekStart((d) => addDays(d, 7))}
+                aria-label="Next week"
+              >
+                Next
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </div>
+            {phone && (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-haspopup="dialog"
+                onClick={() => setPicksSheet(true)}
+              >
+                Picks
+              </Button>
+            )}
             <Button
-              variant="outline"
+              variant="primary"
               size="sm"
-              onClick={() => setWeekStart((d) => addDays(d, -7))}
-              aria-label="Previous week"
+              render={<Link to={`/groceries?start=${toISODate(weekStart)}&end=${toISODate(weekEnd)}`} />}
             >
-              ← Prev
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setWeekStart(startOfWeek(new Date()))}
-            >
-              Today
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setWeekStart((d) => addDays(d, 7))}
-              aria-label="Next week"
-            >
-              Next →
+              <ShoppingCart aria-hidden="true" />
+              Grocery list
             </Button>
           </div>
-          {phone && (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-haspopup="dialog"
-              onClick={() => setPicksSheet(true)}
-            >
-              Picks
-            </Button>
-          )}
-          <Button
-            variant="primary"
-            size="sm"
-            render={<Link to={`/groceries?start=${toISODate(weekStart)}&end=${toISODate(weekEnd)}`} />}
-          >
-            🛒 Grocery list
-          </Button>
-        </div>
-      </PageHead>
+        }
+      />
 
       {cost && cost.priced > 0 && (
         // Two numbers on purpose. Cooking prices the share of each package the

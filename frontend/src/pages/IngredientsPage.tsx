@@ -1,4 +1,4 @@
-import { Alert, Button, EmptyState, Switch, ToggleGroup } from "@rudehn/ui";
+import { Alert, Button, EmptyState, PageHeader, Switch, ToggleGroup } from "@rudehn/ui";
 import { CircleCheck, Package } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -8,7 +8,6 @@ import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { PageHead } from "../components/ui";
 import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, summaryLine } from "../ingredients";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
@@ -133,9 +132,12 @@ export default function IngredientsPage() {
 
   return (
     <div className="ingredients-layout">
-      <PageHead
+      <PageHeader
+        className="mb-6"
         title="Ingredients"
-        sub={staples.length === 0 ? "" : toRestock > 0 ? `${toRestock} to restock` : "Fully stocked"}
+        description={
+          staples.length === 0 ? undefined : toRestock > 0 ? `${toRestock} to restock` : "Fully stocked"
+        }
       />
 
       {action.error && (

@@ -1,4 +1,4 @@
-import { Alert, Button, Card, CardHeader, Dialog, DialogClose, EmptyState, Switch } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, Dialog, DialogClose, EmptyState, PageHeader, Switch } from "@rudehn/ui";
 import { Carrot } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -18,7 +18,6 @@ import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { PageHead } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
@@ -173,7 +172,11 @@ export default function IngredientPage() {
 
   return (
     <div className="ingredient-layout">
-      <PageHead title={data.name} sub={`${data.recipe_count} recipe${data.recipe_count === 1 ? "" : "s"}`} />
+      <PageHeader
+        className="mb-6"
+        title={data.name}
+        description={`${data.recipe_count} recipe${data.recipe_count === 1 ? "" : "s"}`}
+      />
 
       {data.merged.length > 0 && (
         <div className="also-called">

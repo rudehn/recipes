@@ -1,5 +1,5 @@
 import { Button, EmptyState } from "@rudehn/ui";
-import { CircleAlert, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -448,11 +448,13 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
           onClick={() => goTo(step - 1)}
           disabled={step === 0 || steps.length === 0}
         >
-          <span aria-hidden>←</span> Back
+          <ArrowLeft aria-hidden="true" />
+          Back
         </Button>
         {step < last ? (
           <Button variant="primary" onClick={() => goTo(step + 1)}>
-            Next step <span aria-hidden>→</span>
+            Next step
+            <ArrowRight aria-hidden="true" />
           </Button>
         ) : (
           <Button variant="primary" onClick={finish}>

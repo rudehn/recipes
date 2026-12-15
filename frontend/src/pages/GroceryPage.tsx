@@ -1,4 +1,4 @@
-import { Alert, Button, EmptyState } from "@rudehn/ui";
+import { Alert, Button, EmptyState, PageHeader } from "@rudehn/ui";
 import { ShoppingBasket } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -24,7 +24,6 @@ import { InfoMark, NoteMark } from "../components/NoteMark";
 import { LoadFailure } from "../components/LoadError";
 import { PasteToCart } from "../components/PasteToCart";
 import { ProductImage } from "../components/ProductImage";
-import { PageHead } from "../components/ui";
 import { addDays, formatWhen, fromISODate, startOfWeek, toISODate } from "../dates";
 import { CART_PROBLEM_LABELS, ISSUE_LABELS, unsizedLabel } from "../issues";
 import { recipeIngredientPath } from "../recipeLink";
@@ -324,9 +323,10 @@ export default function GroceryPage() {
 
   return (
     <div className="grocery-layout">
-      <PageHead
+      <PageHeader
+        className="mb-6"
         title="Groceries"
-        sub={rangeDays > 0 ? `${rangeDays} day${rangeDays === 1 ? "" : "s"} of meals` : ""}
+        description={rangeDays > 0 ? `${rangeDays} day${rangeDays === 1 ? "" : "s"} of meals` : undefined}
       />
 
       <div className="grocery-range">

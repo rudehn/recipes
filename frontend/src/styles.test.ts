@@ -629,6 +629,17 @@ describe("the old empty state", () => {
 });
 
 /**
+ * The design system's PageHeader opens every page now, its description under
+ * the title and its actions in a row of their own; a rule left on the old
+ * classes would match nothing and say something untrue about the screen.
+ */
+describe("the old page head", () => {
+  it("has no rule left for the old page head or toolbar", () => {
+    expect(css).not.toMatch(/\.(?:page-head|toolbar|sub)(?![\w-])/);
+  });
+});
+
+/**
  * The design system's Button draws every button now; a rule left on the old
  * classes would match nothing and say something untrue about the screen.
  */

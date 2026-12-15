@@ -1,11 +1,11 @@
-import { Alert, Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, EmptyState, PageHeader } from "@rudehn/ui";
 import { SearchX, Soup } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { api, type RecipeDraft } from "../api";
 import { DescriptionParagraphs } from "../components/RecipeBits";
-import { Chip, PageHead } from "../components/ui";
+import { Chip } from "../components/ui";
 import { formatQuantity } from "../quantity";
 import { useScrollEdges } from "../useScrollEdges";
 
@@ -96,9 +96,15 @@ export default function RecipeSearchPage() {
 
   return (
     <>
-      <PageHead title="Find a recipe">
-        <Button variant="outline" render={<Link to="/recipes" />}>Back to recipes</Button>
-      </PageHead>
+      <PageHeader
+        className="mb-6"
+        title="Find a recipe"
+        actions={
+          <Button variant="outline" render={<Link to="/recipes" />}>
+            Back to recipes
+          </Button>
+        }
+      />
 
       <div className="import-box">
         <div className="import-row">

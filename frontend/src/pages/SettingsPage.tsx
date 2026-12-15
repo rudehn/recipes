@@ -1,11 +1,10 @@
-import { Alert, Button, Card, CardHeader, EmptyState, Field, Input } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader } from "@rudehn/ui";
 import { ShoppingCart, Tag } from "lucide-react";
 import { Fragment, useCallback, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
 import { LoadFailure } from "../components/LoadError";
-import { PageHead } from "../components/ui";
 import { formatWhen } from "../dates";
 import { useAction } from "../useAction";
 import { errorMessage, useLoad } from "../useLoad";
@@ -166,7 +165,7 @@ export default function SettingsPage() {
 
   return (
     <div className="settings-layout">
-      <PageHead title="Settings" />
+      <PageHeader className="mb-6" title="Settings" />
 
       {loadError && (
         <LoadFailure

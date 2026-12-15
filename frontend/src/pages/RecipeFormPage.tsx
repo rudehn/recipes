@@ -4,11 +4,12 @@ import {
   Field,
   Fieldset,
   Input,
+  PageHeader,
   Textarea,
   ToggleGroup,
   type ToggleGroupOption,
 } from "@rudehn/ui";
-import { X } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -23,7 +24,7 @@ import {
 } from "../api";
 import { MEAL_LABELS, MEALS } from "../components/planner/plan";
 import { TagInput } from "../components/TagInput";
-import { FieldRow, PageHead } from "../components/ui";
+import { FieldRow } from "../components/ui";
 import { formatAmount, parseQuantity } from "../quantity";
 import { moveItem } from "../reorder";
 import { useAutoGrow } from "../useAutoGrow";
@@ -367,7 +368,7 @@ export default function RecipeFormPage() {
 
   return (
     <>
-      <PageHead title={isEdit ? "Edit recipe" : "New recipe"} />
+      <PageHeader className="mb-6" title={isEdit ? "Edit recipe" : "New recipe"} />
 
       {!isEdit && pickedDraft && (
         <div className="import-box">
@@ -630,7 +631,8 @@ export default function RecipeFormPage() {
             size="sm"
             onClick={() => setRows((rows) => [...rows, emptyRow()])}
           >
-            + Add ingredient
+            <Plus aria-hidden="true" />
+            Add ingredient
           </Button>
         </Fieldset>
 

@@ -106,6 +106,23 @@ describe("RecipesPage", () => {
     expect(resultLine()).toBe("2 recipes");
   });
 
+  it("names the page and counts what is saved", async () => {
+    recipesBackend(page([curry, bread]));
+    renderApp("/recipes");
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Recipes" });
+    expect(await screen.findByText("2 saved")).toBeInTheDocument();
+    expect(heading.nextElementSibling).toHaveTextContent("2 saved");
+  });
+
+  it("leaves no empty line under the heading before the count is known", async () => {
+    recipesBackend(() => new Promise(() => {}));
+    renderApp("/recipes");
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "Recipes" });
+    expect(heading.nextElementSibling).toBeNull();
+  });
+
   it("counts every match, not the recipes on screen", async () => {
     // The whole point of `total`: 87 saved, 24 fetched.
     recipesBackend(page([curry, bread], { total: 87 }));

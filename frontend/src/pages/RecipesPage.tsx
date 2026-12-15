@@ -1,5 +1,5 @@
-import { Button, EmptyState } from "@rudehn/ui";
-import { CookingPot } from "lucide-react";
+import { Button, EmptyState, PageHeader } from "@rudehn/ui";
+import { CookingPot, Plus, Search as SearchIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -16,7 +16,6 @@ import { NoMatches } from "../components/NoMatches";
 import { QuickRow, QuickRowPlaceholder } from "../components/QuickRow";
 import { RecipePhoto, TagChips, TimeChips } from "../components/RecipeBits";
 import { RecipeSearchBox } from "../components/RecipeSearchBox";
-import { PageHead, Toolbar } from "../components/ui";
 import {
   describe,
   isEmpty,
@@ -238,14 +237,23 @@ export default function RecipesPage() {
 
   return (
     <>
-      <PageHead title="Recipes" sub={saved === null ? "" : `${saved} saved`}>
-        <Toolbar>
-          <Button variant="outline" render={<Link to="/recipes/search" />}>🔍 Find online</Button>
-          <Button variant="primary" render={<Link to="/recipes/new" />}>
-            + New recipe
-          </Button>
-        </Toolbar>
-      </PageHead>
+      <PageHeader
+        className="mb-6"
+        title="Recipes"
+        description={saved === null ? undefined : `${saved} saved`}
+        actions={
+          <>
+            <Button variant="outline" render={<Link to="/recipes/search" />}>
+              <SearchIcon aria-hidden="true" />
+              Find online
+            </Button>
+            <Button variant="primary" render={<Link to="/recipes/new" />}>
+              <Plus aria-hidden="true" />
+              New recipe
+            </Button>
+          </>
+        }
+      />
 
       {/* An empty box has nothing to search or sort; its empty state says
           how to fill it. */}
@@ -313,10 +321,12 @@ export default function RecipesPage() {
           actions={
             <>
               <Button variant="primary" render={<Link to="/recipes/search" />}>
-                🔍 Find a recipe online
+                <SearchIcon aria-hidden="true" />
+                Find a recipe online
               </Button>
               <Button variant="outline" render={<Link to="/recipes/new" />}>
-                + New recipe
+                <Plus aria-hidden="true" />
+                New recipe
               </Button>
             </>
           }
@@ -360,7 +370,7 @@ export default function RecipesPage() {
           <Button variant="outline" onClick={loadMore} disabled={loadingMore || loading}>
             {loadingMore ? "Loading…" : "Load more"}
           </Button>
-          <span className="sub">
+          <span className="load-more-count">
             Showing {shown} of {total}
           </span>
         </div>

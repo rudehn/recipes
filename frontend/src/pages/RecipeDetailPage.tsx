@@ -1,4 +1,4 @@
-import { Alert, Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, EmptyState, PageHeader } from "@rudehn/ui";
 import { CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -9,7 +9,7 @@ import { ProductPickerModal } from "../components/ProductPicker";
 import { NoteMark } from "../components/NoteMark";
 import { MEAL_LABELS } from "../components/planner/plan";
 import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
-import { Chip, Chips, PageHead, Toolbar } from "../components/ui";
+import { Chip, Chips } from "../components/ui";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
@@ -189,24 +189,28 @@ export default function RecipeDetailPage() {
 
   return (
     <>
-      <PageHead title={recipe.title}>
-        <Toolbar>
-          {steps.length > 0 && (
-            <Button variant="primary" render={<Link to={cookLink} />}>
-              Start cooking
+      <PageHeader
+        className="mb-6"
+        title={recipe.title}
+        actions={
+          <>
+            {steps.length > 0 && (
+              <Button variant="primary" render={<Link to={cookLink} />}>
+                Start cooking
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              render={<Link to={`/recipes/${recipe.id}/edit`} />}
+            >
+              Edit
             </Button>
-          )}
-          <Button
-            variant="outline"
-            render={<Link to={`/recipes/${recipe.id}/edit`} />}
-          >
-            Edit
-          </Button>
-          <Button variant="destructive" onClick={handleDelete}>
-            Delete
-          </Button>
-        </Toolbar>
-      </PageHead>
+            <Button variant="destructive" onClick={handleDelete}>
+              Delete
+            </Button>
+          </>
+        }
+      />
 
       {action.error && (
         <Alert variant="destructive" className="mb-4 max-w-none">

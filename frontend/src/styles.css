@@ -599,22 +599,10 @@ p:where(.text-muted-foreground) { margin: 0; }
   flex: 1;
 }
 
-.page-head {
-  display: flex;
-  align-items: baseline;
-  gap: var(--legacy-space-16);
-  flex-wrap: wrap;
-  margin-bottom: var(--legacy-space-24);
-}
-
-.page-head .sub {
-  color: var(--legacy-muted);
-}
-
 /* Pushes whatever follows it to the trailing edge of a flex row. */
 .spacer { flex: 1; }
 
-/* A page's opening paragraph, sitting directly under .page-head. */
+/* A page's opening paragraph, sitting directly under its header. */
 .page-note {
   margin-top: 0;
   color: var(--legacy-muted);
@@ -643,7 +631,7 @@ p:where(.text-muted-foreground) { margin: 0; }
   margin-top: var(--legacy-space-32);
 }
 
-.load-more .sub {
+.load-more-count {
   color: var(--legacy-muted);
   font-size: var(--legacy-text-md);
 }
@@ -4821,13 +4809,6 @@ body.has-install-hint .page {
   min-width: 280px;
 }
 
-.toolbar {
-  display: flex;
-  gap: var(--legacy-space-12);
-  align-items: center;
-  flex-wrap: wrap;
-}
-
 
 /* What a panel or list says when it has nothing to list. */
 .empty-note {
@@ -5150,18 +5131,6 @@ body.has-install-hint .page {
   /* --------------------------------------------------------- headings --- */
 
   h1 { font-size: var(--legacy-text-2xl); }
-
-  /* Recipe titles are whatever the cook called them, and one long word in a
-     30px serif was wider than the screen it was on. */
-  .page-head h1 { overflow-wrap: break-word; }
-
-  .page-head { gap: var(--legacy-space-8); margin-bottom: var(--legacy-space-16); }
-
-  /* A page's actions take a line of their own rather than trailing off the
-     end of the heading's: two buttons splitting the width is a row you can
-     hit. */
-  .page-head .toolbar { flex: 0 0 100%; }
-  .page-head .toolbar :is(button, a) { flex: 1; }
 
   .searchbar { min-width: 0; }
 

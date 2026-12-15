@@ -1,11 +1,7 @@
-import { Button } from "@rudehn/ui";
+import { Button, PageHeader } from "@rudehn/ui";
 import { Link } from "react-router-dom";
 
-import {
-  Chip,
-  Chips,
-  PageHead,
-} from "../components/ui";
+import { Chip, Chips } from "../components/ui";
 import tokenGroups, { type Token, type TokenGroup } from "virtual:design-tokens";
 
 /**
@@ -110,11 +106,16 @@ export default function StyleguidePage() {
 
   return (
     <>
-      <PageHead title="Styleguide" sub={`${groups.length} token groups`}>
-        <Button variant="outline" render={<Link to="/recipes" />}>
-          Back to app
-        </Button>
-      </PageHead>
+      <PageHeader
+        className="mb-6"
+        title="Styleguide"
+        description={`${groups.length} token groups`}
+        actions={
+          <Button variant="outline" render={<Link to="/recipes" />}>
+            Back to app
+          </Button>
+        }
+      />
 
       <Section title="Chips">
         <Chips>
