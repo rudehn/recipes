@@ -553,6 +553,18 @@ describe("the label filter's row on a phone", () => {
 });
 
 /** Every checkbox in the app is its green, never the browser's blue. */
+describe("a phone sheet's last word", () => {
+  it("is as wide as the sheet", () => {
+    expect(css).toMatch(/\.meal-sheet-remove,\s*\.place-sheet-place\s*\{\s*flex:\s*1;\s*\}/);
+  });
+
+  it("stands Move or Copy off the day and meal above it, in a row it can stretch across", () => {
+    expect(css).toMatch(
+      /\.place-sheet-actions\s*\{[^}]*display:\s*flex;[^}]*margin-top:\s*var\(--legacy-space-12\)/,
+    );
+  });
+});
+
 describe("a checkbox on the planner", () => {
   it("is the app's green", () => {
     for (const owner of ["label-checklist", "label-filter-unlabelled"]) {

@@ -684,6 +684,30 @@ describe("PlannerPage", () => {
         });
       });
 
+      it("ends Move to… and Copy to… on a button as wide as the sheet, like Place", async () => {
+        setViewportWidth(375);
+        mockBackend({
+          "GET /api/labels": labelRows,
+          "GET /api/meal-plan": [repeatDay("2026-07-28")],
+        });
+        const { user } = renderApp("/planner");
+
+        for (const [verb, action] of [
+          ["Move to…", "Move"],
+          ["Copy to…", "Copy"],
+        ]) {
+          await user.click(await screen.findByRole("button", { name: /^Repeats/ }));
+          const dialog = await sheet("Tuesday dinner");
+          await user.click(within(dialog).getByRole("button", { name: verb }));
+          const button = within(dialog).getByRole("button", { name: action });
+          // The class that stretches Place in its own sheet, inside the row that lets it.
+          expect(button).toHaveClass("place-sheet-place");
+          expect(button.parentElement).toHaveClass("place-sheet-actions");
+          await user.click(within(dialog).getByRole("button", { name: "Close" }));
+          await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        }
+      });
+
       it("keeps Move and Copy focusable but inert while changes wait", async () => {
         setViewportWidth(375);
         mockBackend({

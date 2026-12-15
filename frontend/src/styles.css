@@ -3260,6 +3260,13 @@ body.has-install-hint .page {
 
 .meal-sheet-back { margin-top: var(--legacy-space-12); }
 
+/* Move to… and Copy to… end on their button the way the place sheet ends on
+   Place, in a row it stretches across. */
+.place-sheet-actions {
+  display: flex;
+  margin-top: var(--legacy-space-12);
+}
+
 /* The Picks panel as a sheet: the sheet is already its surface and border.
    It keeps one height while a search narrows, like the recipe picker, its
    body filling what the title leaves. */

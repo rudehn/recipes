@@ -347,7 +347,12 @@ function PlaceMeal({
     <div className="place-sheet">
       <CellChooser days={days} date={date} meal={slot} onDate={setDate} onMeal={setSlot} />
       <div className="place-sheet-actions">
-        <Button variant="primary" disabled={own} onClick={() => onPlace({ date, meal: slot })}>
+        <Button
+          className="place-sheet-place"
+          variant="primary"
+          disabled={own}
+          onClick={() => onPlace({ date, meal: slot })}
+        >
           {copy ? "Copy" : "Move"}
         </Button>
       </div>
