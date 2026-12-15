@@ -99,8 +99,9 @@ describe("a design-system Badge", () => {
     const badge = screen.getByTitle("spicy, weeknight");
     expect(badge).toHaveClass("spare");
     expect(badge.parentElement).toHaveClass("card-tags");
-    // No icon ahead of the name, so the name is the first child.
-    expect(badge.firstElementChild).toHaveClass("card-tag-name");
+    // No icon ahead of the name, so the badge's label (its own span) is the first child, holding the name.
+    expect(badge.firstElementChild).toContainElement(screen.getByText("chinese"));
+    expect(screen.getByText("chinese")).toHaveClass("card-tag-name");
   });
 });
 
