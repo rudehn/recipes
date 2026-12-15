@@ -126,7 +126,7 @@ export default function RecipeSearchPage() {
           Searches a handful of trusted cooking sites and pulls in each recipe so
           you can compare them side by side. Nothing is saved until you pick one.
         </span>
-        {error && <Alert variant="destructive">{error}</Alert>}
+        {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
       </div>
 
       {searching && (

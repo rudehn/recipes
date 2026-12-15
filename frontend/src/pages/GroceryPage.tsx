@@ -356,7 +356,7 @@ export default function GroceryPage() {
       </div>
 
       {action.error && (
-        <Alert variant="destructive" className="mb-4">
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
         </Alert>
       )}
@@ -364,7 +364,7 @@ export default function GroceryPage() {
       {unsaved.size > 0 && (
         <Alert
           role="status"
-          className="mb-4"
+          className="mb-4 max-w-none"
           action={
             <Button variant="outline" size="sm" onClick={saveUnsaved} disabled={saving}>
               {saving ? "Saving…" : "Save now"}
@@ -613,18 +613,22 @@ function SendToCart({
       </Button>
     );
 
+    // One live region for the outcome and what is left to buy, said as one
+    // message: the Alerts inside give up their own roles, since a region
+    // inside another is read twice by some screen readers and not at all by
+    // others. Assertive when nothing went, like the Alert it stands in for.
     return (
-      <div className="cart-result" role="status">
+      <div className="cart-result" role={sent.added === 0 ? "alert" : "status"}>
         {sent.added === 0 ? (
           // The server re-plans as it sends, so a line that has gone since the
           // review can leave this at nothing. Saying "0 items added" would read
           // as a success and leave the shopper waiting at a collection point
           // for an empty order.
-          <Alert variant="destructive" action={dismiss}>
+          <Alert variant="destructive" role={undefined} className="max-w-none" action={dismiss}>
             Nothing was added to your Kroger cart.
           </Alert>
         ) : (
-          <Alert action={dismiss}>
+          <Alert role={undefined} className="max-w-none" action={dismiss}>
             {itemCount(sent.added)} added to your Kroger cart.
             {/* The app cannot read the cart back, so it does not claim to
                 know what is in there - it points at the place that does. */}{" "}
@@ -861,7 +865,7 @@ function CartReview({
 
   return (
     <div className="cart-review">
-      {sendError && <Alert variant="destructive">{sendError}</Alert>}
+      {sendError && <Alert variant="destructive" className="max-w-none">{sendError}</Alert>}
 
       {plan.lines.length === 0 && plan.sent.length === 0 ? (
         <>

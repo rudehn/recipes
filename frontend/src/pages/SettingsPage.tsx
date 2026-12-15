@@ -138,7 +138,7 @@ export default function SettingsPage() {
                 </Button>
               </form>
 
-              {searchError && <Alert variant="destructive">{searchError}</Alert>}
+              {searchError && <Alert variant="destructive" className="max-w-none">{searchError}</Alert>}
 
               {results?.length === 0 && (
                 <p className="list-status">No stores found near that ZIP code.</p>
@@ -183,7 +183,7 @@ export default function SettingsPage() {
       {labelsFirst ? [labelsPanel, pricingPanels] : [pricingPanels, labelsPanel]}
 
       {action.error && (
-        <Alert variant="destructive" className="mb-4">
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
         </Alert>
       )}
@@ -243,7 +243,7 @@ function LabelsPanel() {
         />
       )}
 
-      {action.error && <Alert variant="destructive">{action.error}</Alert>}
+      {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
 
       {labels?.length === 0 && <p className="list-status">No labels yet.</p>}
 
@@ -436,7 +436,7 @@ function CartPanel() {
         <Alert
           variant={outcome.variant}
           role="status"
-          className="mb-4"
+          className="mb-4 max-w-none"
           action={
             <Button variant="outline" size="sm" onClick={dismiss}>
               Dismiss
@@ -447,7 +447,7 @@ function CartPanel() {
         </Alert>
       )}
 
-      {failure && <Alert variant="destructive">{failure}</Alert>}
+      {failure && <Alert variant="destructive" className="max-w-none">{failure}</Alert>}
 
       {!cart.configured && (
         <EmptyState

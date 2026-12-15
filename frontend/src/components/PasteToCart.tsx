@@ -164,7 +164,7 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
   if (plan === null) {
     return (
       <div className="cart-review paste-list">
-        {error && <Alert variant="destructive">{error}</Alert>}
+        {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
         <label className="paste-label" htmlFor={fieldId}>
           Your shopping list
         </label>
@@ -207,7 +207,7 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
 
   return (
     <div className="cart-review paste-list">
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
 
       <div className="paste-summary">
         <span>

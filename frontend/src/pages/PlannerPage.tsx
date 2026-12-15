@@ -331,7 +331,7 @@ export default function PlannerPage() {
       )}
 
       {action.error && (
-        <Alert variant="destructive" className="mb-4">
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
         </Alert>
       )}

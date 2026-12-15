@@ -184,7 +184,7 @@ type Merge = ReturnType<typeof useMerge>;
 function MergePreviewPanel({ merge, onSwap }: { merge: Merge; onSwap: () => void }) {
   const { preview, choices, setChoices } = merge;
 
-  if (merge.error) return <Alert variant="destructive">{merge.error}</Alert>;
+  if (merge.error) return <Alert variant="destructive" className="max-w-none">{merge.error}</Alert>;
   if (!preview) return <p className="modal-note">Looking…</p>;
 
   return (
@@ -214,7 +214,7 @@ function MergePreviewPanel({ merge, onSwap }: { merge: Merge; onSwap: () => void
         <ConflictLine label="Staple" need="staple" preview={preview} describe={describeStaple} choices={choices} setChoices={setChoices} />
       </ul>
 
-      {merge.failure && <Alert variant="destructive">{merge.failure}</Alert>}
+      {merge.failure && <Alert variant="destructive" className="max-w-none">{merge.failure}</Alert>}
     </div>
   );
 }

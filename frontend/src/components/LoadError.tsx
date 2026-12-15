@@ -44,7 +44,7 @@ export function LoadFailure({
     return (
       <Alert
         role="status"
-        className="mb-4"
+        className="mb-4 max-w-none"
         action={
           <Button variant="outline" size="sm" onClick={onRetry}>
             Try again

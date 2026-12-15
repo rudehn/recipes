@@ -116,7 +116,7 @@ function missingNotice(parts: readonly RecipePart[]): string {
  */
 function AlreadySaved({ recipeId }: { recipeId: number }) {
   return (
-    <Alert role="status">
+    <Alert role="status" className="max-w-none">
       Already in your box. <Link to={`/recipes/${recipeId}`}>Open the saved recipe</Link>, or
       save a second copy below.
     </Alert>
@@ -449,18 +449,18 @@ export default function RecipeFormPage() {
                 </Button>
               </div>
               {stillMissing.length > 0 && (
-                <Alert role="status">{missingNotice(stillMissing)}</Alert>
+                <Alert role="status" className="max-w-none">{missingNotice(stillMissing)}</Alert>
               )}
             </>
           )}
-          {importError && <Alert variant="destructive">{importError}</Alert>}
+          {importError && <Alert variant="destructive" className="max-w-none">{importError}</Alert>}
           {savedRecipeId !== null && <AlreadySaved recipeId={savedRecipeId} />}
         </div>
       )}
 
       <form className="form" onSubmit={handleSubmit}>
         {error && (
-          <Alert ref={errorBanner} variant="destructive" role="alert">
+          <Alert ref={errorBanner} variant="destructive" role="alert" className="max-w-none">
             {error}
           </Alert>
         )}

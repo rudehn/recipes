@@ -196,7 +196,7 @@ export default function IngredientPage() {
 
       {merged && merged.toKey === data.key && (
         <Alert
-          className="mb-4"
+          className="mb-4 max-w-none"
           action={
             // The same question as Unmerge beside the name: the old name starts
             // fresh rather than getting its picks back, and is told so first.
@@ -214,7 +214,7 @@ export default function IngredientPage() {
       )}
 
       {action.error && (
-        <Alert variant="destructive" className="mb-4">
+        <Alert variant="destructive" className="mb-4 max-w-none">
           {action.error}
         </Alert>
       )}
@@ -376,7 +376,7 @@ export default function IngredientPage() {
           ) : undefined}
         />
         {moved.length > 0 && (
-          <Alert className="mb-4">
+          <Alert className="mb-4 max-w-none">
             Now shops as{" "}
             {moved.map((m, n) => (
               <Fragment key={m.key + n}>

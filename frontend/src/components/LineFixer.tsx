@@ -73,7 +73,7 @@ export function LineFixer({
         <input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       {line.source_line && <p className="source-line">The website wrote: {line.source_line}</p>}
-      {error && <Alert variant="destructive">{error}</Alert>}
+      {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
       <div className="fact-actions">
         <Button type="submit" variant="primary" size="sm" disabled={busy || !name.trim()}>
           Save
