@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { IngredientSummary } from "../api";
 import { summaryLine } from "../ingredients";
@@ -19,6 +19,10 @@ import { renderApp, renderInRouter } from "../test/render";
 
 /** The list as the server sends it: already in name order. */
 const list = (...ingredients: IngredientSummary[]) => ({ ingredients, suggestions: [] });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("IngredientsPage: staples", () => {
   it("puts focus on the view it was sent to once, then forgets the request", async () => {
@@ -301,6 +305,71 @@ describe("IngredientsPage: staples", () => {
 
     // A tap on the page's background, away from the switch, before the server answers.
     act(() => (document.activeElement as HTMLElement).blur());
+    refuse();
+    await screen.findByRole("alert");
+
+    expect(screen.getByRole("switch", { name: "rice in stock" })).not.toHaveFocus();
+    expect(document.body).toHaveFocus();
+  });
+
+  it("follows a clicked switch to the other group without scrolling the page", async () => {
+    // Restocking is tapping one staple after another in To restock; the
+    // page staying put matters more there than the switch staying in view.
+    let inStock = false;
+    mockBackend({
+      "GET /api/ingredients": () => list(staple("rice", inStock)),
+      "PUT /api/pantry/:id": () => {
+        inStock = true;
+        return { id: 1, name: "rice", in_stock: true };
+      },
+    });
+    const { user } = renderApp("/ingredients");
+    const tapped = await screen.findByRole("switch", { name: "rice in stock" });
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    await user.click(tapped);
+
+    const moved = within(screen.getByRole("region", { name: "In stock" })).getByRole("switch", {
+      name: "rice in stock",
+    });
+    expect(moved).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  });
+
+  it("keeps focus on a clicked switch the server puts back, without scrolling the page", async () => {
+    mockBackend({
+      "GET /api/ingredients": list(staple("rice", false)),
+      "PUT /api/pantry/:id": new HttpError(502, "The server is having a moment."),
+    });
+    const { user } = renderApp("/ingredients");
+    const tapped = await screen.findByRole("switch", { name: "rice in stock" });
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    await user.click(tapped);
+    await screen.findByRole("alert");
+
+    const back = within(screen.getByRole("region", { name: "To restock" })).getByRole("switch", {
+      name: "rice in stock",
+    });
+    expect(back).not.toBeChecked();
+    expect(back).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  });
+
+  it("leaves focus where the person clicked when the server puts a clicked switch back later", async () => {
+    let refuse: () => void = () => {};
+    mockBackend({
+      "GET /api/ingredients": list(staple("rice", false)),
+      "PUT /api/pantry/:id": () =>
+        new Promise((resolve) => {
+          refuse = () => resolve(new HttpError(502, "The server is having a moment."));
+        }),
+    });
+    const { user } = renderApp("/ingredients");
+    await user.click(await screen.findByRole("switch", { name: "rice in stock" }));
+
+    // A click on the page's background, away from the switch, before the server answers.
+    await user.click(document.body);
     refuse();
     await screen.findByRole("alert");
 

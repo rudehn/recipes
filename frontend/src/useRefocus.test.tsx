@@ -134,6 +134,50 @@ describe("useRefocus", () => {
     expect(document.body).toHaveFocus();
   });
 
+  it("does not scroll to the target after a pointer press", async () => {
+    // A tap or a click: focus still moves, for the next Tab and for
+    // assistive technology, but the view stays where the person is.
+    renderHarness();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    await userEvent.click(button("Remove b"));
+
+    expect(button("c")).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
+  });
+
+  it("scrolls the target into view after a keyboard press", async () => {
+    // From the keyboard, following the control is the point.
+    const user = userEvent.setup();
+    renderHarness();
+    await user.click(button("a"));
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(button("Remove b")).toHaveFocus();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    await user.keyboard("{Enter}");
+
+    expect(button("c")).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: false });
+  });
+
+  it("drops the request when a pointer press puts focus on the page", async () => {
+    // A click on blank space moves focus to the page with no focusin, so
+    // only the press itself says the person moved on.
+    const user = userEvent.setup();
+    const harness = renderHarness();
+    act(() => button("b").focus());
+    act(() => harness.ask("c"));
+
+    await user.click(document.body);
+    expect(document.body).toHaveFocus();
+    act(() => harness.draw(["a", "b", "c"]));
+
+    expect(document.body).toHaveFocus();
+  });
+
   it("drops the request when its component unmounts", () => {
     const error = vi.spyOn(console, "error");
     const controls = createRef<Controls>();
