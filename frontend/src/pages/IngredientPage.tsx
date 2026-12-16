@@ -454,6 +454,119 @@ export default function IngredientPage() {
     ? [...data.lines.filter((l) => l.issue), ...data.lines.filter((l) => !l.issue)]
     : data.lines;
 
+  // While a fix card shows, it is the page's work, and the recipes it would
+  // fix sit at the top of the side column, compact; a line to fix is fixed
+  // in Used in itself, so then it keeps the main column, full size.
+  const compact = fixingProduct || foodToFix !== null;
+  const size = compact ? "sm" : "md";
+  const usedIn = (
+    <Card as="section" aria-label="Used in" className="min-w-0">
+      <SectionHeading
+        size={compact ? "sm" : "lg"}
+        title={`Used in ${recipeCount(data.recipe_count)}`}
+        actions={
+          data.lines.length > 1 ? (
+            // At the right even when a narrow card wraps it under the
+            // title, so it stays over the Edit lines.
+            <Button ref={readAllButton} variant="ghost" size={size} className="ms-auto" onClick={readAll}>
+              <RotateCw aria-hidden="true" />
+              Re-read all {data.lines.length} lines
+            </Button>
+          ) : undefined
+        }
+      />
+      <div className={CARD_COLUMN}>
+        <CardError action={actions.usedIn} />
+        {moved.length > 0 && (
+          <Alert className="max-w-none">
+            Now shops as{" "}
+            {moved.map((m, n) => (
+              <Fragment key={m.key + n}>
+                {n > 0 && ", "}
+                <TextLink ref={n === 0 ? nowShopsAs : undefined} render={<Link to={`/ingredients/${m.key}`} />}>
+                  {m.name}
+                </TextLink>
+              </Fragment>
+            ))}
+            .
+          </Alert>
+        )}
+        {data.lines.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">No recipe uses it; it is here as a staple.</p>
+        ) : (
+          <ul className={CARD_LIST}>
+            {lines.map((line) => {
+              const id = line.ingredient_id;
+              const textId = `${linesId}-${id}`;
+              const issueId = `${linesId}-${id}-issue`;
+              const about = line.issue ? `${textId} ${issueId}` : textId;
+              return (
+                <li key={id} className={`${compact ? "py-2.5" : "py-3"} first:pt-0 last:pb-0`}>
+                  {fixing === id ? (
+                    <div className="flex flex-col gap-1">
+                      <span className="text-sm text-muted-foreground wrap-anywhere">{line.recipe_title}</span>
+                      <LineFixer
+                        line={line}
+                        firstFieldRef={fixerQuantity}
+                        onStart={begin}
+                        onSaved={(edited) => saved([edited], () => fixButtons.current.get(id))}
+                        onCancel={() => {
+                          setFixing(null);
+                          refocus(() => fixButtons.current.get(id));
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    // Every Edit line at the row's end, however the line wraps.
+                    <div className="flex items-center gap-3">
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <TextLink
+                          className={`self-start font-medium text-foreground no-underline wrap-anywhere hover:underline ${
+                            compact ? "text-sm" : ""
+                          }`}
+                          aria-describedby={about}
+                          render={<Link to={recipeIngredientPath(line.recipe_id, [id])} />}
+                        >
+                          {line.recipe_title}
+                        </TextLink>
+                        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                          <span
+                            id={textId}
+                            className={`${compact ? "text-xs" : "text-sm"} text-muted-foreground wrap-anywhere`}
+                          >
+                            {lineText(line)}
+                          </span>
+                          {line.issue && (
+                            <Badge id={issueId} variant="warning">
+                              {ISSUE_LABELS[line.issue]}
+                            </Badge>
+                          )}
+                        </span>
+                      </div>
+                      <Button
+                        ref={kept(fixButtons, id)}
+                        className="shrink-0"
+                        variant="ghost"
+                        size={size}
+                        aria-describedby={about}
+                        onClick={() => {
+                          setFixing(id);
+                          refocus(() => fixerQuantity.current);
+                        }}
+                      >
+                        Edit line
+                      </Button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
+
   // Back where the owner came from, even once the last fix has landed: Needs a look is where they return.
   const back = from === "look"
     ? { label: "Needs a look", to: "/ingredients?view=look" }
@@ -620,107 +733,11 @@ export default function IngredientPage() {
               </div>
             </Card>
           )}
-          <Card as="section" aria-label="Used in" className="min-w-0">
-            <SectionHeading
-              title={`Used in ${recipeCount(data.recipe_count)}`}
-              actions={
-                data.lines.length > 1 ? (
-                  // At the right even when a narrow card wraps it under the
-                  // title, so it stays over the Edit lines.
-                  <Button ref={readAllButton} variant="ghost" className="ms-auto" onClick={readAll}>
-                    <RotateCw aria-hidden="true" />
-                    Re-read all {data.lines.length} lines
-                  </Button>
-                ) : undefined
-              }
-            />
-            <div className={CARD_COLUMN}>
-              <CardError action={actions.usedIn} />
-              {moved.length > 0 && (
-                <Alert className="max-w-none">
-                  Now shops as{" "}
-                  {moved.map((m, n) => (
-                    <Fragment key={m.key + n}>
-                      {n > 0 && ", "}
-                      <TextLink ref={n === 0 ? nowShopsAs : undefined} render={<Link to={`/ingredients/${m.key}`} />}>
-                        {m.name}
-                      </TextLink>
-                    </Fragment>
-                  ))}
-                  .
-                </Alert>
-              )}
-              {data.lines.length === 0 ? (
-                <p className="m-0 text-sm text-muted-foreground">No recipe uses it; it is here as a staple.</p>
-              ) : (
-                <ul className={CARD_LIST}>
-                  {lines.map((line) => {
-                    const id = line.ingredient_id;
-                    const textId = `${linesId}-${id}`;
-                    const issueId = `${linesId}-${id}-issue`;
-                    const about = line.issue ? `${textId} ${issueId}` : textId;
-                    return (
-                      <li key={id} className="py-3 first:pt-0 last:pb-0">
-                        {fixing === id ? (
-                          <div className="flex flex-col gap-1">
-                            <span className="text-sm text-muted-foreground wrap-anywhere">{line.recipe_title}</span>
-                            <LineFixer
-                              line={line}
-                              firstFieldRef={fixerQuantity}
-                              onStart={begin}
-                              onSaved={(edited) => saved([edited], () => fixButtons.current.get(id))}
-                              onCancel={() => {
-                                setFixing(null);
-                                refocus(() => fixButtons.current.get(id));
-                              }}
-                            />
-                          </div>
-                        ) : (
-                          // Every Edit line at the row's end, however the line wraps.
-                          <div className="flex items-center gap-3">
-                            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                              <TextLink
-                                className="self-start font-medium text-foreground no-underline wrap-anywhere hover:underline"
-                                aria-describedby={about}
-                                render={<Link to={recipeIngredientPath(line.recipe_id, [id])} />}
-                              >
-                                {line.recipe_title}
-                              </TextLink>
-                              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                                <span id={textId} className="text-sm text-muted-foreground wrap-anywhere">
-                                  {lineText(line)}
-                                </span>
-                                {line.issue && (
-                                  <Badge id={issueId} variant="warning">
-                                    {ISSUE_LABELS[line.issue]}
-                                  </Badge>
-                                )}
-                              </span>
-                            </div>
-                            <Button
-                              ref={kept(fixButtons, id)}
-                              className="shrink-0"
-                              variant="ghost"
-                              aria-describedby={about}
-                              onClick={() => {
-                                setFixing(id);
-                                refocus(() => fixerQuantity.current);
-                              }}
-                            >
-                              Edit line
-                            </Button>
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </Card>
+          {!compact && usedIn}
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">
+          {compact && usedIn}
           {standing && !fixingProduct && (
             <Card as="section" aria-label="Priced as" className="min-w-0">
               <SectionHeading size="sm" title="Priced as" />

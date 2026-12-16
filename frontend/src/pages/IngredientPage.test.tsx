@@ -1289,16 +1289,18 @@ describe("IngredientPage: fixing lines", () => {
     expect(screen.getAllByRole("alert")).toEqual([alert]);
   });
 
-  it("gives a line's name the whole width on a phone, above its amount", async () => {
+  it("gives a line's name the whole width in a narrow card, above its amount", async () => {
     mockBackend({ "GET /api/ingredients/:key": beans });
     const { user } = renderApp("/ingredients/can-black-bean");
     await screen.findByRole("heading", { name: /can black beans/ });
 
     await user.click(screen.getByRole("button", { name: "Edit line" }));
 
+    // By the room its card has, so it reads the same in the side column.
     const name = screen.getByRole("textbox", { name: "Name" });
-    expect(name).toHaveClass("col-span-3", "phone:col-span-2", "phone:row-start-1");
-    expect(name.parentElement).toHaveClass("grid", "grid-cols-5", "phone:grid-cols-2");
+    expect(name).toHaveClass("col-span-2", "row-start-1", "@md:col-span-3", "@md:row-start-auto");
+    expect(name.parentElement).toHaveClass("grid", "grid-cols-2", "@md:grid-cols-5");
+    expect(name.closest("form")).toHaveClass("@container");
   });
 
   it("every line has Edit line", async () => {
@@ -1839,6 +1841,32 @@ describe("IngredientPage: an ingredient to fix", () => {
     expect(screen.getAllByRole("region")[0]).toBe(used);
     expect(screen.getByText("Line to fix")).toBeInTheDocument();
     expect(within(used).getAllByRole("link").map((l) => l.textContent)).toEqual(["Fried rice", "Stir fry"]);
+  });
+
+  it("keeps Edit line and Re-read all in the compact Used in beside a fix card", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": {
+        ...soy,
+        lines: [
+          ingredientLine({ ingredient_id: 1, recipe_id: 4, recipe_title: "Stir fry", name: "low sodium soy sauce" }),
+          ingredientLine({ ingredient_id: 2, recipe_id: 5, recipe_title: "Fried rice", name: "low sodium soy sauce" }),
+        ],
+      },
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [],
+      "POST /api/recipe-ingredients/reread": [],
+    });
+    const { user } = renderApp("/ingredients/low-sodium-soy-sauce");
+    await screen.findByRole("region", { name: "Find a product" });
+    const used = screen.getByRole("region", { name: "Used in" });
+
+    await user.click(within(used).getAllByRole("button", { name: "Edit line" })[1]);
+    expect(within(used).getByRole("textbox", { name: "Quantity" })).toHaveFocus();
+    await user.click(within(used).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(used).getAllByRole("button", { name: "Edit line" })[1]).toHaveFocus());
+
+    await user.click(within(used).getByRole("button", { name: "Re-read all 2 lines" }));
+    expect(await screen.findByRole("dialog", { name: "Read the lines again" })).toBeInTheDocument();
   });
 
   it("the back link says where you came from", async () => {

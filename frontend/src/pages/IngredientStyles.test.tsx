@@ -346,6 +346,54 @@ describe("the fix cards", () => {
     expect(group("No Kroger product")).toHaveClass("flex", "flex-wrap");
   });
 
+  it.each([
+    ["Find a product", { problems: ["no_match"], foods: [] }],
+    ["Pick a food", { problems: ["no_food"], product: null }],
+  ] as const)("move Used in to the top of the side column, compact, while %s shows", async (card, change) => {
+    mockBackend({
+      "GET /api/ingredients/:key": {
+        ...soy,
+        ...change,
+        lines: [ingredientLine({ ingredient_id: 1, recipe_title: "Fried rice", name: "soy sauce", quantity: 1, unit: "tsp", issue: "no_amount" })],
+      },
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/alternatives": [],
+      "GET /api/nutrition/foods": [],
+    });
+    renderApp("/ingredients/soy-sauce");
+
+    const fix = await screen.findByRole("region", { name: card });
+    const used = screen.getByRole("region", { name: "Used in" });
+    const side = screen.getByRole("region", { name: "Note" }).parentElement!;
+    expect(used.parentElement).toBe(side);
+    expect(side.firstElementChild).toBe(used);
+    expect(fix.parentElement).not.toBe(side);
+    // The side column's small heading, each recipe 14px over its line at 12px.
+    expect(within(used).getByRole("heading", { level: 2, name: "Used in 1 recipe" })).toHaveClass("text-base");
+    expect(within(used).getByRole("link", { name: "Fried rice" })).toHaveClass("text-sm", "font-medium");
+    expect(within(used).getByText("1 tsp soy sauce")).toHaveClass("text-xs", "text-muted-foreground");
+    expect(within(used).getByText("no amount")).toBeInTheDocument();
+    expect(within(used).getByRole("button", { name: "Edit line" })).toHaveClass("h-(--control-height-compact)");
+  });
+
+  it("leave Used in first in the main column, full size, when only a line needs fixing", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": {
+        ...soy,
+        problems: ["fix_line"],
+        product: null,
+        foods: [],
+        lines: [ingredientLine({ ingredient_id: 1, recipe_title: "Fried rice", issue: "no_amount" })],
+      },
+    });
+    renderApp("/ingredients/soy-sauce");
+
+    const used = await screen.findByRole("region", { name: "Used in" });
+    expect(used.parentElement).not.toBe(screen.getByRole("region", { name: "Note" }).parentElement);
+    expect(within(used).getByRole("heading", { level: 2, name: "Used in 1 recipe" })).toHaveClass("text-xl");
+    expect(within(used).getByRole("button", { name: "Edit line" })).not.toHaveClass("h-(--control-height-compact)");
+  });
+
   it("set the sentence under the heading close, as the board does, rather than a card's gap below", async () => {
     mockBackend({
       "GET /api/ingredients/:key": soy,
