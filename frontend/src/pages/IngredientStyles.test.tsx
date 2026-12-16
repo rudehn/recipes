@@ -284,6 +284,18 @@ const everyCard: IngredientDetail = {
   suggestions: [mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })],
 };
 
+describe("the Might be the same as card", () => {
+  it("draws Merge and Not the same at the size of the other cards' actions", async () => {
+    mockBackend({ "GET /api/ingredients/:key": everyCard });
+    renderApp("/ingredients/cumin");
+
+    const card = await screen.findByRole("region", { name: "Might be the same as" });
+    for (const name of ["Merge", "Not the same"]) {
+      expect(within(card).getByRole("button", { name })).not.toHaveClass("h-(--control-height-compact)");
+    }
+  });
+});
+
 describe("the fix cards", () => {
   const soy = ingredientDetail({
     key: "soy-sauce",

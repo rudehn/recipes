@@ -33,9 +33,9 @@ export function SuggestionRow({
       <span className="min-w-0 text-sm text-pretty wrap-anywhere">
         {capitalized(suggestion.from_name)} and {suggestion.to_name} look like the same thing to buy.
       </span>
-      <span className="flex shrink-0 gap-2">
+      <span className="flex shrink-0 items-center gap-2">
         {merge}
-        <Button ref={dismissRef} variant="ghost" size="sm" onClick={onDismiss}>
+        <Button ref={dismissRef} variant="ghost" onClick={onDismiss}>
           Not the same
         </Button>
       </span>

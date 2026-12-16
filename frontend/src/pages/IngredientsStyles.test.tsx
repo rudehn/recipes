@@ -233,7 +233,7 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
     expect(filters).not.toHaveClass("h-(--control-height-compact)");
   });
 
-  it("draws Merge and a staple's In stock at the size of a row's fix, as the board does", async () => {
+  it("draws Merge, Not the same and a staple's In stock at the size of a row's fix, as the board does", async () => {
     mockBackend({ "GET /api/ingredients": { ...looking, ingredients: [...looking.ingredients, staple("rice", false)] } });
     renderApp("/ingredients");
 
@@ -241,6 +241,7 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
     expect(fix).not.toHaveClass("h-(--control-height-compact)");
     for (const control of [
       screen.getAllByRole("link", { name: "Merge" })[0],
+      screen.getAllByRole("button", { name: "Not the same" })[0],
       screen.getByRole("button", { name: "rice: in stock" }),
     ]) {
       expect(control).not.toHaveClass("h-(--control-height-compact)");

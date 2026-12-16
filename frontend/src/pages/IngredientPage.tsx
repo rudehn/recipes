@@ -862,7 +862,7 @@ export default function IngredientPage() {
                       key={suggestionKey(s)}
                       suggestion={s}
                       merge={
-                        <Button variant="secondary" size="sm" onClick={() => openMerge([s.from_key, s.to_key])}>
+                        <Button variant="secondary" onClick={() => openMerge([s.from_key, s.to_key])}>
                           <Merge aria-hidden="true" />
                           Merge
                         </Button>
