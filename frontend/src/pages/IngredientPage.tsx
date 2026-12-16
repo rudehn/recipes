@@ -511,11 +511,17 @@ export default function IngredientPage() {
             >
               {data.name}
             </h1>
-            {fixes.map((fix) => (
-              <Badge key={fix} variant="warning">
-                {LOOK_FILTER_LABELS[fix]}
-              </Badge>
-            ))}
+            {/* Together, so a long name moves them under it as one rather
+                than leaving the last alone on a line. */}
+            {fixes.length > 0 && (
+              <span className="flex flex-wrap items-center gap-1.5">
+                {fixes.map((fix) => (
+                  <Badge key={fix} variant="warning">
+                    {LOOK_FILTER_LABELS[fix]}
+                  </Badge>
+                ))}
+              </span>
+            )}
           </div>
           <AlsoCalled
             names={data.merged}

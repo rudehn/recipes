@@ -284,6 +284,24 @@ describe("the fix cards", () => {
     problems: ["no_match", "no_food"],
   });
 
+  it("keep the name's problem badges together, so a long name never leaves one alone on a line", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": soy,
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/alternatives": [],
+      "GET /api/nutrition/foods": [],
+    });
+    renderApp("/ingredients/soy-sauce");
+
+    const heading = await screen.findByRole("heading", { level: 1, name: "soy sauce" });
+    const header = heading.closest("header")!;
+    // The badge is the label's parent; what holds the badges is the one above.
+    const group = (label: string) => within(header).getByText(label).parentElement!.parentElement!;
+    expect(group("No Kroger product")).toBe(group("No nutrition food"));
+    expect(group("No Kroger product")).not.toBe(heading.parentElement);
+    expect(group("No Kroger product")).toHaveClass("flex", "flex-wrap");
+  });
+
   it("set the sentence under the heading close, as the board does, rather than a card's gap below", async () => {
     mockBackend({
       "GET /api/ingredients/:key": soy,
