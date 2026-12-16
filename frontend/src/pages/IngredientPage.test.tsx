@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { HttpError, mockBackend, type MockRequest } from "../test/backend";
-import { ingredientDetail, ingredientLine, itemPrice, mergeSuggestion } from "../test/fixtures";
+import { ingredientDetail, ingredientLine, itemPrice, mergeSuggestion, riverside } from "../test/fixtures";
 import { renderApp } from "../test/render";
 
 const cumin = ingredientDetail({
@@ -538,14 +538,13 @@ describe("IngredientPage", () => {
     const { user } = renderApp("/ingredients/rice");
     await screen.findByRole("heading", { name: "Rice" });
 
-    const own = screen.getByRole("group", { name: "Rice" });
-    const cooked = screen.getByRole("group", { name: "cooked rice" });
+    // The cooked food, with none chosen, is the one to fix; Counted as keeps the raw one.
+    const own = within(screen.getByRole("region", { name: "Counted as" })).getByRole("group", { name: "Rice" });
     expect(within(own).getByText("Rice, white, long-grain, raw")).toBeInTheDocument();
-    expect(within(cooked).getByText("No food chosen")).toBeInTheDocument();
+    const fix = screen.getByRole("region", { name: "Pick a food" });
+    expect(within(fix).getByText(/No USDA food is chosen for cooked rice,/)).toBeInTheDocument();
 
-    await user.click(within(cooked).getByRole("button", { name: "Choose food" }));
-    const dialog = await screen.findByRole("dialog", { name: "Food for “cooked rice”" });
-    await user.click(await within(dialog).findByRole("button", { name: /Rice, white, long-grain, cooked/ }));
+    await user.click(await within(fix).findByRole("button", { name: "Use Rice, white, long-grain, cooked" }));
 
     await waitFor(() =>
       expect(backend.requestsTo("PUT /api/nutrition/match")[0].body).toEqual({ key: "cooked-rice", fdc_id: 168878 }),
@@ -573,9 +572,11 @@ describe("IngredientPage", () => {
     const { user } = renderApp("/ingredients/ground-pork-sausage");
     await screen.findByRole("heading", { name: "ground pork sausage" });
 
-    const cooked = screen.getByRole("group", { name: "cooked ground pork sausage" });
-    expect(within(cooked).getByText("cooked ground pork sausage")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Choose food" })).toHaveLength(1);
+    const cooked = screen.getByRole("region", { name: "Pick a food" });
+    expect(within(cooked).getByText(/No USDA food is chosen for cooked ground pork sausage,/)).toBeInTheDocument();
+    // Its only food is the one to fix, so there is nothing else to count it as.
+    expect(screen.queryByRole("region", { name: "Counted as" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Choose food" })).not.toBeInTheDocument();
 
     await user.click(within(cooked).getByRole("button", { name: "It doesn’t count" }));
     await waitFor(() =>
@@ -598,15 +599,13 @@ describe("IngredientPage", () => {
       ],
       problems: ["no_food"],
     });
-    mockBackend({ "GET /api/ingredients/:key": sausage });
+    mockBackend({ "GET /api/ingredients/:key": sausage, "GET /api/nutrition/foods": [] });
     renderApp("/ingredients/ground-pork-sausage");
     await screen.findByRole("heading", { name: "ground pork sausage" });
 
     const own = screen.getByRole("group", { name: "ground pork sausage" });
     expect(within(own).getByText(/no recipe line is counted as this/i)).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("group", { name: "cooked ground pork sausage" })).queryByText(/no recipe line/i),
-    ).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Pick a food" })).queryByText(/no recipe line/i)).not.toBeInTheDocument();
   });
 
   it("says it does not count, and goes back to the default, for the row it is pressed on", async () => {
@@ -1408,5 +1407,280 @@ describe("IngredientPage: fixing lines", () => {
       expect(screen.getByRole("link", { name: "black beans, drained and rinsed" })).toHaveFocus(),
     );
     expect(screen.queryByRole("button", { name: /Re-read all/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("IngredientPage: an ingredient to fix", () => {
+  const soy = ingredientDetail({
+    key: "low-sodium-soy-sauce",
+    name: "low sodium soy sauce",
+    product: { status: "no_match", product: null },
+    food: { status: "default", food: null },
+    problems: ["no_match"],
+  });
+  const brewed = itemPrice({ product_id: "222", description: "Kroger Brewed Soy Sauce" });
+  const soyFood = {
+    fdc_id: 174277,
+    description: "Soy sauce made from soy and wheat (shoyu), low sodium",
+    category: "Soups, Sauces, and Gravies",
+    per_100g: { kcal: 53, protein_g: 8, fat_g: 0, carbs_g: 5, sodium_mg: 3333 },
+  };
+  const noFood = {
+    ...soy,
+    product: null,
+    problems: ["no_food" as const],
+    food: { status: "none" as const, food: null },
+    foods: [{ key: soy.key, state: null, line_count: 1, status: "none" as const, food: null }],
+  };
+  const preview = {
+    from_key: "low-sodium-soy-sauce", from_name: "low sodium soy sauce", to_key: "soy-sauce", to_name: "soy sauce",
+    recipes: [], product: null, food: null, staple: null, needs: [],
+  };
+
+  it("a no-product ingredient opens on the product search, and the fix takes it away", async () => {
+    let picked = false;
+    const backend = mockBackend({
+      "GET /api/ingredients/:key": () =>
+        picked ? { ...soy, problems: [], product: { status: "picked", product: brewed } } : soy,
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [brewed],
+      "PUT /api/pricing/match": () => {
+        picked = true;
+      },
+    });
+    const { user } = renderApp("/ingredients/low-sodium-soy-sauce");
+
+    const card = await screen.findByRole("region", { name: "Find a product" });
+    expect(screen.getAllByRole("region")[0]).toBe(card);
+    expect(within(card).getByRole("heading", { level: 2, name: "Find a product" })).toBeInTheDocument();
+    expect(
+      await within(card).findByText(
+        "Kroger - Kroger Riverside has nothing called low sodium soy sauce. Search in your own words:",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("No Kroger product")).toBeInTheDocument();
+    // The fix card stands in for Priced as while it shows.
+    expect(screen.queryByRole("region", { name: "Priced as" })).not.toBeInTheDocument();
+
+    await user.click(await within(card).findByRole("button", { name: "Use Kroger Brewed Soy Sauce" }));
+
+    await waitFor(() => expect(backend.requestsTo("PUT /api/pricing/match")).toHaveLength(1));
+    expect(backend.requestsTo("PUT /api/pricing/match")[0].body).toEqual({
+      canonical_key: "low-sodium-soy-sauce",
+      product_id: "222",
+    });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Find a product" })).not.toBeInTheDocument());
+    expect(screen.getByRole("region", { name: "Priced as" })).toBeInTheDocument();
+    expect(screen.queryByText("No Kroger product")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "low sodium soy sauce" })).toHaveFocus());
+  });
+
+  it("says Your store when the store cannot be had, without a failure", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": soy,
+      "GET /api/pricing/status": new HttpError(500, "Kroger is down"),
+      "GET /api/pricing/alternatives": [],
+    });
+    renderApp("/ingredients/low-sodium-soy-sauce");
+
+    const card = await screen.findByRole("region", { name: "Find a product" });
+    expect(
+      await within(card).findByText("Your store has nothing called low sodium soy sauce. Search in your own words:"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Kroger is down")).not.toBeInTheDocument();
+  });
+
+  it("offers the suggested twin, or any other ingredient, and not pricing it", async () => {
+    let unpriced = false;
+    const backend = mockBackend({
+      "GET /api/ingredients/:key": () =>
+        unpriced
+          ? { ...soy, problems: [], product: { status: "not_priced", product: null } }
+          : {
+              ...soy,
+              suggestions: [
+                mergeSuggestion({
+                  from_key: "low-sodium-soy-sauce",
+                  from_name: "low sodium soy sauce",
+                  to_key: "soy-sauce",
+                  to_name: "soy sauce",
+                }),
+              ],
+            },
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [],
+      "GET /api/ingredients": { ingredients: [], suggestions: [] },
+      "POST /api/ingredients/merges/preview": preview,
+      "PUT /api/pricing/match": () => {
+        unpriced = true;
+      },
+    });
+    const { user } = renderApp("/ingredients/low-sodium-soy-sauce");
+    const card = await screen.findByRole("region", { name: "Find a product" });
+
+    await user.click(within(card).getByRole("button", { name: "Same as soy sauce" }));
+    expect(await screen.findByText("Merge low sodium soy sauce into soy sauce")).toBeInTheDocument();
+    expect(backend.requestsTo("POST /api/ingredients/merges/preview")[0].body).toEqual({
+      from_key: "low-sodium-soy-sauce",
+      to_key: "soy-sauce",
+    });
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await user.click(within(card).getByRole("button", { name: "Don’t price this" }));
+    await waitFor(() =>
+      expect(backend.requestsTo("PUT /api/pricing/match")[0].body).toEqual({
+        canonical_key: "low-sodium-soy-sauce",
+        product_id: null,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Find a product" })).not.toBeInTheDocument());
+  });
+
+  it("offers any other ingredient when none is suggested", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": soy,
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [],
+      "GET /api/ingredients": { ingredients: [], suggestions: [] },
+    });
+    const { user } = renderApp("/ingredients/low-sodium-soy-sauce");
+    const card = await screen.findByRole("region", { name: "Find a product" });
+
+    await user.click(within(card).getByRole("button", { name: "Same as another ingredient…" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("a no-food ingredient opens on the food search", async () => {
+    let chosen = false;
+    const backend = mockBackend({
+      "GET /api/ingredients/:key": () =>
+        chosen
+          ? { ...noFood, problems: [], foods: [{ ...noFood.foods[0], status: "picked", food: soyFood }] }
+          : noFood,
+      "GET /api/nutrition/foods": [soyFood],
+      "PUT /api/nutrition/match": () => {
+        chosen = true;
+      },
+    });
+    const { user } = renderApp("/ingredients/low-sodium-soy-sauce");
+
+    const card = await screen.findByRole("region", { name: "Pick a food" });
+    expect(screen.getAllByRole("region")[0]).toBe(card);
+    expect(
+      within(card).getByText(
+        "No USDA food is chosen for low sodium soy sauce, so its recipes have no calories. Search in your own words:",
+      ),
+    ).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "It doesn’t count" })).toBeInTheDocument();
+    expect(screen.getByText("No nutrition food")).toBeInTheDocument();
+    // Its only food is the one to fix, so Counted as has nothing else to show.
+    expect(screen.queryByRole("region", { name: "Counted as" })).not.toBeInTheDocument();
+
+    await user.click(await within(card).findByRole("button", { name: `Use ${soyFood.description}` }));
+
+    await waitFor(() =>
+      expect(backend.requestsTo("PUT /api/nutrition/match")[0]?.body).toEqual({
+        key: "low-sodium-soy-sauce",
+        fdc_id: 174277,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Pick a food" })).not.toBeInTheDocument());
+    expect(screen.getByRole("region", { name: "Counted as" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "low sodium soy sauce" })).toHaveFocus());
+  });
+
+  it("keeps the other foods in Counted as while one is to fix", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": {
+        ...noFood,
+        key: "rice",
+        name: "rice",
+        foods: [
+          { key: "rice", state: null, line_count: 1, status: "default", food: soyFood },
+          { key: "cooked-rice", state: "cooked", line_count: 1, status: "none", food: null },
+        ],
+      },
+      "GET /api/nutrition/foods": [],
+    });
+    renderApp("/ingredients/rice");
+
+    const card = await screen.findByRole("region", { name: "Pick a food" });
+    expect(within(card).getByText(/No USDA food is chosen for cooked rice,/)).toBeInTheDocument();
+    const counted = screen.getByRole("region", { name: "Counted as" });
+    expect(within(counted).getByRole("group", { name: "rice" })).toBeInTheDocument();
+    expect(within(counted).queryByRole("group", { name: "cooked rice" })).not.toBeInTheDocument();
+  });
+
+  it("moves focus to the next fix's search once one fix lands", async () => {
+    let picked = false;
+    mockBackend({
+      "GET /api/ingredients/:key": () => ({
+        ...noFood,
+        product: picked ? { status: "picked", product: brewed } : { status: "no_match", product: null },
+        problems: picked ? ["no_food"] : ["no_match", "no_food"],
+      }),
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [brewed],
+      "GET /api/nutrition/foods": [],
+      "PUT /api/pricing/match": () => {
+        picked = true;
+      },
+    });
+    const { user } = renderApp("/ingredients/low-sodium-soy-sauce");
+
+    const regions = await screen.findAllByRole("region");
+    expect(regions.slice(0, 2).map((r) => r.getAttribute("aria-label"))).toEqual(["Find a product", "Pick a food"]);
+    const product = screen.getByRole("region", { name: "Find a product" });
+    await user.click(await within(product).findByRole("button", { name: "Use Kroger Brewed Soy Sauce" }));
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Find a product" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Search foods" })).toHaveFocus());
+  });
+
+  it("puts a line to fix first in Used in, with no card of its own", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": {
+        ...soy,
+        product: null,
+        problems: ["fix_line"],
+        lines: [
+          ingredientLine({ ingredient_id: 1, recipe_id: 4, recipe_title: "Stir fry", issue: null }),
+          ingredientLine({ ingredient_id: 2, recipe_id: 5, recipe_title: "Fried rice", issue: "no_amount" }),
+        ],
+      },
+    });
+    renderApp("/ingredients/low-sodium-soy-sauce");
+
+    const used = await screen.findByRole("region", { name: "Used in" });
+    expect(screen.getAllByRole("region")[0]).toBe(used);
+    expect(screen.getByText("Line to fix")).toBeInTheDocument();
+    expect(within(used).getAllByRole("link").map((l) => l.textContent)).toEqual(["Fried rice", "Stir fry"]);
+  });
+
+  it("the back link says where you came from", async () => {
+    mockBackend({ "GET /api/ingredients/:key": noFood, "GET /api/nutrition/foods": [] });
+    const { unmount } = renderApp({ pathname: "/ingredients/low-sodium-soy-sauce", state: { from: "look" } });
+
+    await screen.findByRole("region", { name: "Pick a food" });
+    const back = within(screen.getByRole("main")).getByRole("link", { name: "Needs a look" });
+    expect(back).toHaveAttribute("href", "/ingredients?view=look");
+    unmount();
+
+    renderApp("/ingredients/low-sodium-soy-sauce");
+    await screen.findByRole("region", { name: "Pick a food" });
+    const main = screen.getByRole("main");
+    expect(within(main).getByRole("link", { name: "Ingredients" })).toHaveAttribute("href", "/ingredients");
+    expect(within(main).queryByRole("link", { name: "Needs a look" })).not.toBeInTheDocument();
+  });
+
+  it("offers no product search when pricing is off", async () => {
+    const backend = mockBackend({ "GET /api/ingredients/:key": noFood, "GET /api/nutrition/foods": [] });
+    renderApp("/ingredients/low-sodium-soy-sauce");
+
+    await screen.findByRole("region", { name: "Pick a food" });
+    expect(screen.queryByRole("region", { name: "Find a product" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/has nothing called/)).not.toBeInTheDocument();
+    expect(backend.requestsTo("GET /api/pricing/status")).toHaveLength(0);
   });
 });

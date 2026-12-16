@@ -20,6 +20,7 @@ import {
   type IngredientDetail,
   type IngredientFoodEntry,
   type IngredientLine,
+  type IngredientProblem,
   type ItemPrice,
   type MergedName,
   type ProductStatus,
@@ -29,11 +30,11 @@ import { CARD_COLUMN, CARD_LIST } from "../cardList";
 import { LineFixer } from "../components/LineFixer";
 import { LoadFailure } from "../components/LoadError";
 import { MergeDialog, type Merged } from "../components/MergeDialog";
-import { FoodPickerModal } from "../components/Nutrition";
-import { ProductPickerModal } from "../components/ProductPicker";
+import { FoodPickerModal, FoodSearch } from "../components/Nutrition";
+import { ProductPickerModal, ProductSearch } from "../components/ProductPicker";
 import { SectionHeading } from "../components/SectionHeading";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { recipeCount, suggestionKey } from "../ingredients";
+import { LOOK_FILTER_LABELS, recipeCount, suggestionKey } from "../ingredients";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
@@ -140,8 +141,20 @@ function AlsoCalled({
   );
 }
 
-/** The parts of the page that write, each reporting its own failure. */
-type CardName = "page" | "note" | "pantry" | "store" | "nutrition" | "usedIn" | "suggestions";
+/**
+ * The parts of the page that write, each reporting its own failure. Pick a
+ * food is a card of its own beside Counted as, which can still show the
+ * ingredient's other foods; Find a product stands in for Priced as, so the
+ * two share "store".
+ */
+type CardName = "page" | "note" | "pantry" | "store" | "nutrition" | "pickFood" | "usedIn" | "suggestions";
+
+/** What Needs a look counts as needing a fix: every problem but a possible duplicate. */
+type Fix = Exclude<IngredientProblem, "merge">;
+const isFix = (problem: IngredientProblem): problem is Fix => problem !== "merge";
+
+/** A fix card's other ways out, under a rule below its search. */
+const OR_ROW = "flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-border pt-3";
 
 /** A card's failure, first in its column. */
 function CardError({ action }: { action: Action }) {
@@ -203,6 +216,7 @@ export default function IngredientPage() {
     pantry: useAction(),
     store: useAction(),
     nutrition: useAction(),
+    pickFood: useAction(),
     usedIn: useAction(),
     suggestions: useAction(),
   };
@@ -235,6 +249,10 @@ export default function IngredientPage() {
   // Set when a link opened the merge preview: no control on the page opened
   // it, so the dialog hands focus to Same as another ingredient on its way out.
   const openedByLink = useRef(false);
+  // Each fix card's search, and the heading: where focus goes as fixes land.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const productSearch = useRef<HTMLInputElement>(null);
+  const foodSearch = useRef<HTMLInputElement>(null);
   const linesId = useId();
   const stapleStatusId = useId();
   // The product, or which of the ingredient's foods.
@@ -250,6 +268,16 @@ export default function IngredientPage() {
   // Set by the merge that brought the owner here, so the banner can offer
   // to take it back.
   const merged = (location.state as { merged?: Merged } | null)?.merged ?? null;
+
+  // The store's name, for Find a product's sentence: asked only when that
+  // card shows, and a failure only costs the name, so it is not reported.
+  const needsStore = data?.problems.includes("no_match") ?? false;
+  const pricing = useLoad(
+    useCallback(
+      () => (needsStore ? api.pricingStatus().catch(() => null) : Promise.resolve(null)),
+      [needsStore],
+    ),
+  );
 
   // Each dialog keeps what it shows while it slides out.
   const productDialog = useDialogData(choosing === "product");
@@ -307,6 +335,15 @@ export default function IngredientPage() {
     if (then) refocus(then);
     reload();
     return true;
+  }
+
+  /**
+   * Where focus goes once a fix card's fix lands and its card goes: the next
+   * fix card's search, or the heading when none is left.
+   */
+  function nextFix(done: "product" | "food") {
+    return () =>
+      (done !== "product" && productSearch.current) || (done !== "food" && foodSearch.current) || heading.current;
   }
 
   async function stopStocking(id: number) {
@@ -408,8 +445,30 @@ export default function IngredientPage() {
       r.after.name !== r.before.name || r.after.quantity !== r.before.quantity || r.after.unit !== r.before.unit,
   );
 
-  // Where the back link goes. Task 7's fix state sends it to Needs a look instead.
-  const back = { label: "Ingredients", to: "/ingredients" };
+  const fixes = data.problems.filter(isFix);
+  // Find a product stands in for Priced as; the backend only says no_match of a product it priced.
+  const fixingProduct = data.problems.includes("no_match") && standing !== null;
+  // Pick a food is for the one food no choice covers; Counted as keeps the others.
+  const foodToFix = data.problems.includes("no_food")
+    ? (data.foods.find((entry) => entry.status === "none") ?? null)
+    : null;
+  const countedFoods = data.foods.filter((entry) => entry !== foodToFix);
+  // A Might be the same pair naming this ingredient is the likeliest way to
+  // price it: the twin may already have a product.
+  const twin = data.suggestions.find((s) => s.from_key === data.key || s.to_key === data.key);
+  const twinName = twin && (twin.from_key === data.key ? twin.to_name : twin.from_name);
+  const storeName = pricing.data?.store?.name ?? "Your store";
+  // The lines to fix first, so Used in opens on them.
+  const lines = data.problems.includes("fix_line")
+    ? [...data.lines.filter((l) => l.issue), ...data.lines.filter((l) => !l.issue)]
+    : data.lines;
+
+  // Back where the owner came from: Needs a look, while there is still something to fix.
+  const fromLook = (location.state as { from?: string } | null)?.from === "look";
+  const back =
+    fromLook && fixes.length > 0
+      ? { label: "Needs a look", to: "/ingredients?view=look" }
+      : { label: "Ingredients", to: "/ingredients" };
 
   return (
     <div className="flex flex-col">
@@ -456,7 +515,20 @@ export default function IngredientPage() {
 
       <header className="mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="m-0 text-3xl font-semibold tracking-tight text-foreground wrap-anywhere">{data.name}</h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            <h1
+              ref={heading}
+              tabIndex={-1}
+              className="m-0 min-w-0 text-3xl font-semibold tracking-tight text-foreground wrap-anywhere outline-none"
+            >
+              {data.name}
+            </h1>
+            {fixes.map((fix) => (
+              <Badge key={fix} variant="warning">
+                {LOOK_FILTER_LABELS[fix]}
+              </Badge>
+            ))}
+          </div>
           <AlsoCalled
             names={data.merged}
             unmergeRef={(key) => kept(unmergeButtons, key)}
@@ -497,7 +569,69 @@ export default function IngredientPage() {
       {/* On a phone one column: the recipes first, then what is decided about it. */}
       <div className="grid grid-cols-[minmax(0,1fr)_--spacing(90)] items-start gap-5 phone:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-5">
-          {/* Task 7's fix cards go here, above the recipes. */}
+          {/* What needs fixing comes first, above the recipes. */}
+          {fixingProduct && (
+            <Card as="section" aria-label="Find a product" className="min-w-0">
+              <SectionHeading title="Find a product" />
+              <div className={CARD_COLUMN}>
+                <CardError action={actions.store} />
+                {/* Once the store is known, so its name does not change under the reader. */}
+                {!pricing.loading && (
+                  <p className="m-0 text-sm text-pretty text-muted-foreground">
+                    {storeName} has nothing called {data.name}. Search in your own words:
+                  </p>
+                )}
+                <ProductSearch
+                  layout="inline"
+                  line={{ key: data.key, product: standing.product }}
+                  inputRef={productSearch}
+                  onPick={(productId) => change("store", () => api.setMatch(data.key, productId), nextFix("product"))}
+                />
+                <div className={OR_ROW}>
+                  <span className="text-sm text-muted-foreground">Or:</span>
+                  <Button variant="outline" onClick={() => openMerge(twin ? [twin.from_key, twin.to_key] : "pick")}>
+                    <Merge aria-hidden="true" />
+                    {twin ? `Same as ${twinName}` : "Same as another ingredient…"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    onClick={() => change("store", () => api.setMatch(data.key, null), nextFix("product"))}
+                  >
+                    Don&rsquo;t price this
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          )}
+          {foodToFix && (
+            <Card as="section" aria-label="Pick a food" className="min-w-0">
+              <SectionHeading title="Pick a food" />
+              <div className={CARD_COLUMN}>
+                <CardError action={actions.pickFood} />
+                <p className="m-0 text-sm text-pretty text-muted-foreground">
+                  No USDA food is chosen for {foodLabel(data.name, foodToFix)}, so its recipes have no calories.
+                  Search in your own words:
+                </p>
+                <FoodSearch
+                  layout="inline"
+                  line={{ key: foodToFix.key, food: foodToFix.food }}
+                  inputRef={foodSearch}
+                  onPick={(food) =>
+                    change("pickFood", () => api.chooseFood(foodToFix.key, food.fdc_id), nextFix("food"))
+                  }
+                />
+                <div className={OR_ROW}>
+                  <span className="text-sm text-muted-foreground">Or:</span>
+                  <Button
+                    variant="ghost"
+                    onClick={() => change("pickFood", () => api.chooseFood(foodToFix.key, null), nextFix("food"))}
+                  >
+                    It doesn&rsquo;t count
+                  </Button>
+                </div>
+              </div>
+            </Card>
+          )}
           <Card as="section" aria-label="Used in" className="min-w-0">
             <SectionHeading
               title={`Used in ${recipeCount(data.recipe_count)}`}
@@ -530,7 +664,7 @@ export default function IngredientPage() {
                 <p className="m-0 text-sm text-muted-foreground">No recipe uses it; it is here as a staple.</p>
               ) : (
                 <ul className={CARD_LIST}>
-                  {data.lines.map((line) => {
+                  {lines.map((line) => {
                     const id = line.ingredient_id;
                     const textId = `${linesId}-${id}`;
                     const issueId = `${linesId}-${id}-issue`;
@@ -597,7 +731,7 @@ export default function IngredientPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">
-          {standing && (
+          {standing && !fixingProduct && (
             <Card as="section" aria-label="Priced as" className="min-w-0">
               <SectionHeading level={3} title="Priced as" />
               <div className={CARD_COLUMN}>
@@ -641,80 +775,82 @@ export default function IngredientPage() {
             </Card>
           )}
 
-          <Card as="section" aria-label="Counted as" className="min-w-0">
-            <SectionHeading level={3} title="Counted as" />
-            <div className={CARD_COLUMN}>
-              <CardError action={actions.nutrition} />
-              {/* One row per food the lines are counted as: a "cooked rice" line
-                  is a food of its own (ADR 8), and its "no food" is cleared on
-                  that row, never on rice's. A cooked row is always named, even
-                  alone, so a food chosen there is plainly the cooked one. */}
-              <ul className={CARD_LIST}>
-                {data.foods.map((entry) => {
-                  const label = foodLabel(data.name, entry);
-                  // A choice kept on a key none of the lines is counted under:
-                  // shown so it can be undone, and said to reach nothing here.
-                  const unused = entry.line_count === 0 && data.lines.length > 0;
-                  const counted = entry.status !== "skipped" && entry.food;
-                  const about = [
-                    counted &&
-                      `USDA · ${Math.round(counted.per_100g.kcal)} kcal per 100 g · ${
-                        entry.status === "picked" ? "picked by you" : "the default food"
-                      }`,
-                    unused && "No recipe line is counted as this",
-                  ].filter(Boolean);
-                  return (
-                    <li key={entry.key} className="py-3 first:pt-0 last:pb-0">
-                      <div className={CARD_COLUMN} role="group" aria-label={label}>
-                        <p className={`m-0 flex min-w-0 flex-col gap-0.5 text-sm${entry.food ? "" : " text-muted-foreground"}`}>
-                          {(data.foods.length > 1 || entry.state) && (
-                            <span className="text-sm text-muted-foreground">{label}</span>
-                          )}
-                          <span className="font-medium wrap-anywhere">
-                            {entry.status === "skipped"
-                              ? "Doesn’t count"
-                              : entry.food
-                                ? entry.food.description
-                                : "No food chosen"}
-                          </span>
-                          {about.length > 0 && (
-                            <span className="text-xs text-muted-foreground">{about.join(" · ")}</span>
-                          )}
-                        </p>
-                        <div className={ACTIONS}>
-                          <Button variant="secondary" onClick={() => setChoosing(entry)}>
-                            {entry.food ? "Change food" : "Choose food"}
-                          </Button>
-                          {entry.status !== "skipped" && (
-                            <Button
-                              ref={kept(foodButtons, `skip:${entry.key}`)}
-                              variant="ghost"
-                              onClick={() =>
-                                change("nutrition", () => api.chooseFood(entry.key, null), () => foodButtons.current.get(`reset:${entry.key}`))
-                              }
-                            >
-                              It doesn&rsquo;t count
+          {countedFoods.length > 0 && (
+            <Card as="section" aria-label="Counted as" className="min-w-0">
+              <SectionHeading level={3} title="Counted as" />
+              <div className={CARD_COLUMN}>
+                <CardError action={actions.nutrition} />
+                {/* One row per food the lines are counted as: a "cooked rice" line
+                    is a food of its own (ADR 8), and its "no food" is cleared on
+                    that row, never on rice's. A cooked row is always named, even
+                    alone, so a food chosen there is plainly the cooked one. */}
+                <ul className={CARD_LIST}>
+                  {countedFoods.map((entry) => {
+                    const label = foodLabel(data.name, entry);
+                    // A choice kept on a key none of the lines is counted under:
+                    // shown so it can be undone, and said to reach nothing here.
+                    const unused = entry.line_count === 0 && data.lines.length > 0;
+                    const counted = entry.status !== "skipped" && entry.food;
+                    const about = [
+                      counted &&
+                        `USDA · ${Math.round(counted.per_100g.kcal)} kcal per 100 g · ${
+                          entry.status === "picked" ? "picked by you" : "the default food"
+                        }`,
+                      unused && "No recipe line is counted as this",
+                    ].filter(Boolean);
+                    return (
+                      <li key={entry.key} className="py-3 first:pt-0 last:pb-0">
+                        <div className={CARD_COLUMN} role="group" aria-label={label}>
+                          <p className={`m-0 flex min-w-0 flex-col gap-0.5 text-sm${entry.food ? "" : " text-muted-foreground"}`}>
+                            {(data.foods.length > 1 || entry.state) && (
+                              <span className="text-sm text-muted-foreground">{label}</span>
+                            )}
+                            <span className="font-medium wrap-anywhere">
+                              {entry.status === "skipped"
+                                ? "Doesn’t count"
+                                : entry.food
+                                  ? entry.food.description
+                                  : "No food chosen"}
+                            </span>
+                            {about.length > 0 && (
+                              <span className="text-xs text-muted-foreground">{about.join(" · ")}</span>
+                            )}
+                          </p>
+                          <div className={ACTIONS}>
+                            <Button variant="secondary" onClick={() => setChoosing(entry)}>
+                              {entry.food ? "Change food" : "Choose food"}
                             </Button>
-                          )}
-                          {(entry.status === "picked" || entry.status === "skipped") && (
-                            <Button
-                              ref={kept(foodButtons, `reset:${entry.key}`)}
-                              variant="ghost"
-                              onClick={() =>
-                                change("nutrition", () => api.forgetFood(entry.key), () => foodButtons.current.get(`skip:${entry.key}`))
-                              }
-                            >
-                              Back to default
-                            </Button>
-                          )}
+                            {entry.status !== "skipped" && (
+                              <Button
+                                ref={kept(foodButtons, `skip:${entry.key}`)}
+                                variant="ghost"
+                                onClick={() =>
+                                  change("nutrition", () => api.chooseFood(entry.key, null), () => foodButtons.current.get(`reset:${entry.key}`))
+                                }
+                              >
+                                It doesn&rsquo;t count
+                              </Button>
+                            )}
+                            {(entry.status === "picked" || entry.status === "skipped") && (
+                              <Button
+                                ref={kept(foodButtons, `reset:${entry.key}`)}
+                                variant="ghost"
+                                onClick={() =>
+                                  change("nutrition", () => api.forgetFood(entry.key), () => foodButtons.current.get(`skip:${entry.key}`))
+                                }
+                              >
+                                Back to default
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </Card>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </Card>
+          )}
 
           <IngredientNote
             ingredient={data.key}
