@@ -12,12 +12,34 @@ import {
   recipeSummary,
   staple,
 } from "../test/fixtures";
-import { renderApp } from "../test/render";
+import { useLocation } from "react-router-dom";
+
+import App from "../App";
+import { renderApp, renderInRouter } from "../test/render";
 
 /** The list as the server sends it: already in name order. */
 const list = (...ingredients: IngredientSummary[]) => ({ ingredients, suggestions: [] });
 
 describe("IngredientsPage: staples", () => {
+  it("puts focus on the view it was sent to once, then forgets the request", async () => {
+    // What an ingredient's page sends when its last reason to exist goes.
+    function StateProbe() {
+      return <output data-testid="state">{JSON.stringify(useLocation().state)}</output>;
+    }
+    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    renderInRouter(
+      <>
+        <App />
+        <StateProbe />
+      </>,
+      { pathname: "/ingredients", state: { focus: "view" } },
+    );
+
+    await waitFor(() => expect(screen.getByRole("button", { name: /Staples/ })).toHaveFocus());
+    // Cleared, so going back to this entry, or a reload, does not take focus again.
+    expect(screen.getByTestId("state")).toHaveTextContent("null");
+  });
+
   it("puts staples to restock first, then those in stock", async () => {
     mockBackend({
       "GET /api/ingredients": list(staple("coffee", false), staple("olive oil"), staple("rice", false)),

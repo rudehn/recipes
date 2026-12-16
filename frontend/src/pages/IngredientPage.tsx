@@ -1,6 +1,6 @@
 import { Alert, Button, Card, CardHeader, Dialog, DialogClose, EmptyState, PageHeader, Switch, Textarea } from "@rudehn/ui";
 import { Carrot } from "lucide-react";
-import { Fragment, type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import {
@@ -76,7 +76,7 @@ export default function IngredientPage() {
   const { key = "" } = useParams();
   const navigate = useNavigate();
   const [missing, setMissing] = useState(false);
-  const { data, error, reload } = useLoad<IngredientDetail | null>(
+  const { data, error, loading, reload } = useLoad<IngredientDetail | null>(
     useCallback(async () => {
       setMissing(false);
       try {
@@ -103,7 +103,6 @@ export default function IngredientPage() {
   };
   // Where focus goes once an action has replaced the control that had it.
   const refocus = useRefocus();
-  const saveNote = useRef<HTMLButtonElement>(null);
   const keepStocked = useRef<HTMLButtonElement>(null);
   const inStock = useRef<HTMLElement>(null);
   const changeProduct = useRef<HTMLButtonElement>(null);
@@ -246,7 +245,7 @@ export default function IngredientPage() {
           <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
             Also called
             {data.merged.map((m) => (
-              <span key={m.key} className="inline-flex items-center gap-1.5 font-medium text-foreground wrap-anywhere">
+              <span key={m.key} className="inline-flex flex-wrap items-center gap-1.5 font-medium text-foreground wrap-anywhere">
                 {m.name}
                 <Button
                   variant="outline"
@@ -286,20 +285,11 @@ export default function IngredientPage() {
         {error && <LoadFailure what="this ingredient" message={error} onRetry={reload} showing className="" />}
 
         <IngredientNote
-          key={`${data.key}:${data.note ?? ""}`}
+          ingredient={data.key}
           saved={data.note ?? ""}
+          loading={loading}
           action={actions.note}
-          saveRef={saveNote}
-          onSave={(text) => {
-            // The saved note remounts the box: focus goes to its new Save note,
-            // not the one pressed, which still has it until the reload draws.
-            const pressed = saveNote.current;
-            return change(
-              "note",
-              () => api.setIngredientNote(data.key, text),
-              () => (saveNote.current === pressed ? null : saveNote.current),
-            );
-          }}
+          onSave={(text) => change("note", () => api.setIngredientNote(data.key, text))}
         />
 
         <Card as="section" aria-label="Pantry">
@@ -570,6 +560,8 @@ export default function IngredientPage() {
           onClose={() => setMerging(null)}
           onMerged={(done) => {
             setMerging(null);
+            // What the cards said before the merge is about a page that has moved on.
+            begin();
             navigate(`/ingredients/${done.toKey}`, { state: { merged: done } });
             // Another ingredient's page starts afresh and loads itself; this
             // one, the target's own, stays where it is and must load again.
@@ -661,27 +653,39 @@ export default function IngredientPage() {
 /**
  * The note shown beside every line that is this ingredient, written here.
  *
- * Keyed by the saved note in its parent, so a save (or a merge that joined two
- * notes) starts the box again from what is now stored. That remount takes Save
- * note with it, so the page, which outlives it, asks for focus on the new one
- * through `saveRef`.
+ * The box starts again from what is stored whenever that changes - a save, a
+ * merge that joined two notes, another ingredient - without remounting, so
+ * Save note keeps focus through a save.
  */
 function IngredientNote({
+  ingredient,
   saved,
+  loading,
   action,
-  saveRef,
   onSave,
 }: {
+  /** The ingredient's key. */
+  ingredient: string;
   saved: string;
+  /** Whether the page is loading again, after a save or otherwise. */
+  loading: boolean;
   action: Action;
-  saveRef: Ref<HTMLButtonElement>;
   onSave: (text: string) => Promise<boolean>;
 }) {
   const [text, setText] = useState(saved);
   const [saving, setSaving] = useState(false);
+  const stored = `${ingredient}:${saved}`;
+  const [shown, setShown] = useState(stored);
+  if (stored !== shown) {
+    setShown(stored);
+    setText(saved);
+  }
   const hintId = useId();
   const changed = text.trim() !== saved.trim();
-  const ready = changed && !saving;
+  // Not while the reload after a save is in flight either: until it lands
+  // the box still differs from the old note, and a second press would send
+  // the same note again.
+  const ready = changed && !saving && !loading;
   return (
     <Card as="section" aria-label="Note">
       <CardHeader title="Note" />
@@ -702,7 +706,6 @@ function IngredientNote({
           Shown as a (!) beside this ingredient in every recipe and on the grocery list.
         </p>
         <Button
-          ref={saveRef}
           className="self-start"
           variant="outline"
           size="sm"
