@@ -273,6 +273,12 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
     expect(row).toHaveClass("grid-cols-1", "@md:grid-cols-[minmax(0,1fr)_auto]");
     expect(row).toHaveClass("@2xl:grid-cols-[minmax(0,1fr)_--spacing(50)_--spacing(35)]");
     expect(row).not.toHaveClass("phone:grid-cols-1");
+    // Every part placed: the count and the fix name their rows, and a part
+    // left to flow would take the first cell they leave, the count's.
+    const [text, count] = [...row.children];
+    expect(text).toHaveClass("@md:col-start-1", "@md:row-start-1");
+    expect(count).toHaveClass("@md:col-start-1", "@md:row-start-2", "@2xl:col-start-2", "@2xl:row-start-1");
+    expect(fix).toHaveClass("@md:col-start-2", "@2xl:col-start-3");
   });
 
   it("draws a row with a note with no old class but the note's mark, and no browser margins", async () => {
