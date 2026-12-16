@@ -381,7 +381,7 @@ function StaplesView({
         <p className={NO_MATCH}>No ingredients match “{query.trim()}”.</p>
       )}
 
-      {staples.length === 0 && !query && (
+      {staples.length === 0 && !query.trim() && (
         <EmptyState
           icon={<Package aria-hidden="true" />}
           title="No staples yet"

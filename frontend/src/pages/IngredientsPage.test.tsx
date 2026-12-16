@@ -72,6 +72,16 @@ describe("IngredientsPage: staples", () => {
     expect(await screen.findByRole("heading", { name: "No staples yet" })).toBeInTheDocument();
   });
 
+  it("still suggests what to add when a search of only spaces is typed with no staples", async () => {
+    mockBackend({ "GET /api/ingredients": list() });
+    const { user } = renderApp("/ingredients");
+    await screen.findByRole("heading", { name: "No staples yet" });
+
+    await user.type(screen.getByRole("searchbox", { name: "Search ingredients" }), "   ");
+
+    expect(screen.getByRole("heading", { name: "No staples yet" })).toBeInTheDocument();
+  });
+
   it("links each staple to its ingredient's page", async () => {
     mockBackend({ "GET /api/ingredients": list(staple("rice")) });
     renderApp("/ingredients");
