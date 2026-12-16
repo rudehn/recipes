@@ -209,6 +209,20 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
     expect(filters).not.toHaveClass("h-(--control-height-compact)");
   });
 
+  it("lines the Show buttons' chevrons up with the text above them", async () => {
+    const many = Array.from({ length: 11 }, (_, n) => ({ ...fries, key: `f${n}`, name: `fries ${n}` }));
+    mockBackend({
+      "GET /api/ingredients": ingredientList(...many, ...Array.from({ length: 11 }, (_, n) => staple(`spice ${n}`))),
+    });
+    renderApp("/ingredients");
+
+    // A ghost button's padding set its chevron in from the rows' text; its
+    // fill still reaches past the text on hover, as a row's does.
+    for (const name of ["Show 5 more", "Show all 11", "Show all 22 ingredients"]) {
+      expect(await screen.findByRole("button", { name })).toHaveClass("-ms-2", "px-2");
+    }
+  });
+
   it("lays a row out by the room its card has, not by the window's", async () => {
     mockBackend({ "GET /api/ingredients": looking });
     renderApp("/ingredients");

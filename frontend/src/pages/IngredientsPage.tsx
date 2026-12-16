@@ -392,9 +392,11 @@ export default function IngredientsPage() {
               />
             </div>
 
+            {/* Each Show button stands out by its fill's inset, as a row's
+                fill does, so its chevron lines up with the text above. */}
             <Button
               variant="ghost"
-              className="self-start"
+              className="-ms-2 self-start px-2"
               aria-expanded={showAll}
               onClick={() => setShowAll((open) => !open)}
             >
@@ -568,7 +570,7 @@ function StaplesCard({
               })}
             </ul>
             {stocked.length > shown.length && (
-              <Button variant="ghost" size="sm" className="self-start" onClick={showRest}>
+              <Button variant="ghost" size="sm" className="-ms-2 self-start px-2" onClick={showRest}>
                 <ChevronDown aria-hidden="true" />
                 Show all {stocked.length}
               </Button>
@@ -770,7 +772,7 @@ function LookByIngredient({
         ))}
       </ul>
       {rows.length > shown.length && (
-        <Button variant="ghost" className="self-start" onClick={showMore}>
+        <Button variant="ghost" className="-ms-2 self-start px-2" onClick={showMore}>
           <ChevronDown aria-hidden="true" />
           Show {rows.length - shown.length} more
         </Button>
