@@ -59,7 +59,7 @@ describe("the ingredient page's frame and first cards", () => {
       "a product not priced",
       { "GET /api/ingredients/:key": { ...cumin, product: { status: "not_priced", product: null } } },
       "/ingredients/cumin",
-      () => screen.findByText("Not priced, by you"),
+      () => screen.findByText("Not priced, by you."),
     ],
     [
       "the merged banner and a refresh that failed",

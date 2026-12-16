@@ -45,7 +45,11 @@ import { kept, neighbour, useRefocus } from "../useRefocus";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
-/** A row of a card's buttons, wrapping together when they do not fit. Ghost buttons carry their own space. */
+/**
+ * A row of a card's buttons, wrapping together when they do not fit: a small
+ * gap, as the board draws it, since most of the row is ghost buttons whose
+ * padding already spaces their words.
+ */
 const ACTIONS = "flex flex-wrap gap-1";
 
 /** How the product came to be the one it is priced as. */
@@ -62,8 +66,8 @@ function unpricedText(status: ProductStatus): string {
   const said = capitalized(PRODUCT_STATUS[status]);
   if (status === "unseen") return `${said}: it is matched the first time a list needs it.`;
   // A product was chosen, but Kroger could not be asked about it.
-  if (status === "picked" || status === "auto") return `${said}; its price could not be fetched`;
-  return said;
+  if (status === "picked" || status === "auto") return `${said}; its price could not be fetched.`;
+  return `${said}.`;
 }
 
 /** A product's price: the shelf price struck through beside an offer, when there is one. */
@@ -116,14 +120,15 @@ function AlsoCalled({
   if (names.length === 1) {
     const [m] = names;
     return (
-      <p className="m-0 text-sm text-pretty text-muted-foreground">
+      // Room above on a touch screen, so Unmerge's taller hit area stays off the heading.
+      <p className="m-0 text-sm text-pretty text-muted-foreground pointer-coarse:pt-2">
         Also called <span className="font-medium text-foreground wrap-anywhere">{m.name}</span> (merged in) ·{" "}
         {unmerge(m)}
       </p>
     );
   }
   return (
-    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground pointer-coarse:gap-y-3 pointer-coarse:pt-2">
       Also called (merged in)
       {names.map((m) => (
         <span key={m.key} className="inline-flex flex-wrap items-center gap-1.5 font-medium text-foreground wrap-anywhere">
@@ -231,6 +236,7 @@ export default function IngredientPage() {
   // it, so the dialog hands focus to Same as another ingredient on its way out.
   const openedByLink = useRef(false);
   const linesId = useId();
+  const stapleStatusId = useId();
   // The product, or which of the ingredient's foods.
   const [choosing, setChoosing] = useState<"product" | IngredientFoodEntry | null>(null);
   const [fixing, setFixing] = useState<number | null>(null);
@@ -465,6 +471,7 @@ export default function IngredientPage() {
             }`}
           >
             <span
+              id={stapleStatusId}
               className={`inline-flex items-center gap-1.5 text-sm font-medium ${
                 staple.in_stock ? "text-muted-foreground" : "text-warning-text"
               }`}
@@ -475,6 +482,7 @@ export default function IngredientPage() {
             <Button
               ref={stockToggle}
               variant="outline"
+              aria-describedby={stapleStatusId}
               className="shrink-0"
               onClick={() =>
                 change("pantry", () => api.updatePantryItem(staple.id, { in_stock: !staple.in_stock }))
@@ -941,6 +949,7 @@ function IngredientNote({
   }
   const refocus = useRefocus();
   const box = useRef<HTMLTextAreaElement>(null);
+  const addNote = useRef<HTMLButtonElement>(null);
   const hintId = useId();
   const open = saved.trim() !== "" || addingTo === ingredient;
   const changed = text.trim() !== saved.trim();
@@ -980,7 +989,11 @@ function IngredientNote({
               onClick={async () => {
                 if (!ready) return;
                 setSaving(true);
-                await onSave(text);
+                // A note saved empty closes the box, unless Add a note opened it:
+                // focus goes on to Add a note, where it comes back.
+                if ((await onSave(text)) && text.trim() === "" && addingTo !== ingredient) {
+                  refocus(() => addNote.current);
+                }
                 setSaving(false);
               }}
             >
@@ -989,6 +1002,7 @@ function IngredientNote({
           </>
         ) : (
           <Button
+            ref={addNote}
             className="self-start"
             variant="outline"
             onClick={() => {

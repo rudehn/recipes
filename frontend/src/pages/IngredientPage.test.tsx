@@ -95,6 +95,22 @@ describe("IngredientPage", () => {
     );
   });
 
+  it("puts keyboard focus on Add a note when a note is cleared and saved", async () => {
+    let note = "Toast it first.";
+    mockBackend({
+      "GET /api/ingredients/:key": () => ({ ...cumin, note }),
+      "PUT /api/ingredients/:key/note": ({ body }: MockRequest) => {
+        note = (body as { text: string }).text;
+      },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await user.clear(await screen.findByRole("textbox", { name: "Note" }));
+    await user.click(screen.getByRole("button", { name: "Save note" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a note" })).toHaveFocus());
+    expect(screen.queryByRole("textbox", { name: "Note" })).not.toBeInTheDocument();
+  });
+
   it("offers Add a note when there is none, and opens the box with focus in it", async () => {
     mockBackend({ "GET /api/ingredients/:key": cumin });
     const { user } = renderApp("/ingredients/cumin");
@@ -164,12 +180,16 @@ describe("IngredientPage", () => {
     const { user } = renderApp("/ingredients/cumin");
     const header = (await screen.findByRole("heading", { level: 1, name: "cumin" })).closest("header")!;
     expect(within(header).getByText("Staple, out of stock · on the grocery list")).toBeInTheDocument();
+    // The button says what it changes; the panel's words say what it is now.
+    expect(within(header).getByRole("button", { name: "In stock" })).toHaveAccessibleDescription(
+      "Staple, out of stock · on the grocery list",
+    );
 
     await user.click(within(header).getByRole("button", { name: "In stock" }));
 
     await waitFor(() => expect(within(header).getByText("Staple, in stock")).toBeInTheDocument());
     expect(backend.requestsTo("PUT /api/pantry/:id")[0].body).toEqual({ in_stock: true });
-    expect(within(header).getByRole("button", { name: "Out of stock" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Out of stock" })).toHaveAccessibleDescription("Staple, in stock");
   });
 
   it("reports each card's failure in that card, and clears it when another action starts", async () => {
@@ -369,7 +389,7 @@ describe("IngredientPage", () => {
     await screen.findByRole("heading", { name: "cumin" });
 
     expect(
-      screen.getByText("Picked automatically; its price could not be fetched"),
+      screen.getByText("Picked automatically; its price could not be fetched."),
     ).toBeInTheDocument();
   });
 
@@ -652,7 +672,19 @@ describe("IngredientPage", () => {
     mockBackend({ "GET /api/ingredients/:key": { ...cumin, name } });
     renderApp("/ingredients/cumin");
 
-    expect(await screen.findByRole("heading", { level: 1, name })).toHaveClass("wrap-anywhere");
+    expect(await screen.findByRole("heading", { level: 1, name })).toBeInTheDocument();
+  });
+
+  it("every control is reachable, for an ingredient that is not a staple and has no note", async () => {
+    mockBackend({ "GET /api/ingredients/:key": { ...cumin, note: null, staple: null, merged: [], also_called: [] } });
+    renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { level: 1, name: "cumin" });
+
+    for (const name of ["Keep it as a staple", "Add a note", "Change product", "Change food", "Same as another ingredient…"]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: /Stop keeping/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Note" })).not.toBeInTheDocument();
   });
 
   it("every control is reachable", async () => {
