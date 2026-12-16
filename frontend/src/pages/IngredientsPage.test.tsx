@@ -1122,6 +1122,31 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
     expect(screen.getByText("Every recipe's lines read right.")).toBeInTheDocument();
   });
 
+  it("searches the recipes by title or a line's name, in place", async () => {
+    localStorage.setItem("ingredients-look-by", "recipe");
+    lookBackend();
+    const { user } = renderApp("/ingredients?view=look");
+    await screen.findByRole("article", { name: "Banana bread" });
+    const box = screen.getByRole("searchbox", { name: "Search ingredients" });
+
+    await user.type(box, "curry");
+    const look = screen.getByRole("region", { name: "Needs a look" });
+    expect(within(look).getByRole("article", { name: "Weeknight chicken curry" })).toBeInTheDocument();
+    expect(within(look).queryByRole("article", { name: "Banana bread" })).not.toBeInTheDocument();
+    // The recipes are what is searched, so the ingredients' results stay away.
+    expect(screen.queryByRole("region", { name: "Results" })).not.toBeInTheDocument();
+
+    await user.clear(box);
+    await user.type(box, "bananas");
+    expect(within(look).getByRole("article", { name: "Banana bread" })).toBeInTheDocument();
+    expect(within(look).queryByRole("article", { name: "Weeknight chicken curry" })).not.toBeInTheDocument();
+
+    await user.clear(box);
+    await user.type(box, "saffron");
+    expect(within(look).getByText("No recipes match “saffron”.")).toBeInTheDocument();
+    expect(within(look).queryByRole("article")).not.toBeInTheDocument();
+  });
+
   /*
    * What each entry says, moved here with the list from the Recipes page's
    * Needs a look fold.

@@ -13,7 +13,7 @@ import { ChevronDown, ChevronUp, CircleCheck, Merge, Package } from "lucide-reac
 import { type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
-import { api, type IngredientSummary, type MergeSuggestion } from "../api";
+import { api, type IngredientSummary, type MergeSuggestion, type RecipeAttention } from "../api";
 import { CARD_COLUMN, CARD_LIST } from "../cardList";
 import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
@@ -134,7 +134,9 @@ export default function IngredientsPage() {
   const [showAll, setShowAll] = useState(askedView === "all");
   const [lookBy, setLookBy] = useState<LookBy>(storedLookBy);
   const [query, setQuery] = useState("");
-  const searching = query.trim() !== "";
+  // By recipe searches its own recipes in place; otherwise a search lists
+  // the ingredients that match instead of the page.
+  const searching = query.trim() !== "" && lookBy === "ingredient";
   const loaded = data !== null;
 
   // The asked-for part takes focus the first time the list loads, which is
@@ -335,7 +337,7 @@ export default function IngredientsPage() {
                   {lookBy === "ingredient" ? (
                     <LookByIngredient items={all} counts={counts} />
                   ) : (
-                    <LookByRecipe />
+                    <LookByRecipe query={query} />
                   )}
                 </Card>
                 {data.suggestions.length > 0 && (
@@ -825,12 +827,21 @@ function LookRow({ item }: { item: IngredientSummary }) {
   );
 }
 
+/** Whether a recipe's entry has the search's words in its title or in a line's name. */
+function entryMatches(entry: RecipeAttention, needle: string): boolean {
+  return (
+    entry.recipe.title.toLowerCase().includes(needle) ||
+    entry.issues.some((issue) => issue.name.toLowerCase().includes(needle))
+  );
+}
+
 /**
  * The same problems as the other grouping, gathered by recipe so a recipe's
  * lines can be fixed in one sitting. Loaded only when asked for, since the
- * ingredient grouping never needs it.
+ * ingredient grouping never needs it. The page's search narrows it to the
+ * recipes it names.
  */
-function LookByRecipe() {
+function LookByRecipe({ query }: { query: string }) {
   const { data, error, reload } = useLoad(useCallback(() => api.recipesAttention(), []));
   if (error) {
     return (
@@ -846,7 +857,10 @@ function LookByRecipe() {
   }
   if (!data) return null;
 
-  if (data.length === 0) {
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? data.filter((entry) => entryMatches(entry, needle)) : data;
+  if (shown.length === 0) {
+    if (needle) return <p className={NO_MATCH}>No recipes match “{query.trim()}”.</p>;
     return (
       <EmptyState
         icon={<CircleCheck aria-hidden="true" />}
@@ -858,7 +872,7 @@ function LookByRecipe() {
   // The recipes' own cards, stacked in this one's column.
   return (
     <div className="flex flex-col gap-4">
-      <RecipeAttentionList entries={data} />
+      <RecipeAttentionList entries={shown} />
     </div>
   );
 }
