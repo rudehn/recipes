@@ -89,14 +89,12 @@ export function ProductPickerModal({
 export function ProductSearch({
   line,
   onPick,
-  autoFocus,
   layout,
   inputRef,
   children,
 }: {
   line: Pick<CostLine, "key" | "product">;
   onPick: (productId: string) => void;
-  autoFocus?: boolean;
   layout: "dialog" | "inline";
   /** For a dialog's `initialFocus`. */
   inputRef?: Ref<HTMLInputElement>;
@@ -140,7 +138,6 @@ export function ProductSearch({
         >
           <Input
             ref={inputRef}
-            autoFocus={autoFocus}
             aria-label="Search products"
             placeholder="Search this store…"
             value={query}
@@ -194,7 +191,6 @@ export function ProductSearch({
       <div className="modal-search bg-popover">
         <Input
           ref={inputRef}
-          autoFocus={autoFocus}
           aria-label="Search products"
           placeholder="Search this store…"
           value={query}

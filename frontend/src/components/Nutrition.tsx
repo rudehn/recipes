@@ -308,14 +308,12 @@ export function FoodPickerModal({
 export function FoodSearch({
   line,
   onPick,
-  autoFocus,
   layout,
   inputRef,
   children,
 }: {
   line: Pick<NutritionLine, "key" | "food">;
   onPick: (food: FoodChoice) => void;
-  autoFocus?: boolean;
   layout: "dialog" | "inline";
   /** For a dialog's `initialFocus`. */
   inputRef?: Ref<HTMLInputElement>;
@@ -354,7 +352,6 @@ export function FoodSearch({
         >
           <Input
             ref={inputRef}
-            autoFocus={autoFocus}
             aria-label="Search foods"
             placeholder="Search USDA foods…"
             value={query}
@@ -405,7 +402,6 @@ export function FoodSearch({
       <div className="modal-search bg-popover">
         <Input
           ref={inputRef}
-          autoFocus={autoFocus}
           aria-label="Search foods"
           placeholder="Search USDA foods…"
           value={query}
