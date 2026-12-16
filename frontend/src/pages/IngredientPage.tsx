@@ -81,6 +81,14 @@ function Price({ product }: { product: ItemPrice }) {
 }
 
 /**
+ * An inline link's hit area made a control tall on a touch screen, without
+ * moving its text off the line: an invisible box centred on it.
+ */
+const UNMERGE_TOUCH =
+  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:top-1/2 " +
+  "pointer-coarse:after:h-(--control-height-comfortable) pointer-coarse:after:-translate-y-1/2 pointer-coarse:after:content-['']";
+
+/**
  * The names merged into this one, each with its own Unmerge. One reads as a
  * sentence under the heading; several are a group, each name beside its Unmerge.
  */
@@ -93,9 +101,9 @@ function AlsoCalled({
   unmergeRef: (key: string) => (el: HTMLElement | null) => void;
   onUnmerge: (name: MergedName) => void;
 }) {
-  const unmerge = (m: MergedName, className?: string) => (
+  const unmerge = (m: MergedName, className = "") => (
     <TextLink
-      className={className}
+      className={`${UNMERGE_TOUCH} ${className}`}
       render={<button type="button" />}
       aria-label={`Unmerge ${m.name}`}
       ref={unmergeRef(m.key)}
@@ -583,7 +591,7 @@ export default function IngredientPage() {
         <div className="flex min-w-0 flex-col gap-3">
           {standing && (
             <Card as="section" aria-label="Priced as" className="min-w-0">
-              <SectionHeading title="Priced as" />
+              <SectionHeading level={3} title="Priced as" />
               <div className={CARD_COLUMN}>
                 <CardError action={actions.store} />
                 {standing.product ? (
@@ -626,7 +634,7 @@ export default function IngredientPage() {
           )}
 
           <Card as="section" aria-label="Counted as" className="min-w-0">
-            <SectionHeading title="Counted as" />
+            <SectionHeading level={3} title="Counted as" />
             <div className={CARD_COLUMN}>
               <CardError action={actions.nutrition} />
               {/* One row per food the lines are counted as: a "cooked rice" line
@@ -710,7 +718,7 @@ export default function IngredientPage() {
 
           {data.suggestions.length > 0 && (
             <Card as="section" aria-label="Might be the same as" className="min-w-0">
-              <SectionHeading title="Might be the same as" />
+              <SectionHeading level={3} title="Might be the same as" />
               <div className={CARD_COLUMN}>
                 <CardError action={actions.suggestions} />
                 <ul className={CARD_LIST}>
@@ -942,7 +950,12 @@ function IngredientNote({
   const ready = changed && !saving && !loading;
   return (
     <Card as="section" aria-label="Note" className="min-w-0">
-      <SectionHeading title="Note" description="Only you see it, on the grocery list and here." descriptionId={hintId} />
+      <SectionHeading
+        level={3}
+        title="Note"
+        description="Only you see it, on this ingredient's lines in recipes, cook mode and the grocery list."
+        descriptionId={hintId}
+      />
       <div className={CARD_COLUMN}>
         <CardError action={action} />
         {open ? (

@@ -91,7 +91,7 @@ describe("IngredientPage", () => {
     renderApp("/ingredients/cumin");
 
     expect(await screen.findByRole("textbox", { name: "Note" })).toHaveAccessibleDescription(
-      "Only you see it, on the grocery list and here.",
+      "Only you see it, on this ingredient's lines in recipes, cook mode and the grocery list.",
     );
   });
 
@@ -332,12 +332,18 @@ describe("IngredientPage", () => {
     expect(await screen.findByRole("heading", { name: "cumin" })).toBeInTheDocument();
     expect(screen.getByText(/Also called/)).toHaveTextContent("ground cumin");
     expect(screen.getByText(/Also called/)).toHaveTextContent("Also called ground cumin (merged in) · Unmerge");
+    // Drawn as a link, but a button named for the name it unmerges.
+    expect(within(screen.getByText(/Also called/)).getByRole("button")).toHaveAccessibleName("Unmerge ground cumin");
     expect(screen.getByText("McCormick Ground Cumin")).toBeInTheDocument();
     expect(screen.getByText(/picked by you/)).toBeInTheDocument();
     expect(screen.getByText("Spices, cumin seed")).toBeInTheDocument();
     expect(screen.getByText("USDA · 375 kcal per 100 g · the default food")).toBeInTheDocument();
     const used = screen.getByRole("region", { name: "Used in" });
-    expect(within(used).getByRole("heading", { name: "Used in 2 recipes" })).toBeInTheDocument();
+    expect(within(used).getByRole("heading", { level: 2, name: "Used in 2 recipes" })).toBeInTheDocument();
+    // The aside's fact cards sit under the page's main card, a level down.
+    for (const name of ["Priced as", "Counted as", "Note"]) {
+      expect(within(screen.getByRole("region", { name })).getByRole("heading", { level: 3, name })).toBeInTheDocument();
+    }
     expect(within(used).getByRole("link", { name: "Chili" })).toHaveAttribute("href", "/recipes/4?ingredient=11");
     expect(within(used).getByText("2 tsp ground cumin")).toBeInTheDocument();
     expect(within(screen.getByRole("main")).getByRole("link", { name: "Ingredients" })).toHaveAttribute("href", "/ingredients");
