@@ -154,6 +154,9 @@ export default function IngredientPage() {
   // Merge opened the dialog: the dialog hands focus to Same as another
   // ingredient instead.
   const mergedHere = useRef(false);
+  // Set when a link opened the merge preview: no control on the page opened
+  // it, so the dialog hands focus to Same as another ingredient on its way out.
+  const openedByLink = useRef(false);
   const linesId = useId();
   // The product, or which of the ingredient's foods.
   const [choosing, setChoosing] = useState<"product" | IngredientFoodEntry | null>(null);
@@ -188,6 +191,7 @@ export default function IngredientPage() {
   useEffect(() => {
     const target = params.get("merge");
     if (data && target && !data.redirected_from) {
+      openedByLink.current = true;
       setMerging([data.key, target]);
       setParams({}, { replace: true });
     }
@@ -699,8 +703,9 @@ export default function IngredientPage() {
           pair={mergeDialog.data === "pick" ? undefined : mergeDialog.data}
           onClose={() => setMerging(null)}
           finalFocus={() => {
-            const here = mergedHere.current;
+            const here = mergedHere.current || openedByLink.current;
             mergedHere.current = false;
+            openedByLink.current = false;
             return here ? sameAs.current : true;
           }}
           onMerged={(done) => {

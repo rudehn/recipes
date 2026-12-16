@@ -795,9 +795,14 @@ describe("IngredientPage: suggested merges", () => {
         recipes: [], product: null, food: null, staple: null, needs: [],
       },
     });
-    renderApp("/ingredients/ground-cumin?merge=cumin");
+    const { user } = renderApp("/ingredients/ground-cumin?merge=cumin");
 
     expect(await screen.findByText("Merge ground cumin into cumin")).toBeInTheDocument();
+
+    // Nothing on the page opened it, so Cancel hands focus to the way to merge by hand.
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Same as another ingredient…" })).toHaveFocus());
   });
 });
 
