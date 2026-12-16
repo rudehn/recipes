@@ -150,6 +150,10 @@ export default function IngredientPage() {
     else dismissButtons.current.delete(key);
   }, []);
   const sameAs = useRef<HTMLButtonElement>(null);
+  // Set by a merge into this page, which takes away the suggestion whose
+  // Merge opened the dialog: the dialog hands focus to Same as another
+  // ingredient instead.
+  const mergedHere = useRef(false);
   const linesId = useId();
   // The product, or which of the ingredient's foods.
   const [choosing, setChoosing] = useState<"product" | IngredientFoodEntry | null>(null);
@@ -694,7 +698,13 @@ export default function IngredientPage() {
           ingredient={data}
           pair={mergeDialog.data === "pick" ? undefined : mergeDialog.data}
           onClose={() => setMerging(null)}
+          finalFocus={() => {
+            const here = mergedHere.current;
+            mergedHere.current = false;
+            return here ? sameAs.current : true;
+          }}
           onMerged={(done) => {
+            mergedHere.current = done.toKey === data.key;
             setMerging(null);
             // What the cards said before the merge is about a page that has moved on.
             begin();
@@ -786,7 +796,7 @@ export default function IngredientPage() {
             </>
           }
         >
-          <p className="m-0">
+          <p className="m-0 text-sm">
             “{unmergingShown.name}” goes back to being its own ingredient, with its own grocery line. It
             starts fresh: an automatic product, and its default food if it has one. What moved to{" "}
             {data.name} stays with it.

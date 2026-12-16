@@ -1,5 +1,5 @@
 import { Alert, Button, Dialog, DialogClose, Input, RadioGroup } from "@rudehn/ui";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useCallback, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -38,6 +38,7 @@ export function MergeDialog({
   pair,
   onMerged,
   onClose,
+  finalFocus,
   open = true,
   onOpenChangeComplete,
 }: DialogPresence & {
@@ -47,6 +48,11 @@ export function MergeDialog({
   pair?: readonly [string, string];
   onMerged: (merged: Merged) => void;
   onClose: () => void;
+  /**
+   * Where focus goes as the dialog closes, for when a merge has removed
+   * the control that opened it; by default, back to that control.
+   */
+  finalFocus?: ComponentProps<typeof Dialog>["finalFocus"];
 }) {
   const [chosen, setChosen] = useState<readonly [string, string] | null>(pair ?? null);
   const [query, setQuery] = useState("");
@@ -76,6 +82,7 @@ export function MergeDialog({
         if (!next) onClose();
       }}
       initialFocus={chosen ? undefined : searchBox}
+      finalFocus={finalFocus}
       footer={
         merge.preview && (
           <>

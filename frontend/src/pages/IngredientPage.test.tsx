@@ -613,6 +613,8 @@ describe("IngredientPage: unmerging", () => {
     expect(screen.getByText(/starts fresh/)).toBeInTheDocument();
     // In the dialog's padded body, not against its edges.
     expect(screen.getByText(/starts fresh/).closest('[data-slot="dialog-body"]')).not.toBeNull();
+    // Set as the merge preview and the lines read again are.
+    expect(screen.getByText(/starts fresh/)).toHaveClass("m-0", "text-sm");
     await user.click(screen.getByRole("button", { name: "Unmerge" }));
 
     await waitFor(() =>
@@ -736,6 +738,52 @@ describe("IngredientPage: suggested merges", () => {
       from_key: "cumin-seed",
       to_key: "cumin",
     });
+  });
+
+  it("puts keyboard focus on Same as another ingredient after merging a suggestion into this page", async () => {
+    let suggestions = [mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })];
+    mockBackend({
+      "GET /api/ingredients/:key": () => ({ ...cumin, suggestions }),
+      "GET /api/ingredients": { ingredients: [], suggestions: [] },
+      "POST /api/ingredients/merges/preview": {
+        from_key: "cumin-seed", from_name: "cumin seed", to_key: "cumin", to_name: "cumin",
+        recipes: [], product: null, food: null, staple: null, needs: [],
+      },
+      "POST /api/ingredients/merges": () => {
+        suggestions = [];
+      },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    const card = await screen.findByRole("region", { name: "Might be the same as" });
+
+    await user.click(within(card).getByRole("button", { name: "Merge" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByRole("button", { name: "Merge" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Might be the same as" })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Same as another ingredient…" })).toHaveFocus();
+  });
+
+  it("gives focus back to a suggestion's Merge when its preview is cancelled", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": { ...cumin, suggestions: [mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })] },
+      "GET /api/ingredients": { ingredients: [], suggestions: [] },
+      "POST /api/ingredients/merges/preview": {
+        from_key: "cumin-seed", from_name: "cumin seed", to_key: "cumin", to_name: "cumin",
+        recipes: [], product: null, food: null, staple: null, needs: [],
+      },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    const card = await screen.findByRole("region", { name: "Might be the same as" });
+    const merge = within(card).getByRole("button", { name: "Merge" });
+
+    await user.click(merge);
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(merge).toHaveFocus());
   });
 
   it("opens the preview straight away when a link asks for a merge", async () => {
