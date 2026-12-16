@@ -10,7 +10,7 @@ import {
   ToggleGroup,
 } from "@rudehn/ui";
 import { ChevronDown, ChevronUp, CircleCheck, Merge, Package } from "lucide-react";
-import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { api, type IngredientSummary, type MergeSuggestion } from "../api";
@@ -18,6 +18,7 @@ import { CARD_COLUMN, CARD_LIST } from "../cardList";
 import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
+import { SectionHeading } from "../components/SectionHeading";
 import { SuggestionRow } from "../components/SuggestionRow";
 import { addDays, startOfWeek, toISODate } from "../dates";
 import {
@@ -409,54 +410,6 @@ export default function IngredientsPage() {
           </>
         )}
       </div>
-    </div>
-  );
-}
-
-/**
- * A card's header with its count muted beside the title, which CardHeader's
- * string title cannot hold. The heading takes focus when a link or an action
- * sends it there, so it can be given a ref.
- */
-function SectionHeading({
-  title,
-  count,
-  description,
-  actions,
-  headingRef,
-}: {
-  title: string;
-  count?: number;
-  description?: string;
-  actions?: ReactNode;
-  headingRef?: Ref<HTMLHeadingElement>;
-}) {
-  return (
-    <div
-      className={`mb-4 flex flex-wrap justify-between gap-x-4 gap-y-2 ${
-        description === undefined ? "min-h-(--control-height) items-center" : "items-start"
-      }`}
-    >
-      <div className="flex min-w-0 flex-col gap-1">
-        <h2
-          ref={headingRef}
-          tabIndex={headingRef ? -1 : undefined}
-          className="m-0 text-xl font-semibold tracking-tight text-foreground wrap-anywhere outline-none"
-        >
-          {title}
-          {/* The space outside the count's span, where an accessible name keeps it. */}
-          {count !== undefined && (
-            <>
-              {" "}
-              <span className="font-normal text-muted-foreground">{count}</span>
-            </>
-          )}
-        </h2>
-        {description !== undefined && (
-          <p className="m-0 text-sm text-pretty text-muted-foreground">{description}</p>
-        )}
-      </div>
-      {actions}
     </div>
   );
 }

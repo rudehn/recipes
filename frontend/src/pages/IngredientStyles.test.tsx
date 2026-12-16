@@ -1,10 +1,10 @@
 /**
  * An ingredient's page drawn in Tailwind and the design system, card by card.
  *
- * Each moved card renders no class the old stylesheet still draws, and sets
- * its own box on every paragraph and list, since preflight is off. Every
- * card has moved; the page-wide allow-list is what is left, the page frame's
- * own header, which moves in Phase 9.
+ * Each card, and the header with its staple panel, renders no class the old
+ * stylesheet still draws, and sets its own box on every paragraph and list,
+ * since preflight is off. The page draws its own header, so not even the
+ * page frame's header class is left.
  */
 
 import { screen, within } from "@testing-library/react";
@@ -47,19 +47,19 @@ describe("the ingredient page's frame and first cards", () => {
       "a staple with a note, two merged names and a picked product",
       { "GET /api/ingredients/:key": cumin },
       "/ingredients/cumin",
-      () => screen.findByRole("region", { name: "At your store" }),
+      () => screen.findByRole("region", { name: "Priced as" }),
     ],
     [
       "no staple, pricing off",
       { "GET /api/ingredients/:key": { ...cumin, staple: null, product: null, note: null, merged: [] } },
       "/ingredients/cumin",
-      () => screen.findByRole("button", { name: "Keep stocked" }),
+      () => screen.findByRole("button", { name: "Keep it as a staple" }),
     ],
     [
       "a product not priced",
       { "GET /api/ingredients/:key": { ...cumin, product: { status: "not_priced", product: null } } },
       "/ingredients/cumin",
-      () => screen.findByText("Not priced, by your choice"),
+      () => screen.findByText("Not priced, by you"),
     ],
     [
       "the merged banner and a refresh that failed",
@@ -73,7 +73,7 @@ describe("the ingredient page's frame and first cards", () => {
       { pathname: "/ingredients/cumin", state: merged },
       async (user) => {
         await screen.findByText(/Merged ground cumin into cumin/);
-        await user.click(screen.getByRole("switch", { name: "In stock" }));
+        await user.click(screen.getByRole("button", { name: "Out of stock" }));
         return screen.findByText(/Showing the last version that loaded/);
       },
     ],
@@ -85,19 +85,19 @@ describe("the ingredient page's frame and first cards", () => {
       },
       "/ingredients/cumin",
       async (user) => {
-        await user.click(await screen.findByRole("button", { name: "Stop keeping stocked" }));
+        await user.click(await screen.findByRole("button", { name: "Stop keeping it as a staple" }));
         return screen.findByRole("alert");
       },
     ],
-  ])("draws the Note, Pantry and store cards with no old class, and no browser margins, with %s", async (_, routes, route, reach) => {
+  ])("draws the header, Note and Priced as cards with no old class, and no browser margins, with %s", async (_, routes, route, reach) => {
     mockBackend(routes);
     const { user } = renderApp(route);
     await reach(user);
 
     // The note is on every ingredient's page, so the loop below always checks something.
     expect(screen.getByRole("region", { name: "Note" })).toBeInTheDocument();
-    for (const name of ["Note", "Pantry", "At your store"]) {
-      const card = screen.queryByRole("region", { name });
+    const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
+    for (const card of [header, ...["Note", "Priced as"].map((name) => screen.queryByRole("region", { name }))]) {
       if (!card) continue;
       expect(oldClassesIn(card)).toEqual([]);
       expectNoBrowserMargins(card);
@@ -120,14 +120,14 @@ const rice: IngredientDetail = ingredientDetail({
   ],
 });
 
-/** The Nutrition and Used in cards, which every ingredient's page has. */
+/** The Counted as and Used in cards, which every ingredient's page has. */
 function nutritionAndUsedIn() {
-  const cards = ["Nutrition", "Used in"].map((name) => screen.getByRole("region", { name }));
+  const cards = ["Counted as", "Used in"].map((name) => screen.getByRole("region", { name }));
   expect(cards).toHaveLength(2);
   return cards;
 }
 
-describe("the Nutrition and Used in cards", () => {
+describe("the Counted as and Used in cards", () => {
   it.each<[string, IngredientDetail, (user: User) => Promise<unknown>]>([
     ["one food", cumin, async () => {}],
     ["a food and a cooked food, one picked and one unused, and lines with and without issues", rice, async () => {}],
@@ -135,7 +135,7 @@ describe("the Nutrition and Used in cards", () => {
       "a fixer open with the website's line and a refused quantity",
       rice,
       async (user) => {
-        await user.click(screen.getAllByRole("button", { name: "Fix" })[1]);
+        await user.click(screen.getAllByRole("button", { name: "Edit line" })[1]);
         await user.type(screen.getByRole("textbox", { name: "Quantity" }), "lots");
         await user.click(screen.getByRole("button", { name: "Save" }));
         return screen.findByText("Quantities are numbers or fractions like 1 1/2.");
@@ -165,7 +165,7 @@ describe("the read-again dialog", () => {
       ],
     });
     const { user } = renderApp("/ingredients/cumin");
-    await user.click(await screen.findByRole("button", { name: "Read all 2 lines again" }));
+    await user.click(await screen.findByRole("button", { name: "Re-read all 2 lines" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Read the lines again" });
     expect(within(dialog).getByText("unchanged")).toBeInTheDocument();
@@ -275,27 +275,24 @@ const everyCard: IngredientDetail = {
 };
 
 describe("the ingredient page", () => {
-  // Every card has moved; the merge dialogs draw outside the main.
-  it("renders no old class but the page frame's own", async () => {
+  // The merge dialogs draw outside the main.
+  it("renders no old class at all", async () => {
     mockBackend({ "GET /api/ingredients/:key": cumin });
     renderApp({ pathname: "/ingredients/cumin", state: merged });
-    await screen.findByRole("region", { name: "At your store" });
+    await screen.findByRole("region", { name: "Priced as" });
 
-    expect(oldClassesIn(screen.getByRole("main"))).toEqual([
-      // The page frame's own, until Phase 9.
-      "page-header",
-    ]);
+    expect(oldClassesIn(screen.getByRole("main"))).toEqual([]);
   });
 
   it("leaves no browser margins on the page, with every card showing", async () => {
     mockBackend({ "GET /api/ingredients/:key": everyCard });
     renderApp({ pathname: "/ingredients/cumin", state: merged });
     await screen.findByRole("region", { name: "Might be the same as" });
-    for (const name of ["Note", "Pantry", "At your store", "Nutrition", "Used in"]) {
+    for (const name of ["Note", "Priced as", "Counted as", "Used in"]) {
       expect(screen.getByRole("region", { name })).toBeInTheDocument();
     }
     expect(screen.getByText(/Merged ground cumin into cumin/)).toBeInTheDocument();
-    expect(screen.getByText("Also called")).toBeInTheDocument();
+    expect(screen.getByText(/Also called/)).toBeInTheDocument();
 
     expectNoBrowserMargins(screen.getByRole("main"));
   });
