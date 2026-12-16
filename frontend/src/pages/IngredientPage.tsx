@@ -269,16 +269,6 @@ export default function IngredientPage() {
   // to take it back.
   const merged = (location.state as { merged?: Merged } | null)?.merged ?? null;
 
-  // The store's name, for Find a product's sentence: asked only when that
-  // card shows, and a failure only costs the name, so it is not reported.
-  const needsStore = data?.problems.includes("no_match") ?? false;
-  const pricing = useLoad(
-    useCallback(
-      () => (needsStore ? api.pricingStatus().catch(() => null) : Promise.resolve(null)),
-      [needsStore],
-    ),
-  );
-
   // Each dialog keeps what it shows while it slides out.
   const productDialog = useDialogData(choosing === "product");
   const foodDialog = useDialogData(choosing !== "product" && choosing);
@@ -457,18 +447,16 @@ export default function IngredientPage() {
   // price it: the twin may already have a product.
   const twin = data.suggestions.find((s) => s.from_key === data.key || s.to_key === data.key);
   const twinName = twin && (twin.from_key === data.key ? twin.to_name : twin.from_name);
-  const storeName = pricing.data?.store?.name ?? "Your store";
   // The lines to fix first, so Used in opens on them.
   const lines = data.problems.includes("fix_line")
     ? [...data.lines.filter((l) => l.issue), ...data.lines.filter((l) => !l.issue)]
     : data.lines;
 
-  // Back where the owner came from: Needs a look, while there is still something to fix.
+  // Back where the owner came from, even once the last fix has landed: Needs a look is where they return.
   const fromLook = (location.state as { from?: string } | null)?.from === "look";
-  const back =
-    fromLook && fixes.length > 0
-      ? { label: "Needs a look", to: "/ingredients?view=look" }
-      : { label: "Ingredients", to: "/ingredients" };
+  const back = fromLook
+    ? { label: "Needs a look", to: "/ingredients?view=look" }
+    : { label: "Ingredients", to: "/ingredients" };
 
   return (
     <div className="flex flex-col">
@@ -575,12 +563,7 @@ export default function IngredientPage() {
               <SectionHeading title="Find a product" />
               <div className={CARD_COLUMN}>
                 <CardError action={actions.store} />
-                {/* Once the store is known, so its name does not change under the reader. */}
-                {!pricing.loading && (
-                  <p className="m-0 text-sm text-pretty text-muted-foreground">
-                    {storeName} has nothing called {data.name}. Search in your own words:
-                  </p>
-                )}
+                <NothingCalled name={data.name} />
                 <ProductSearch
                   layout="inline"
                   line={{ key: data.key, product: standing.product }}
@@ -1046,6 +1029,22 @@ export default function IngredientPage() {
         </Dialog>
       )}
     </div>
+  );
+}
+
+/**
+ * Find a product's opening sentence, naming the store. Mounted only with
+ * that card, so the store is asked for only when it shows; the sentence
+ * waits for the answer, so its name does not change under the reader, and
+ * a failure only costs the name, so it is not reported.
+ */
+function NothingCalled({ name }: { name: string }) {
+  const { data, loading } = useLoad(useCallback(() => api.pricingStatus().catch(() => null), []));
+  if (loading) return null;
+  return (
+    <p className="m-0 text-sm text-pretty text-muted-foreground">
+      {data?.store?.name ?? "Your store"} has nothing called {name}. Search in your own words:
+    </p>
   );
 }
 

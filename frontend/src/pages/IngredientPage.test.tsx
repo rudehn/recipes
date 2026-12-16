@@ -1475,6 +1475,28 @@ describe("IngredientPage: an ingredient to fix", () => {
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "low sodium soy sauce" })).toHaveFocus());
   });
 
+  it("names the store from the start, never Your store first", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": soy,
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [],
+    });
+    // Every render the sentence is drawn in, caught as it is committed.
+    const said: string[] = [];
+    const observer = new MutationObserver(() => {
+      const text = document.body.textContent ?? "";
+      if (text.includes("has nothing called")) said.push(text);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    renderApp("/ingredients/low-sodium-soy-sauce");
+
+    const card = await screen.findByRole("region", { name: "Find a product" });
+    await within(card).findByText(/^Kroger - Kroger Riverside has nothing called/);
+    observer.disconnect();
+    expect(said.length).toBeGreaterThan(0);
+    expect(said.some((text) => text.includes("Your store"))).toBe(false);
+  });
+
   it("says Your store when the store cannot be had, without a failure", async () => {
     mockBackend({
       "GET /api/ingredients/:key": soy,
@@ -1535,6 +1557,82 @@ describe("IngredientPage: an ingredient to fix", () => {
       }),
     );
     await waitFor(() => expect(screen.queryByRole("region", { name: "Find a product" })).not.toBeInTheDocument());
+  });
+
+  it("offers the twin when this ingredient is the one a suggestion merges into", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": {
+        ...soy,
+        suggestions: [
+          mergeSuggestion({
+            from_key: "lite-soy-sauce",
+            from_name: "lite soy sauce",
+            to_key: "low-sodium-soy-sauce",
+            to_name: "low sodium soy sauce",
+          }),
+        ],
+      },
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [],
+    });
+    renderApp("/ingredients/low-sodium-soy-sauce");
+    const card = await screen.findByRole("region", { name: "Find a product" });
+
+    expect(within(card).getByRole("button", { name: "Same as lite soy sauce" })).toBeInTheDocument();
+    expect(within(card).queryByRole("button", { name: /low sodium soy sauce/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Find a product", "Don’t price this", "PUT /api/pricing/match"],
+    ["Pick a food", "It doesn’t count", "PUT /api/nutrition/match"],
+  ])("puts keyboard focus on the heading after %s's %s", async (region, pressed, route) => {
+    let fixed = false;
+    mockBackend({
+      "GET /api/ingredients/:key": () =>
+        fixed
+          ? { ...noFood, problems: [], product: null, foods: [{ ...noFood.foods[0], status: "skipped" }] }
+          : region === "Find a product"
+            ? soy
+            : noFood,
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [],
+      "GET /api/nutrition/foods": [],
+      [route]: () => {
+        fixed = true;
+      },
+    });
+    const { user } = renderApp("/ingredients/low-sodium-soy-sauce");
+    const card = await screen.findByRole("region", { name: region });
+
+    await user.click(within(card).getByRole("button", { name: pressed }));
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: region })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "low sodium soy sauce" })).toHaveFocus());
+  });
+
+  it("moves focus to the product search once the food is fixed", async () => {
+    let skipped = false;
+    mockBackend({
+      "GET /api/ingredients/:key": () => ({
+        ...noFood,
+        product: { status: "no_match", product: null },
+        problems: skipped ? ["no_match"] : ["no_match", "no_food"],
+        foods: [{ ...noFood.foods[0], status: skipped ? "skipped" : "none" }],
+      }),
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [],
+      "GET /api/nutrition/foods": [],
+      "PUT /api/nutrition/match": () => {
+        skipped = true;
+      },
+    });
+    const { user } = renderApp("/ingredients/low-sodium-soy-sauce");
+    const food = await screen.findByRole("region", { name: "Pick a food" });
+
+    await user.click(within(food).getByRole("button", { name: "It doesn’t count" }));
+
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Pick a food" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Search products" })).toHaveFocus());
   });
 
   it("offers any other ingredient when none is suggested", async () => {
@@ -1659,16 +1757,31 @@ describe("IngredientPage: an ingredient to fix", () => {
   });
 
   it("the back link says where you came from", async () => {
-    mockBackend({ "GET /api/ingredients/:key": noFood, "GET /api/nutrition/foods": [] });
-    const { unmount } = renderApp({ pathname: "/ingredients/low-sodium-soy-sauce", state: { from: "look" } });
+    let skipped = false;
+    mockBackend({
+      "GET /api/ingredients/:key": () =>
+        skipped ? { ...noFood, problems: [], foods: [{ ...noFood.foods[0], status: "skipped" }] } : noFood,
+      "GET /api/nutrition/foods": [],
+      "PUT /api/nutrition/match": () => {
+        skipped = true;
+      },
+    });
+    const { user, unmount } = renderApp({ pathname: "/ingredients/low-sodium-soy-sauce", state: { from: "look" } });
 
-    await screen.findByRole("region", { name: "Pick a food" });
+    const card = await screen.findByRole("region", { name: "Pick a food" });
     const back = within(screen.getByRole("main")).getByRole("link", { name: "Needs a look" });
     expect(back).toHaveAttribute("href", "/ingredients?view=look");
+    // Still the way back once the last fix lands: it is the list they came from.
+    await user.click(within(card).getByRole("button", { name: "It doesn’t count" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Pick a food" })).not.toBeInTheDocument());
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Needs a look" })).toHaveAttribute(
+      "href",
+      "/ingredients?view=look",
+    );
     unmount();
 
     renderApp("/ingredients/low-sodium-soy-sauce");
-    await screen.findByRole("region", { name: "Pick a food" });
+    await screen.findByRole("heading", { level: 1, name: "low sodium soy sauce" });
     const main = screen.getByRole("main");
     expect(within(main).getByRole("link", { name: "Ingredients" })).toHaveAttribute("href", "/ingredients");
     expect(within(main).queryByRole("link", { name: "Needs a look" })).not.toBeInTheDocument();
