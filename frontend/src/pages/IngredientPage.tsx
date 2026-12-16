@@ -560,10 +560,9 @@ export default function IngredientPage() {
           {/* What needs fixing comes first, above the recipes. */}
           {fixingProduct && (
             <Card as="section" aria-label="Find a product" className="min-w-0">
-              <SectionHeading title="Find a product" />
+              <SectionHeading title="Find a product" description={<NothingCalled name={data.name} />} />
               <div className={CARD_COLUMN}>
                 <CardError action={actions.store} />
-                <NothingCalled name={data.name} />
                 <ProductSearch
                   layout="inline"
                   line={{ key: data.key, product: standing.product }}
@@ -588,13 +587,12 @@ export default function IngredientPage() {
           )}
           {foodToFix && (
             <Card as="section" aria-label="Pick a food" className="min-w-0">
-              <SectionHeading title="Pick a food" />
+              <SectionHeading
+                title="Pick a food"
+                description={`No USDA food is chosen for ${foodLabel(data.name, foodToFix)}, so its recipes have no calories. Search in your own words:`}
+              />
               <div className={CARD_COLUMN}>
                 <CardError action={actions.pickFood} />
-                <p className="m-0 text-sm text-pretty text-muted-foreground">
-                  No USDA food is chosen for {foodLabel(data.name, foodToFix)}, so its recipes have no calories.
-                  Search in your own words:
-                </p>
                 <FoodSearch
                   layout="inline"
                   line={{ key: foodToFix.key, food: foodToFix.food }}
@@ -1033,19 +1031,16 @@ export default function IngredientPage() {
 }
 
 /**
- * Find a product's opening sentence, naming the store. Mounted only with
- * that card, so the store is asked for only when it shows; the sentence
- * waits for the answer, so its name does not change under the reader, and
- * a failure only costs the name, so it is not reported.
+ * Find a product's opening sentence, naming the store, set as the card's
+ * description. Mounted only with that card, so the store is asked for only
+ * when it shows; the sentence waits for the answer, so its name does not
+ * change under the reader, and a failure only costs the name, so it is not
+ * reported.
  */
 function NothingCalled({ name }: { name: string }) {
   const { data, loading } = useLoad(useCallback(() => api.pricingStatus().catch(() => null), []));
   if (loading) return null;
-  return (
-    <p className="m-0 text-sm text-pretty text-muted-foreground">
-      {data?.store?.name ?? "Your store"} has nothing called {name}. Search in your own words:
-    </p>
-  );
+  return <>{data?.store?.name ?? "Your store"} has nothing called {name}. Search in your own words:</>;
 }
 
 /**

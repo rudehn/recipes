@@ -274,6 +274,36 @@ const everyCard: IngredientDetail = {
   suggestions: [mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })],
 };
 
+describe("the fix cards", () => {
+  const soy = ingredientDetail({
+    key: "soy-sauce",
+    name: "soy sauce",
+    product: { status: "no_match", product: null },
+    food: { status: "none", food: null },
+    foods: [{ key: "soy-sauce", state: null, line_count: 1, status: "none", food: null }],
+    problems: ["no_match", "no_food"],
+  });
+
+  it("set the sentence under the heading close, as the board does, rather than a card's gap below", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": soy,
+      "GET /api/pricing/status": { enabled: true, store: null },
+      "GET /api/pricing/alternatives": [],
+      "GET /api/nutrition/foods": [],
+    });
+    renderApp("/ingredients/soy-sauce");
+
+    for (const [card, sentence] of [
+      ["Find a product", /has nothing called soy sauce/],
+      ["Pick a food", /No USDA food is chosen for soy sauce/],
+    ] as const) {
+      const region = await screen.findByRole("region", { name: card });
+      const heading = within(region).getByRole("heading", { level: 2, name: card });
+      expect(await within(region).findByText(sentence)).toBe(heading.nextElementSibling);
+    }
+  });
+});
+
 describe("the ingredient page", () => {
   // The merge dialogs draw outside the main.
   it("renders no old class at all", async () => {

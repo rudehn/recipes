@@ -18,7 +18,7 @@ export function SectionHeading({
 }: {
   title: string;
   count?: number;
-  description?: string;
+  description?: ReactNode;
   descriptionId?: string;
   actions?: ReactNode;
   headingRef?: Ref<HTMLHeadingElement>;
