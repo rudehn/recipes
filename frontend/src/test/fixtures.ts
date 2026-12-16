@@ -12,6 +12,7 @@ import type {
   CartLine,
   CartPlan,
   CartStatus,
+  FoodChoice,
   GroceryItem,
   GroceryList,
   GroceryPrices,
@@ -399,3 +400,13 @@ export const labelUsages: LabelUsage[] = [
   { id: 1, name: "Dad", meals: 12 },
   { id: 2, name: "Kids", meals: 1 },
 ];
+
+export function foodChoice(overrides: Partial<FoodChoice> = {}): FoodChoice {
+  return {
+    fdc_id: 1,
+    description: "Flour, wheat",
+    category: "Cereal Grains",
+    per_100g: { kcal: 364, protein_g: 10, fat_g: 1, carbs_g: 76, sodium_mg: 2 },
+    ...overrides,
+  };
+}

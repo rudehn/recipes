@@ -1,4 +1,4 @@
-import { Button, Dialog, Input } from "@rudehn/ui";
+import { Badge, Button, Dialog, Input } from "@rudehn/ui";
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 
@@ -323,7 +323,11 @@ export function FoodSearch({
   children?: ReactNode;
 }) {
   const [query, setQuery] = useState(() => line.key.split("-").join(" "));
-  const search = useDebounced(query.trim());
+  // Set by the inline Search button so a submit does not wait out the debounce;
+  // typing again hands the search back to it.
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const debounced = useDebounced(query.trim());
+  const search = submitted ?? debounced;
   const { data, error, loading } = useLoad(
     useCallback(() => (search ? api.searchFoods(search) : Promise.resolve([])), [search]),
   );
@@ -341,14 +345,23 @@ export function FoodSearch({
   if (layout === "inline") {
     return (
       <div className="flex flex-col gap-3">
-        <form className="flex gap-2" onSubmit={(e) => e.preventDefault()}>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSubmitted(query.trim());
+          }}
+        >
           <Input
             ref={inputRef}
             autoFocus={autoFocus}
             aria-label="Search foods"
             placeholder="Search USDA foods…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSubmitted(null);
+            }}
           />
           <Button type="submit" variant="secondary">
             Search
@@ -368,13 +381,17 @@ export function FoodSearch({
                     {whole(food.per_100g.kcal)} kcal / 100 g
                   </span>
                 </span>
-                <Button
-                  variant="secondary"
-                  aria-label={`Use ${food.description}`}
-                  onClick={() => onPick(food)}
-                >
-                  Use this
-                </Button>
+                {food.fdc_id === line.food?.fdc_id ? (
+                  <Badge variant="success">In use</Badge>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    aria-label={`Use ${food.description}`}
+                    onClick={() => onPick(food)}
+                  >
+                    Use this
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

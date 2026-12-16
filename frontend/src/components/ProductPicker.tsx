@@ -1,4 +1,4 @@
-import { Button, Dialog, Input } from "@rudehn/ui";
+import { Badge, Button, Dialog, Input } from "@rudehn/ui";
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { Link } from "react-router-dom";
@@ -105,7 +105,11 @@ export function ProductSearch({
 }) {
   const own = line.key.split("-").join(" ");
   const [query, setQuery] = useState(own);
-  const search = useDebounced(query.trim());
+  // Set by the inline Search button so a submit does not wait out the debounce;
+  // typing again hands the search back to it.
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const debounced = useDebounced(query.trim());
+  const search = submitted ?? debounced;
   const { data, error, loading } = useLoad(
     useCallback(
       () => api.matchAlternatives(line.key, search && search !== own ? search : undefined),
@@ -127,14 +131,23 @@ export function ProductSearch({
   if (layout === "inline") {
     return (
       <div className="flex flex-col gap-3">
-        <form className="flex gap-2" onSubmit={(e) => e.preventDefault()}>
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSubmitted(query.trim());
+          }}
+        >
           <Input
             ref={inputRef}
             autoFocus={autoFocus}
             aria-label="Search products"
             placeholder="Search this store…"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSubmitted(null);
+            }}
           />
           <Button type="submit" variant="secondary">
             Search
@@ -157,13 +170,17 @@ export function ProductSearch({
                       .join(" · ")}
                   </span>
                 </span>
-                <Button
-                  variant="secondary"
-                  aria-label={`Use ${option.description}`}
-                  onClick={() => onPick(option.product_id)}
-                >
-                  Use this
-                </Button>
+                {option.product_id === line.product?.product_id ? (
+                  <Badge variant="success">In use</Badge>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    aria-label={`Use ${option.description}`}
+                    onClick={() => onPick(option.product_id)}
+                  >
+                    Use this
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

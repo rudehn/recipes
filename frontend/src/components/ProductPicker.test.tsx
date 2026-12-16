@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { mockBackend } from "../test/backend";
@@ -38,5 +38,38 @@ describe("ProductSearch inline", () => {
       <ProductSearch line={{ key: "flour", product: null }} onPick={vi.fn()} layout="inline" />,
     );
     expect(await screen.findByText("5 lb · $2.59")).toBeInTheDocument();
+  });
+
+  it("shows the product in force as in use rather than offering it again", async () => {
+    const current = itemPrice({ product_id: "0004", description: "Kikkoman Soy Sauce" });
+    mockBackend({
+      "GET /api/pricing/alternatives": [
+        current,
+        itemPrice({ product_id: "0005", description: "Other Soy Sauce" }),
+      ],
+    });
+    renderInRouter(
+      <ProductSearch line={{ key: "soy-sauce", product: current }} onPick={vi.fn()} layout="inline" />,
+    );
+    expect(await screen.findByText("In use")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use Kikkoman Soy Sauce" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Use Other Soy Sauce" })).toBeInTheDocument();
+  });
+
+  it("searches the typed words at once when Search is pressed", async () => {
+    const backend = mockBackend({ "GET /api/pricing/alternatives": [itemPrice()] });
+    const { user } = renderInRouter(
+      <ProductSearch line={{ key: "soy-sauce", product: null }} onPick={vi.fn()} layout="inline" />,
+    );
+    await screen.findByText(/Kroger/);
+    const box = screen.getByRole("textbox", { name: "Search products" });
+    await user.clear(box);
+    await user.type(box, "tamari");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    // Well inside the 250ms debounce, which a plain typed search would still be waiting out.
+    await waitFor(
+      () => expect(backend.requests.some((r) => r.searchParams.get("q") === "tamari")).toBe(true),
+      { timeout: 150 },
+    );
   });
 });
