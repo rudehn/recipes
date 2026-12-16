@@ -3,24 +3,22 @@
  *
  * Each moved view renders no class the old stylesheet still draws, past the
  * page frame's own header, and sets its own box on every paragraph and list,
- * since preflight is off. The page-wide allow-list is what the views not yet
- * moved still own; it shrinks as each one moves.
+ * since preflight is off. Every view has moved; the allow-list is what is
+ * left, each owned elsewhere: the page frame's header (until Phase 9) and,
+ * in All, NoteBadge's mark, which other screens still draw.
  */
 
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { IngredientSummary } from "../api";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
-import { ingredientSummary, mergeSuggestion, recipeSummary, staple } from "../test/fixtures";
+import { ingredientList, ingredientSummary, mergeSuggestion, recipeSummary, staple } from "../test/fixtures";
 import { renderApp } from "../test/render";
 import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
 
-/** The list as the server sends it: already in name order. */
-const list = (...ingredients: IngredientSummary[]) => ({ ingredients, suggestions: [] });
 
 describe("the Staples view", () => {
-  const stocked = list(staple("rice", false), staple("salt"));
+  const stocked = ingredientList(staple("rice", false), staple("salt"));
 
   it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
     [
@@ -28,7 +26,7 @@ describe("the Staples view", () => {
       { "GET /api/ingredients": stocked },
       () => screen.findByRole("region", { name: "In stock" }),
     ],
-    ["no staples", { "GET /api/ingredients": list() }, () => screen.findByRole("heading", { name: "No staples yet" })],
+    ["no staples", { "GET /api/ingredients": ingredientList() }, () => screen.findByRole("heading", { name: "No staples yet" })],
     [
       "a search that finds none",
       { "GET /api/ingredients": stocked },
@@ -59,7 +57,7 @@ describe("the Staples view", () => {
   });
 
   it("closes each group's card at the card's own padding", async () => {
-    mockBackend({ "GET /api/ingredients": list(staple("flour"), staple("rice"), staple("salt")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("flour"), staple("rice"), staple("salt")) });
     renderApp("/ingredients");
 
     const rows = within(await screen.findByRole("region", { name: "In stock" })).getAllByRole("listitem");
@@ -76,7 +74,7 @@ describe("the All view", () => {
     product: { status: "no_match", product: null },
     problems: ["no_match", "merge"],
   });
-  const all = list(cumin, ingredientSummary({ key: "rice", name: "rice" }), staple("salt"));
+  const all = ingredientList(cumin, ingredientSummary({ key: "rice", name: "rice" }), staple("salt"));
 
   it.each<[string, string[], (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
     [
@@ -107,7 +105,7 @@ describe("the All view", () => {
 describe("a row in All and Needs a look", () => {
   it("reaches into the card's padding by its fill's inset at the list's two ends", async () => {
     const a = ingredientSummary({ key: "a", name: "a" });
-    mockBackend({ "GET /api/ingredients": list(a, ingredientSummary({ key: "b", name: "b" })) });
+    mockBackend({ "GET /api/ingredients": ingredientList(a, ingredientSummary({ key: "b", name: "b" })) });
     renderApp("/ingredients?view=all");
 
     const rows = within(await screen.findByRole("region", { name: "All ingredients" })).getAllByRole("listitem");
@@ -118,7 +116,7 @@ describe("a row in All and Needs a look", () => {
   });
 
   it("rings a focused row at its fill's edge, clear of the rules between rows", async () => {
-    mockBackend({ "GET /api/ingredients": list(ingredientSummary({ key: "a", name: "a" })) });
+    mockBackend({ "GET /api/ingredients": ingredientList(ingredientSummary({ key: "a", name: "a" })) });
     renderApp("/ingredients?view=all");
 
     // A row's py-1 is all the room past its fill; a ring set off by 2px
@@ -152,7 +150,7 @@ describe("Needs a look, by ingredient", () => {
     ],
     [
       "nothing to look at",
-      { "GET /api/ingredients": list(ingredientSummary()) },
+      { "GET /api/ingredients": ingredientList(ingredientSummary()) },
       () => screen.findByRole("heading", { name: "Nothing needs a look" }),
     ],
     [
@@ -203,17 +201,17 @@ describe("Needs a look, by recipe", () => {
   it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
     [
       "two recipes",
-      { "GET /api/ingredients": list(fries), "GET /api/recipes/attention": entries },
+      { "GET /api/ingredients": ingredientList(fries), "GET /api/recipes/attention": entries },
       () => screen.findByRole("article", { name: "Banana bread" }),
     ],
     [
       "none to look at",
-      { "GET /api/ingredients": list(fries), "GET /api/recipes/attention": [] },
+      { "GET /api/ingredients": ingredientList(fries), "GET /api/recipes/attention": [] },
       () => screen.findByRole("heading", { name: "Nothing needs a look" }),
     ],
     [
       "a search that finds none",
-      { "GET /api/ingredients": list(fries), "GET /api/recipes/attention": entries },
+      { "GET /api/ingredients": ingredientList(fries), "GET /api/recipes/attention": entries },
       async (user) => {
         await screen.findByRole("article", { name: "Banana bread" });
         await user.type(screen.getByRole("searchbox", { name: "Search ingredients" }), "zzz");
@@ -223,7 +221,7 @@ describe("Needs a look, by recipe", () => {
     [
       "a failed load",
       {
-        "GET /api/ingredients": list(fries),
+        "GET /api/ingredients": ingredientList(fries),
         "GET /api/recipes/attention": new HttpError(502, "The server is having a moment."),
       },
       () => screen.findByRole("alert"),
@@ -253,7 +251,7 @@ describe("the Ingredients page", () => {
 
   const curry = recipeSummary({ id: 7, title: "Weeknight chicken curry" });
 
-  // The allow-list shrinks as each view moves.
+  // What is left is owned elsewhere: the page frame's header (until Phase 9) and NoteBadge's mark.
   it.each([
     // The note's mark is NoteBadge's, which other screens still draw.
     ["All", "/ingredients?view=all", "ingredient", ["note-mark", "page-header"]],

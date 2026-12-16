@@ -1,10 +1,10 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { IngredientSummary } from "../api";
 import { summaryLine } from "../ingredients";
 import { HttpError, mockBackend } from "../test/backend";
 import {
+  ingredientList,
   ingredientSummary,
   itemPrice,
   mergeSuggestion,
@@ -17,8 +17,6 @@ import { useLocation } from "react-router-dom";
 import App from "../App";
 import { renderApp, renderInRouter } from "../test/render";
 
-/** The list as the server sends it: already in name order. */
-const list = (...ingredients: IngredientSummary[]) => ({ ingredients, suggestions: [] });
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -30,7 +28,7 @@ describe("IngredientsPage: staples", () => {
     function StateProbe() {
       return <output data-testid="state">{JSON.stringify(useLocation().state)}</output>;
     }
-    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
     renderInRouter(
       <>
         <App />
@@ -46,7 +44,7 @@ describe("IngredientsPage: staples", () => {
 
   it("puts staples to restock first, then those in stock", async () => {
     mockBackend({
-      "GET /api/ingredients": list(staple("coffee", false), staple("olive oil"), staple("rice", false)),
+      "GET /api/ingredients": ingredientList(staple("coffee", false), staple("olive oil"), staple("rice", false)),
     });
     renderApp("/ingredients");
 
@@ -58,7 +56,7 @@ describe("IngredientsPage: staples", () => {
   });
 
   it("says so when everything is stocked", async () => {
-    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
     renderApp("/ingredients");
 
     expect(await screen.findByText("Fully stocked")).toBeInTheDocument();
@@ -66,14 +64,14 @@ describe("IngredientsPage: staples", () => {
   });
 
   it("suggests what to add when there are no staples", async () => {
-    mockBackend({ "GET /api/ingredients": list() });
+    mockBackend({ "GET /api/ingredients": ingredientList() });
     renderApp("/ingredients");
 
     expect(await screen.findByRole("heading", { name: "No staples yet" })).toBeInTheDocument();
   });
 
   it("still suggests what to add when a search of only spaces is typed with no staples", async () => {
-    mockBackend({ "GET /api/ingredients": list() });
+    mockBackend({ "GET /api/ingredients": ingredientList() });
     const { user } = renderApp("/ingredients");
     await screen.findByRole("heading", { name: "No staples yet" });
 
@@ -83,7 +81,7 @@ describe("IngredientsPage: staples", () => {
   });
 
   it("links each staple to its ingredient's page", async () => {
-    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
     renderApp("/ingredients");
 
     expect(await screen.findByRole("link", { name: "rice" })).toHaveAttribute("href", "/ingredients/rice");
@@ -91,7 +89,7 @@ describe("IngredientsPage: staples", () => {
 
   it("adds a staple in stock, then clears the box for the next one", async () => {
     const backend = mockBackend({
-      "GET /api/ingredients": list(),
+      "GET /api/ingredients": ingredientList(),
       "POST /api/pantry": { id: 9, name: "olive oil", in_stock: true },
     });
     const { user } = renderApp("/ingredients");
@@ -108,21 +106,21 @@ describe("IngredientsPage: staples", () => {
   });
 
   it("names a new staple in a design-system text control, the height of Add beside it", async () => {
-    mockBackend({ "GET /api/ingredients": list() });
+    mockBackend({ "GET /api/ingredients": ingredientList() });
     renderApp("/ingredients");
     await screen.findByRole("heading", { name: "No staples yet" });
     expect(screen.getByRole("textbox", { name: "Add a staple" })).toHaveClass("text-control");
   });
 
   it("searches in a design-system text control, the height of the view switcher beside it", async () => {
-    mockBackend({ "GET /api/ingredients": list() });
+    mockBackend({ "GET /api/ingredients": ingredientList() });
     renderApp("/ingredients");
     await screen.findByRole("heading", { name: "No staples yet" });
     expect(screen.getByRole("searchbox", { name: "Search ingredients" })).toHaveClass("text-control");
   });
 
   it("does nothing when the name is blank", async () => {
-    const backend = mockBackend({ "GET /api/ingredients": list() });
+    const backend = mockBackend({ "GET /api/ingredients": ingredientList() });
     const { user } = renderApp("/ingredients");
     await screen.findByRole("heading", { name: "No staples yet" });
 
@@ -136,7 +134,7 @@ describe("IngredientsPage: staples", () => {
     const rice = staple("rice");
     let confirmSave: () => void = () => {};
     const backend = mockBackend({
-      "GET /api/ingredients": list(rice),
+      "GET /api/ingredients": ingredientList(rice),
       "PUT /api/pantry/:id": () =>
         new Promise((resolve) => {
           confirmSave = () => resolve({ ...rice.staple, in_stock: false });
@@ -161,7 +159,7 @@ describe("IngredientsPage: staples", () => {
 
   it("puts the switch back when the server refuses", async () => {
     mockBackend({
-      "GET /api/ingredients": list(staple("rice")),
+      "GET /api/ingredients": ingredientList(staple("rice")),
       "PUT /api/pantry/:id": new HttpError(500, "Database is down"),
     });
     const { user } = renderApp("/ingredients");
@@ -175,7 +173,7 @@ describe("IngredientsPage: staples", () => {
 
   it("announces an action that did not go through", async () => {
     mockBackend({
-      "GET /api/ingredients": list(staple("rice")),
+      "GET /api/ingredients": ingredientList(staple("rice")),
       "PUT /api/pantry/:id": new HttpError(500, "Database is down"),
     });
     const { user } = renderApp("/ingredients");
@@ -200,7 +198,7 @@ describe("IngredientsPage: staples", () => {
     // "Eggs" is the ingredient the "Egg" staple already is, so the server
     // refuses it by name rather than adding a row the list would hide.
     mockBackend({
-      "GET /api/ingredients": list(staple("Egg")),
+      "GET /api/ingredients": ingredientList(staple("Egg")),
       "POST /api/pantry": new HttpError(409, "Egg is already a staple."),
     });
     const { user } = renderApp("/ingredients");
@@ -216,7 +214,7 @@ describe("IngredientsPage: staples", () => {
   it("puts a staple back in stock", async () => {
     const rice = staple("rice", false);
     const backend = mockBackend({
-      "GET /api/ingredients": list(rice),
+      "GET /api/ingredients": ingredientList(rice),
       "PUT /api/pantry/:id": { ...rice.staple, in_stock: true },
     });
     const { user } = renderApp("/ingredients");
@@ -234,7 +232,7 @@ describe("IngredientsPage: staples", () => {
     let attempt = 0;
     const backend = mockBackend({
       "GET /api/ingredients": () =>
-        ++attempt === 1 ? new HttpError(503, "Server is restarting") : list(staple("rice")),
+        ++attempt === 1 ? new HttpError(503, "Server is restarting") : ingredientList(staple("rice")),
     });
     const { user } = renderApp("/ingredients");
     await screen.findByRole("heading", { name: /Couldn't load your ingredients/ });
@@ -249,7 +247,7 @@ describe("IngredientsPage: staples", () => {
     let attempt = 0;
     mockBackend({
       "GET /api/ingredients": () =>
-        ++attempt === 1 ? list(staple("rice")) : new HttpError(503, "Server is restarting"),
+        ++attempt === 1 ? ingredientList(staple("rice")) : new HttpError(503, "Server is restarting"),
       "PUT /api/pantry/:id": undefined,
     });
     const { user } = renderApp("/ingredients");
@@ -266,7 +264,7 @@ describe("IngredientsPage: staples", () => {
     // The server keeps what it is told, so the reload after the save agrees.
     let inStock = false;
     mockBackend({
-      "GET /api/ingredients": () => list(staple("rice", inStock)),
+      "GET /api/ingredients": () => ingredientList(staple("rice", inStock)),
       "PUT /api/pantry/:id": () => {
         inStock = true;
         return { id: 1, name: "rice", in_stock: true };
@@ -285,7 +283,7 @@ describe("IngredientsPage: staples", () => {
 
   it("keeps keyboard focus on the switch when the server puts it back", async () => {
     mockBackend({
-      "GET /api/ingredients": list(staple("rice", false)),
+      "GET /api/ingredients": ingredientList(staple("rice", false)),
       "PUT /api/pantry/:id": new HttpError(502, "The server is having a moment."),
     });
     const { user } = renderApp("/ingredients");
@@ -303,7 +301,7 @@ describe("IngredientsPage: staples", () => {
   it("leaves focus where the person put it when the server puts a switch back later", async () => {
     let refuse: () => void = () => {};
     mockBackend({
-      "GET /api/ingredients": list(staple("rice", false)),
+      "GET /api/ingredients": ingredientList(staple("rice", false)),
       "PUT /api/pantry/:id": () =>
         new Promise((resolve) => {
           refuse = () => resolve(new HttpError(502, "The server is having a moment."));
@@ -327,7 +325,7 @@ describe("IngredientsPage: staples", () => {
     // page staying put matters more there than the switch staying in view.
     let inStock = false;
     mockBackend({
-      "GET /api/ingredients": () => list(staple("rice", inStock)),
+      "GET /api/ingredients": () => ingredientList(staple("rice", inStock)),
       "PUT /api/pantry/:id": () => {
         inStock = true;
         return { id: 1, name: "rice", in_stock: true };
@@ -348,7 +346,7 @@ describe("IngredientsPage: staples", () => {
 
   it("keeps focus on a clicked switch the server puts back, without scrolling the page", async () => {
     mockBackend({
-      "GET /api/ingredients": list(staple("rice", false)),
+      "GET /api/ingredients": ingredientList(staple("rice", false)),
       "PUT /api/pantry/:id": new HttpError(502, "The server is having a moment."),
     });
     const { user } = renderApp("/ingredients");
@@ -369,7 +367,7 @@ describe("IngredientsPage: staples", () => {
   it("leaves focus where the person clicked when the server puts a clicked switch back later", async () => {
     let refuse: () => void = () => {};
     mockBackend({
-      "GET /api/ingredients": list(staple("rice", false)),
+      "GET /api/ingredients": ingredientList(staple("rice", false)),
       "PUT /api/pantry/:id": () =>
         new Promise((resolve) => {
           refuse = () => resolve(new HttpError(502, "The server is having a moment."));
@@ -388,7 +386,7 @@ describe("IngredientsPage: staples", () => {
   });
 
   it("shows a search that finds no staple where the groups would be, under the add form", async () => {
-    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
@@ -401,7 +399,7 @@ describe("IngredientsPage: staples", () => {
 
   it("puts a failed add first in the Staples view while a search finds nothing", async () => {
     mockBackend({
-      "GET /api/ingredients": list(staple("rice")),
+      "GET /api/ingredients": ingredientList(staple("rice")),
       "POST /api/pantry": new HttpError(409, "rice is already a staple."),
     });
     const { user } = renderApp("/ingredients");
@@ -422,7 +420,7 @@ describe("IngredientsPage: staples", () => {
   it("reports a failed switch in the Staples column, and clears it when the next action starts", async () => {
     let added: () => void = () => {};
     mockBackend({
-      "GET /api/ingredients": list(staple("rice")),
+      "GET /api/ingredients": ingredientList(staple("rice")),
       "PUT /api/pantry/:id": new HttpError(502, "The server is having a moment."),
       "POST /api/pantry": () =>
         new Promise((resolve) => {
@@ -451,7 +449,7 @@ describe("IngredientsPage: staples", () => {
 
   it("lets a long staple name wrap inside its row", async () => {
     const longName = "Supercalifragilisticexpialidocious" + "flour";
-    mockBackend({ "GET /api/ingredients": list(staple(longName)) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple(longName)) });
     renderApp("/ingredients");
 
     const name = await screen.findByRole("link", { name: longName });
@@ -459,7 +457,7 @@ describe("IngredientsPage: staples", () => {
   });
 
   it("draws an out-of-stock staple's name muted", async () => {
-    mockBackend({ "GET /api/ingredients": list(staple("rice", false), staple("salt")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice", false), staple("salt")) });
     renderApp("/ingredients");
 
     const restock = await screen.findByRole("region", { name: "To restock" });
@@ -469,7 +467,7 @@ describe("IngredientsPage: staples", () => {
   });
 
   it("lets the search shrink to a row of its own on a phone", async () => {
-    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
     renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
@@ -478,7 +476,7 @@ describe("IngredientsPage: staples", () => {
   });
 
   it("is where the old pantry address goes", async () => {
-    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
     renderApp("/pantry");
 
     expect(await screen.findByRole("heading", { name: "Ingredients" })).toBeInTheDocument();
@@ -502,7 +500,7 @@ describe("IngredientsPage: views", () => {
   });
 
   it("opens on Staples and switches to All, remembering the choice", async () => {
-    mockBackend({ "GET /api/ingredients": list(cumin, staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(cumin, staple("rice")) });
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
     expect(screen.getByRole("button", { name: /Staples/ })).toHaveAttribute("aria-pressed", "true");
@@ -517,7 +515,7 @@ describe("IngredientsPage: views", () => {
 
   it("opens on the view remembered on this device", async () => {
     localStorage.setItem("ingredients-view", "all");
-    mockBackend({ "GET /api/ingredients": list(cumin) });
+    mockBackend({ "GET /api/ingredients": ingredientList(cumin) });
     renderApp("/ingredients");
 
     expect(await screen.findByRole("button", { name: /All/ })).toHaveAttribute("aria-pressed", "true");
@@ -525,7 +523,7 @@ describe("IngredientsPage: views", () => {
 
   it("opens on the view a link asks for", async () => {
     localStorage.setItem("ingredients-view", "staples");
-    mockBackend({ "GET /api/ingredients": list(cumin, fries) });
+    mockBackend({ "GET /api/ingredients": ingredientList(cumin, fries) });
     renderApp("/ingredients?view=look");
 
     expect(await screen.findByRole("button", { name: /Needs a look/ })).toHaveAttribute(
@@ -535,7 +533,7 @@ describe("IngredientsPage: views", () => {
   });
 
   it("counts each view", async () => {
-    mockBackend({ "GET /api/ingredients": list(cumin, fries, staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(cumin, fries, staple("rice")) });
     renderApp("/ingredients");
 
     expect(await screen.findByRole("button", { name: "Staples 1" })).toBeInTheDocument();
@@ -544,7 +542,7 @@ describe("IngredientsPage: views", () => {
   });
 
   it("groups what needs a look by the job it needs", async () => {
-    mockBackend({ "GET /api/ingredients": list(cumin, fries) });
+    mockBackend({ "GET /api/ingredients": ingredientList(cumin, fries) });
     renderApp("/ingredients?view=look");
 
     for (const heading of ["No product at your store", "No food for nutrition", "Recipe lines to fix"]) {
@@ -555,7 +553,7 @@ describe("IngredientsPage: views", () => {
   });
 
   it("says so when nothing needs a look", async () => {
-    mockBackend({ "GET /api/ingredients": list(cumin) });
+    mockBackend({ "GET /api/ingredients": ingredientList(cumin) });
     renderApp("/ingredients?view=look");
 
     expect(
@@ -564,7 +562,7 @@ describe("IngredientsPage: views", () => {
   });
 
   it("searches the view on screen, by any name merged in", async () => {
-    mockBackend({ "GET /api/ingredients": list(cumin, fries) });
+    mockBackend({ "GET /api/ingredients": ingredientList(cumin, fries) });
     const { user } = renderApp("/ingredients?view=all");
     await screen.findByRole("link", { name: /cumin/ });
 
@@ -579,7 +577,7 @@ describe("IngredientsPage: views", () => {
   });
 
   it("does not claim nothing needs a look when a search finds nothing", async () => {
-    mockBackend({ "GET /api/ingredients": list(cumin, fries) });
+    mockBackend({ "GET /api/ingredients": ingredientList(cumin, fries) });
     const { user } = renderApp("/ingredients?view=look");
     await screen.findByRole("region", { name: "No product at your store" });
 
@@ -590,7 +588,7 @@ describe("IngredientsPage: views", () => {
   });
 
   it("does not say there are no staples when a search finds none", async () => {
-    mockBackend({ "GET /api/ingredients": list(staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
     const { user } = renderApp("/ingredients");
     await screen.findByRole("link", { name: "rice" });
 
@@ -601,7 +599,7 @@ describe("IngredientsPage: views", () => {
   });
 
   it("lists every ingredient in one card, each row a link to its page", async () => {
-    mockBackend({ "GET /api/ingredients": list(cumin, fries, staple("rice")) });
+    mockBackend({ "GET /api/ingredients": ingredientList(cumin, fries, staple("rice")) });
     renderApp("/ingredients?view=all");
 
     const card = await screen.findByRole("region", { name: "All ingredients" });
@@ -616,7 +614,7 @@ describe("IngredientsPage: views", () => {
       product: { status: "no_match", product: null },
       problems: ["no_match", "merge"],
     });
-    mockBackend({ "GET /api/ingredients": list(dup) });
+    mockBackend({ "GET /api/ingredients": ingredientList(dup) });
     renderApp("/ingredients?view=all");
 
     const card = await screen.findByRole("region", { name: "All ingredients" });
@@ -635,7 +633,7 @@ describe("IngredientsPage: views", () => {
       product: { status: "no_match", product: null },
       problems: ["no_match", "merge"],
     });
-    mockBackend({ "GET /api/ingredients": list(noted) });
+    mockBackend({ "GET /api/ingredients": ingredientList(noted) });
     renderApp("/ingredients?view=all");
 
     const card = await screen.findByRole("region", { name: "All ingredients" });
@@ -648,7 +646,7 @@ describe("IngredientsPage: views", () => {
   it("lets a long ingredient name wrap inside its row", async () => {
     const longName = "Supercalifragilisticexpialidocious" + "flour";
     const long = ingredientSummary({ key: "long", name: longName });
-    mockBackend({ "GET /api/ingredients": list(long) });
+    mockBackend({ "GET /api/ingredients": ingredientList(long) });
     renderApp("/ingredients?view=all");
 
     const row = await screen.findByRole("link", { name: new RegExp(longName) });
@@ -828,7 +826,7 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
 
   function lookBackend(entries: unknown = attention) {
     return mockBackend({
-      "GET /api/ingredients": list(fries),
+      "GET /api/ingredients": ingredientList(fries),
       "GET /api/recipes/attention": entries,
     });
   }
@@ -948,7 +946,7 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
     function openOn(entries: unknown, routes: Record<string, unknown> = {}) {
       localStorage.setItem("ingredients-look-by", "recipe");
       mockBackend({
-        "GET /api/ingredients": list(fries),
+        "GET /api/ingredients": ingredientList(fries),
         "GET /api/recipes/attention": entries,
         ...routes,
       });

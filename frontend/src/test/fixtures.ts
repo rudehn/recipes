@@ -17,6 +17,7 @@ import type {
   GroceryPrices,
   IngredientDetail,
   IngredientLine,
+  IngredientList,
   IngredientSummary,
   ItemPrice,
   LabelUsage,
@@ -316,6 +317,11 @@ export function ingredientSummary(overrides: Partial<IngredientSummary> = {}): I
     problems: [],
     ...overrides,
   };
+}
+
+/** The Ingredients list as the server sends it, already in name order, with no merge suggested. */
+export function ingredientList(...ingredients: IngredientSummary[]): IngredientList {
+  return { ingredients, suggestions: [] };
 }
 
 /** A staple: an ingredient kept in stock, used by no recipe unless told. */

@@ -2,9 +2,9 @@
  * An ingredient's page drawn in Tailwind and the design system, card by card.
  *
  * Each moved card renders no class the old stylesheet still draws, and sets
- * its own box on every paragraph and list, since preflight is off. The
- * page-wide allow-list is what the cards not yet moved still own; it shrinks
- * as each one moves.
+ * its own box on every paragraph and list, since preflight is off. Every
+ * card has moved; the page-wide allow-list is what is left, the page frame's
+ * own header, which moves in Phase 9.
  */
 
 import { screen, within } from "@testing-library/react";
