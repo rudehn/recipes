@@ -199,6 +199,20 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
     expectNoBrowserMargins(main);
   });
 
+  it("lays a row out by the room its card has, not by the window's", async () => {
+    mockBackend({ "GET /api/ingredients": looking });
+    renderApp("/ingredients");
+
+    const fix = await screen.findByRole("link", { name: "Fix both for waffle fries" });
+    const row = fix.closest("li")!;
+    // Beside the staples, a window just past a phone's leaves the card a
+    // phone's width, too narrow for the three columns the board draws.
+    expect(row.closest(".\\@container")).not.toBeNull();
+    expect(row).toHaveClass("grid-cols-1", "@md:grid-cols-[minmax(0,1fr)_auto]");
+    expect(row).toHaveClass("@2xl:grid-cols-[minmax(0,1fr)_--spacing(50)_--spacing(35)]");
+    expect(row).not.toHaveClass("phone:grid-cols-1");
+  });
+
   it("draws a row with a note with no old class but the note's mark, and no browser margins", async () => {
     mockBackend({ "GET /api/ingredients": ingredientList({ ...fries, note: "Buy the crinkle cut." }) });
     renderApp("/ingredients");

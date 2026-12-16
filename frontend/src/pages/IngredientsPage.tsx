@@ -743,8 +743,10 @@ function LookByIngredient({
     setMore(true);
   }
 
+  // A container, so a row's layout follows the card's width: beside the
+  // staples a window just past a phone's leaves the card a phone's width.
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       <ToggleGroup
         label="Show"
         size="sm"
@@ -783,7 +785,9 @@ function LookRow({ item }: { item: IngredientSummary }) {
   const to = `/ingredients/${item.key}`;
   const action = fixAction(item);
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_--spacing(50)_--spacing(35)] items-center gap-4 py-3 first:pt-0 last:pb-0 phone:grid-cols-1 phone:gap-2">
+    // Narrow, one column; wider, the count under the text and the fix beside
+    // both; wide, the board's three columns.
+    <li className="grid grid-cols-1 items-center gap-2 py-3 first:pt-0 last:pb-0 @md:grid-cols-[minmax(0,1fr)_auto] @md:gap-x-4 @md:gap-y-1 @2xl:grid-cols-[minmax(0,1fr)_--spacing(50)_--spacing(35)] @2xl:gap-4">
       <div className="flex min-w-0 flex-col gap-0.5">
         {/* Inline, so the note's mark follows the name's last word when a
             long name wraps. */}
@@ -798,13 +802,13 @@ function LookRow({ item }: { item: IngredientSummary }) {
         </span>
         <span className="text-sm text-pretty text-muted-foreground">{problemLine(item)}</span>
       </div>
-      <div className="flex flex-col items-start gap-1">
+      <div className="flex flex-col items-start gap-1 @md:row-start-2 @md:flex-row @md:items-center @md:gap-2 @2xl:row-start-1 @2xl:flex-col @2xl:items-start @2xl:gap-1">
         <span className="text-sm text-muted-foreground">{recipeCount(item.recipe_count)}</span>
         {item.planned_recipes.length > 0 && <Badge variant="info">This week</Badge>}
       </div>
       <Button
         variant="secondary"
-        className="justify-self-end phone:justify-self-start"
+        className="justify-self-start @md:col-start-2 @md:row-span-2 @md:row-start-1 @md:justify-self-end @2xl:col-start-3 @2xl:row-span-1"
         aria-label={`${action} for ${item.name}`}
         render={<Link to={to} state={FROM_LOOK} />}
       >
