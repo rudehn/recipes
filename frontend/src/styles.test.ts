@@ -374,35 +374,14 @@ describe("a tap", () => {
  * indicator.
  */
 /**
- * An ingredient's page lays each panel out as a grid, and a grid stretches
- * what it holds: "Keep stocked" and "Stop keeping stocked" were drawn as
- * bars across the panel with their labels at one end.
+ * An ingredient's panels are drawn in Tailwind and the design system; what
+ * is left here is the merge preview's, until it moves too.
  */
 describe("an ingredient's panels", () => {
-  it("leave each button at its own width", () => {
-    expect(css).toMatch(/\.ingredient-facts\s*\{[^}]*justify-items:\s*start/);
-  });
-
-  it("give a line's name the whole width on a phone, above its amount", () => {
-    // In three fifths of a phone's width "black beans, drained and rinsed"
-    // read "black beans, drained a", and the name is what a fix is checking.
-    const phone = mediaBlock(below(PHONE));
-    expect(phone).toMatch(/\.line-fixer-fields\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\)/);
-    expect(phone).toMatch(/\.line-fixer-fields > :nth-child\(3\)\s*\{[^}]*grid-area:\s*1 \/ 1 \/ 2 \/ 3/);
-    // The phone's rule wins only if the one it overrides comes first; these
-    // rules once sat at the end of the file, where they beat it.
-    expect(css.search(/\n\.line-fixer-fields\s*\{/)).toBeLessThan(css.indexOf(`@media ${below(PHONE)} {`));
-  });
-
-  it("say a line read again is unchanged more quietly than the line that changed", () => {
-    // Written as a bare "muted" class, which is only styled inside a panel's
-    // facts, it came out in full ink beside the muted line it was about.
-    expect(css).toMatch(/\.reread-list \.unchanged\s*\{[^}]*color:\s*var\(--legacy-muted\)/);
-  });
-
-  it("underline each recipe line, which opens the recipe at it", () => {
-    // In plain ink the line read as text that happened to have a Fix button.
-    expect(css).toMatch(/\.ingredient-lines \.line a\s*\{[^}]*text-decoration:\s*underline/);
+  it("has no rule left for an ingredient's facts, lines or fixer", () => {
+    for (const name of ["ingredient-facts", "fact", "ingredient-foods", "ingredient-lines", "line-fixer", "source-line", "reread-list"]) {
+      expect(css, name).not.toMatch(new RegExp(`\\.${name}(?![\\w-])`));
+    }
   });
 
   /**

@@ -4335,35 +4335,7 @@ body.has-install-hint .page {
   box-shadow: inset 3px 0 0 var(--legacy-accent);
 }
 
-/* ---------- Pantry ---------- */
-
-/* Each thing at its own width: a grid stretches its items by default, which
-   drew "Keep stocked" as a bar across the panel with its label at one end. */
-.ingredient-facts { display: grid; justify-items: start; gap: var(--legacy-space-12); }
-
-.ingredient-facts .fact { display: grid; gap: var(--legacy-space-2); margin: 0; }
-
-.ingredient-facts .fact .what { font-weight: var(--legacy-weight-semibold); }
-
-.ingredient-facts .fact .detail,
-.ingredient-facts .muted { color: var(--legacy-muted); }
-
-.fact-actions { display: flex; flex-wrap: wrap; gap: var(--legacy-space-8); }
-
-/* An ingredient counted as more than one food ("rice", "cooked rice") has a
-   row for each, named like a recipe above its line in Used in. */
-.ingredient-foods { display: grid; gap: var(--legacy-space-20); }
-
-.ingredient-facts .fact .for { color: var(--legacy-muted); font-size: var(--legacy-text-sm); }
-
-/* The owner's own choice reads in the colour the recipe's breakdown gives it. */
-.ingredient-facts .fact .chosen-by { color: var(--legacy-green-ink); }
-
-.ingredient-lines { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--legacy-space-10); }
-
-.ingredient-lines li { display: grid; gap: var(--legacy-space-2); }
-
-.ingredient-lines .recipe { color: var(--legacy-muted); font-size: var(--legacy-text-sm); }
+/* ---------- Merging ingredients ---------- */
 
 .merge-preview { display: grid; gap: var(--legacy-space-12); }
 
@@ -4386,42 +4358,6 @@ body.has-install-hint .page {
    to each other, floating between two groups. Further off what is above
    it, each question heads its own answers. */
 .merge-changes > li:has([role="radiogroup"]) { margin-top: var(--legacy-space-20); }
-
-/* On the text's baseline, so the smaller issue tag reads as part of the
-   line rather than floating a little above it. */
-.ingredient-lines .line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--legacy-space-8); }
-
-/* The line opens its recipe at that line. Underlined like the grocery list's
-   "for Chili", since in plain ink it read as text with a Fix button. */
-.ingredient-lines .line a {
-  text-decoration: underline;
-  text-decoration-color: var(--legacy-line);
-  text-underline-offset: 2px;
-}
-
-.ingredient-lines .line a:hover { color: var(--legacy-accent-ink); }
-
-.line-fixer { display: grid; gap: var(--legacy-space-8); }
-
-/* The recipe form's row, in the space one line had. */
-.line-fixer-fields {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 3fr);
-  gap: var(--legacy-space-8);
-}
-
-.line-fixer-fields input { min-width: 0; }
-
-.source-line { color: var(--legacy-muted); font-size: var(--legacy-text-sm); margin: 0; }
-
-.reread-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--legacy-space-10); }
-
-.reread-list li { display: grid; gap: var(--legacy-space-2); }
-
-.reread-list .before { color: var(--legacy-muted); }
-
-/* Quieter than the line it is about, like the line's own "before". */
-.reread-list .unchanged { color: var(--legacy-muted); font-size: var(--legacy-text-sm); }
 
 /* ---------- Misc ---------- */
 
@@ -5134,12 +5070,6 @@ body.has-install-hint .page {
   .ingredient-row > :nth-child(5) { grid-area: 1 / 4; }
   /* The handle stands the height of both lines, so a thumb finds it. */
   .ingredient-row > .drag-handle { width: 32px; height: 100%; }
-
-  /* The same for a line fixed on an ingredient's page. In three fifths of a
-     phone's width the name read "black beans, drained a" - and the name is
-     what reading a line again is there to check. */
-  .line-fixer-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .line-fixer-fields > :nth-child(3) { grid-area: 1 / 1 / 2 / 3; }
 
   /* Each option a thumb's width, the two together the width of the box. */
   .import-box .import-switcher { align-self: stretch; }

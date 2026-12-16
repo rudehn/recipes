@@ -1,6 +1,19 @@
-import { Alert, Button, Card, CardHeader, Dialog, DialogClose, EmptyState, PageHeader, Switch, Textarea } from "@rudehn/ui";
-import { Carrot } from "lucide-react";
-import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Dialog,
+  DialogClose,
+  EmptyState,
+  PageHeader,
+  Switch,
+  TextLink,
+  Textarea,
+} from "@rudehn/ui";
+import { ArrowRight, Carrot } from "lucide-react";
+import { Fragment, type MutableRefObject, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import {
@@ -45,6 +58,14 @@ function CardError({ action }: { action: Action }) {
       {action.error}
     </Alert>
   ) : null;
+}
+
+/** A ref callback that keeps its element in `map` under `key` while it is drawn. */
+function kept<K>(map: MutableRefObject<Map<K, HTMLElement>>, key: K) {
+  return (el: HTMLElement | null) => {
+    if (el) map.current.set(key, el);
+    else map.current.delete(key);
+  };
 }
 
 /** A recipe line as the cook reads it: "2 tsp ground cumin". */
@@ -107,6 +128,14 @@ export default function IngredientPage() {
   const inStock = useRef<HTMLElement>(null);
   const changeProduct = useRef<HTMLButtonElement>(null);
   const backToAutomatic = useRef<HTMLButtonElement>(null);
+  // Each food's It doesn't count and Back to default, by "skip:" or "reset:" and the food's key.
+  const foodButtons = useRef(new Map<string, HTMLElement>());
+  const readAllButton = useRef<HTMLButtonElement>(null);
+  const nowShopsAs = useRef<HTMLAnchorElement>(null);
+  // Each line's Fix, by the line's id, and the open fixer's first field.
+  const fixButtons = useRef(new Map<number, HTMLElement>());
+  const fixerQuantity = useRef<HTMLInputElement>(null);
+  const linesId = useId();
   // The product, or which of the ingredient's foods.
   const [choosing, setChoosing] = useState<"product" | IngredientFoodEntry | null>(null);
   const [fixing, setFixing] = useState<number | null>(null);
@@ -180,10 +209,15 @@ export default function IngredientPage() {
     }
   }
 
-  function saved(edited: EditedLine[]) {
+  /**
+   * Lines were saved: load the page again, or say where the ones that moved
+   * went, with focus there; `stay` names where focus goes when none moved.
+   */
+  function saved(edited: EditedLine[], stay: () => HTMLElement | null | undefined) {
     setFixing(null);
     const gone = edited.filter((e) => e.key !== data!.key);
     if (gone.length === 0) {
+      refocus(stay);
       reload();
       return;
     }
@@ -193,6 +227,7 @@ export default function IngredientPage() {
       navigate(`/ingredients/${gone[0].key}`);
     } else {
       setMoved(gone.map((e) => ({ name: e.name, key: e.key })));
+      refocus(() => nowShopsAs.current);
       reload();
     }
   }
@@ -384,23 +419,25 @@ export default function IngredientPage() {
 
         <Card as="section" aria-label="Nutrition">
           <CardHeader title="Nutrition" />
-          {/* One row per food the lines are counted as: a "cooked rice" line
-              is a food of its own (ADR 8), and its "no food" is cleared on
-              that row, never on rice's. A cooked row is always named, even
-              alone, so a food chosen there is plainly the cooked one. */}
           <div className={FACTS}>
             <CardError action={actions.nutrition} />
-            <div className="ingredient-foods">
+            {/* One row per food the lines are counted as: a "cooked rice" line
+                is a food of its own (ADR 8), and its "no food" is cleared on
+                that row, never on rice's. A cooked row is always named, even
+                alone, so a food chosen there is plainly the cooked one. */}
+            <ul className={CARD_LIST}>
               {data.foods.map((entry) => {
                 const label = foodLabel(data.name, entry);
                 // A choice kept on a key none of the lines is counted under:
                 // shown so it can be undone, and said to reach nothing here.
                 const unused = entry.line_count === 0 && data.lines.length > 0;
                 return (
-                  <div key={entry.key} className="ingredient-facts" role="group" aria-label={label}>
-                    <p className={`fact${entry.food ? "" : " muted"}`}>
-                      {(data.foods.length > 1 || entry.state) && <span className="for">{label}</span>}
-                      <span className="what">
+                  <li key={entry.key} className={`${FACTS} py-3 first:pt-0 last:pb-0`} role="group" aria-label={label}>
+                    <p className={`m-0 flex min-w-0 flex-col gap-0.5 text-sm${entry.food ? "" : " text-muted-foreground"}`}>
+                      {(data.foods.length > 1 || entry.state) && (
+                        <span className="text-sm text-muted-foreground">{label}</span>
+                      )}
+                      <span className="font-medium wrap-anywhere">
                         {entry.status === "skipped"
                           ? "Doesn't count"
                           : entry.food
@@ -408,40 +445,46 @@ export default function IngredientPage() {
                             : "No food chosen"}
                       </span>
                       {(entry.status === "picked" || unused) && (
-                        <span className="detail">
-                          {entry.status === "picked" && <span className="chosen-by">your choice</span>}
-                          {entry.status === "picked" && unused && " · "}
+                        <span className="text-muted-foreground">
+                          {entry.status === "picked" && <span className="text-success-text">your choice</span>}
+                          {entry.status === "picked" && unused && "\u00a0· "}
                           {unused && "No recipe line is counted as this"}
                         </span>
                       )}
                     </p>
-                    <div className="fact-actions">
+                    <div className={ACTIONS}>
                       <Button variant="outline" size="sm" onClick={() => setChoosing(entry)}>
                         {entry.food ? "Change food" : "Choose food"}
                       </Button>
                       {entry.status !== "skipped" && (
                         <Button
+                          ref={kept(foodButtons, `skip:${entry.key}`)}
                           variant="outline"
                           size="sm"
-                          onClick={() => change("nutrition", () => api.chooseFood(entry.key, null))}
+                          onClick={() =>
+                            change("nutrition", () => api.chooseFood(entry.key, null), () => foodButtons.current.get(`reset:${entry.key}`))
+                          }
                         >
                           It doesn&rsquo;t count
                         </Button>
                       )}
                       {(entry.status === "picked" || entry.status === "skipped") && (
                         <Button
+                          ref={kept(foodButtons, `reset:${entry.key}`)}
                           variant="outline"
                           size="sm"
-                          onClick={() => change("nutrition", () => api.forgetFood(entry.key))}
+                          onClick={() =>
+                            change("nutrition", () => api.forgetFood(entry.key), () => foodButtons.current.get(`skip:${entry.key}`))
+                          }
                         >
                           Back to default
                         </Button>
                       )}
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </div>
         </Card>
 
@@ -450,7 +493,7 @@ export default function IngredientPage() {
             title="Used in"
             actions={
               data.lines.length > 1 ? (
-                <Button variant="outline" size="sm" onClick={readAll}>
+                <Button ref={readAllButton} variant="outline" size="sm" onClick={readAll}>
                   Read all {data.lines.length} lines again
                 </Button>
               ) : undefined
@@ -464,39 +507,70 @@ export default function IngredientPage() {
                 {moved.map((m, n) => (
                   <Fragment key={m.key + n}>
                     {n > 0 && ", "}
-                    <Link to={`/ingredients/${m.key}`}>{m.name}</Link>
+                    <TextLink ref={n === 0 ? nowShopsAs : undefined} render={<Link to={`/ingredients/${m.key}`} />}>
+                      {m.name}
+                    </TextLink>
                   </Fragment>
                 ))}
                 .
               </Alert>
             )}
             {data.lines.length === 0 ? (
-              <p className="empty-note">No recipe uses it; it is here as a staple.</p>
+              <p className="m-0 text-sm text-muted-foreground">No recipe uses it; it is here as a staple.</p>
             ) : (
-              <ul className="ingredient-lines">
-                {data.lines.map((line) =>
-                  fixing === line.ingredient_id ? (
-                    <li key={line.ingredient_id}>
-                      <span className="recipe">{line.recipe_title}</span>
-                      <LineFixer line={line} onSaved={(edited) => saved([edited])} onCancel={() => setFixing(null)} />
+              <ul className={CARD_LIST}>
+                {data.lines.map((line) => {
+                  const id = line.ingredient_id;
+                  return (
+                    <li key={id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
+                      <span className="text-sm text-muted-foreground wrap-anywhere">{line.recipe_title}</span>
+                      {fixing === id ? (
+                        <LineFixer
+                          line={line}
+                          firstFieldRef={fixerQuantity}
+                          onStart={begin}
+                          onSaved={(edited) => saved([edited], () => fixButtons.current.get(id))}
+                          onCancel={() => {
+                            setFixing(null);
+                            refocus(() => fixButtons.current.get(id));
+                          }}
+                        />
+                      ) : (
+                        // Every Fix at the row's end, however the line wraps.
+                        <span className="flex items-center gap-2">
+                          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
+                            <TextLink
+                              id={`${linesId}-${id}`}
+                              className="text-sm wrap-anywhere"
+                              aria-describedby={line.issue ? `${linesId}-${id}-issue` : undefined}
+                              render={<Link to={recipeIngredientPath(line.recipe_id, [id])} />}
+                            >
+                              {lineText(line)}
+                            </TextLink>
+                            {line.issue && (
+                              <Badge id={`${linesId}-${id}-issue`} variant="warning">
+                                {ISSUE_LABELS[line.issue]}
+                              </Badge>
+                            )}
+                          </span>
+                          <Button
+                            ref={kept(fixButtons, id)}
+                            className="shrink-0"
+                            size="sm"
+                            variant={line.issue ? "primary" : "outline"}
+                            aria-describedby={`${linesId}-${id}`}
+                            onClick={() => {
+                              setFixing(id);
+                              refocus(() => fixerQuantity.current);
+                            }}
+                          >
+                            Fix
+                          </Button>
+                        </span>
+                      )}
                     </li>
-                  ) : (
-                    <li key={line.ingredient_id}>
-                      <span className="recipe">{line.recipe_title}</span>
-                      <span className="line">
-                        <Link to={recipeIngredientPath(line.recipe_id, [line.ingredient_id])}>{lineText(line)}</Link>
-                        {line.issue && <span className="issue-tag">{ISSUE_LABELS[line.issue]}</span>}
-                        <Button
-                          size="sm"
-                          variant={line.issue ? "primary" : "outline"}
-                          onClick={() => setFixing(line.ingredient_id)}
-                        >
-                          Fix
-                        </Button>
-                      </span>
-                    </li>
-                  ),
-                )}
+                  );
+                })}
               </ul>
             )}
           </div>
@@ -586,7 +660,14 @@ export default function IngredientPage() {
                   const edits = changedReads.map((r) => r.after);
                   setRereads(null);
                   begin();
-                  void actions.usedIn.run(async () => saved(await api.editLines(edits)));
+                  // Focus is asked for once the write is taken, after the
+                  // dialog has handed it back, or the hand-back would drop it.
+                  void actions.usedIn.run(async () =>
+                    saved(
+                      await api.editLines(edits),
+                      () => readAllButton.current ?? nowShopsAs.current ?? fixButtons.current.values().next().value,
+                    ),
+                  );
                 }}
               >
                 Save changes
@@ -594,16 +675,20 @@ export default function IngredientPage() {
             </>
           }
         >
-          <ul className="reread-list">
+          <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
             {rereadDialog.data.map((r) => {
               const changed = changedReads.includes(r);
+              const line = data.lines.find((l) => l.ingredient_id === r.id)!;
               return (
-                <li key={r.id}>
-                  <span className="before">{lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.before })}</span>
+                <li key={r.id} className="flex flex-col gap-0.5 text-sm">
+                  <span className="text-muted-foreground">{lineText({ ...line, ...r.before })}</span>
                   {changed ? (
-                    <span className="after">→ {lineText({ ...data.lines.find((l) => l.ingredient_id === r.id)!, ...r.after })}</span>
+                    <span className="flex items-center gap-1.5">
+                      <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
+                      {lineText({ ...line, ...r.after })}
+                    </span>
                   ) : (
-                    <span className="unchanged">unchanged</span>
+                    <span className="text-muted-foreground">unchanged</span>
                   )}
                 </li>
               );
