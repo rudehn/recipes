@@ -415,9 +415,8 @@ describe("IngredientPage", () => {
     await user.click(screen.getByRole("button", { name: "Stop keeping stocked" }));
 
     expect(await screen.findByRole("heading", { name: "Ingredients" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Staples/ })).toHaveAttribute("aria-pressed", "true");
-    // Focus lands on the view it went back to, not the page.
-    await waitFor(() => expect(screen.getByRole("button", { name: /Staples/ })).toHaveFocus());
+    // Focus lands on the staples it went back to, not the page.
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Staples" })).toHaveFocus());
     expect(screen.queryByText("No ingredient called that")).not.toBeInTheDocument();
     expect(backend.requestsTo("DELETE /api/pantry/:id")[0].path).toBe("/api/pantry/9");
   });

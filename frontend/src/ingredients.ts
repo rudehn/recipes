@@ -56,17 +56,6 @@ export const PROBLEM_LABELS: Record<IngredientProblem, string> = {
   fix_line: "line to fix",
 };
 
-/**
- * The Needs a look groups an ingredient can fall under, in the order they are
- * worked through. Suggested merges come first and are listed from the
- * suggestions themselves, not from here.
- */
-export const PROBLEM_GROUPS: readonly (readonly [IngredientProblem, string])[] = [
-  ["no_match", "No product at your store"],
-  ["no_food", "No food for nutrition"],
-  ["fix_line", "Recipe lines to fix"],
-];
-
 export type LookFilter = "all" | "no_match" | "no_food" | "fix_line";
 
 export const LOOK_FILTER_LABELS: Record<LookFilter, string> = {

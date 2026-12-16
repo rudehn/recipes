@@ -35,7 +35,7 @@ export function SuggestionRow({
       </span>
       <span className="flex shrink-0 gap-2">
         {merge}
-        <Button ref={dismissRef} variant="outline" size="sm" onClick={onDismiss}>
+        <Button ref={dismissRef} variant="ghost" size="sm" onClick={onDismiss}>
           Not the same
         </Button>
       </span>

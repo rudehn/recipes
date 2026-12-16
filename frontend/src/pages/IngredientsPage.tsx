@@ -11,45 +11,34 @@ import {
   TextLink,
   ToggleGroup,
 } from "@rudehn/ui";
-import { CircleCheck, Package } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, CircleCheck, Merge, Package } from "lucide-react";
+import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
-import { api, type IngredientSummary, type MergeSuggestion, type RecipeAttention } from "../api";
+import { api, type IngredientSummary, type MergeSuggestion } from "../api";
 import { CARD_COLUMN, CARD_LIST } from "../cardList";
 import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
+import { addDays, startOfWeek, toISODate } from "../dates";
 import {
-  PROBLEM_GROUPS,
+  LOOK_FILTER_LABELS,
+  type LookFilter,
   PROBLEM_LABELS,
+  byLookOrder,
+  fixAction,
+  lookCounts,
   matchesSearch,
   needsLook,
+  problemLine,
+  recipeCount,
   suggestionKey,
   summaryLine,
 } from "../ingredients";
-import { below, PHONE } from "../layout";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
-import { useMediaQuery } from "../useMediaQuery";
 import { kept, neighbour, useRefocus } from "../useRefocus";
-
-type View = "staples" | "all" | "look";
-const VIEWS: readonly View[] = ["staples", "all", "look"];
-const VIEW_KEY = "ingredients-view";
-
-const isView = (value: string | null): value is View => VIEWS.includes(value as View);
-
-/** The view this device used last. A per-device convenience, lost harmlessly. */
-function storedView(): View {
-  try {
-    const stored = localStorage.getItem(VIEW_KEY);
-    return isView(stored) ? stored : "staples";
-  } catch {
-    return "staples";
-  }
-}
 
 type LookBy = "ingredient" | "recipe";
 const LOOK_BY_KEY = "ingredients-look-by";
@@ -63,20 +52,39 @@ function storedLookBy(): LookBy {
   }
 }
 
-/** The line a search that finds nothing leaves in a view's place. */
+/** The line a search that finds nothing leaves in a list's place. */
 const NO_MATCH = "m-0 py-8 text-center text-sm text-muted-foreground";
 
+/** Rows Needs a look shows before "Show N more": a screen's worth, the ones to fix first. */
+const LOOK_ROWS = 6;
+
+/** Where a Needs a look row's links say they came from, so the ingredient's page can lead back. */
+const FROM_LOOK = { from: "look" } as const;
+
+const LOOK_FILTERS: readonly LookFilter[] = ["all", "no_match", "no_food", "fix_line"];
+
+const MERGE_EXPLAINER =
+  "Merging makes them one ingredient with one product and one food. You can unmerge from the ingredient page.";
+
+/** This week, Monday to Sunday around today, as the backend's range: what "This week" badges mean. */
+function thisWeek(): { start: string; end: string } {
+  const monday = startOfWeek(new Date());
+  return { start: toISODate(monday), end: toISODate(addDays(monday, 6)) };
+}
+
 /**
- * The Ingredients tab: every ingredient seen whole, starting from the staples.
+ * The Ingredients tab: what needs fixing first, the staples beside it.
  *
- * It replaced Pantry, so its first screen is the pantry's job - restocking -
- * and stays one tap from the cupboard: staples that ran out come first, and
- * the switch is on the row. Everything else about an ingredient is on its
- * own page, which each name links to. See the spec in
- * docs/superpowers/specs/2026-10-04-ingredients-page-design.md.
+ * Fixes come first because a missing product or food costs a meal its price
+ * or its calories, this week's meals soonest; the staples sit in the aside,
+ * one tap from the cupboard. A search, or "Show all", reaches every other
+ * ingredient, each name linking to its own page. See the spec in
+ * docs/superpowers/specs/2026-12-15-redesign-design.md.
  */
 export default function IngredientsPage() {
-  const { data, setData, error, reload } = useLoad(useCallback(() => api.listIngredients(), []));
+  const { data, setData, error, reload } = useLoad(
+    useCallback(() => api.listIngredients(thisWeek()), []),
+  );
   // One action per part of the page that writes, so each failure shows where
   // it happened; starting either clears the other's stale message.
   const staples = useAction();
@@ -89,63 +97,62 @@ export default function IngredientsPage() {
     staples.clear();
     return suggestions.run(write, undo);
   };
-  // On a phone each switcher takes the controls row to itself.
-  const phone = useMediaQuery(below(PHONE));
   // A staple's switch moves to the other group's card when it flips, which
   // remounts it; focus follows it there, and back again if the server refuses.
   const switches = useRef(new Map<string, HTMLElement>());
   const refocus = useRefocus();
   const keepSwitch = useCallback((key: string, el: HTMLElement | null) => kept(switches, key)(el), []);
   // A suggestion turned down leaves the list once it reloads; focus goes to
-  // a neighbour's "Not the same", or to the view switcher when none is left.
+  // a neighbour's "Not the same", or to the Needs a look heading when none is left.
   const dismissButtons = useRef(new Map<string, HTMLElement>());
   const keepDismiss = useCallback((key: string, el: HTMLElement | null) => kept(dismissButtons, key)(el), []);
-  const viewSwitcher = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const lookHeading = useRef<HTMLHeadingElement>(null);
+  const staplesHeading = useRef<HTMLHeadingElement>(null);
+  const allHeading = useRef<HTMLHeadingElement>(null);
+  const staplesId = useId();
   const [params] = useSearchParams();
-  // A link may ask for a view ("Needs a look" from the recipe box); otherwise
-  // the page opens where this device left it.
-  const [view, setView] = useState<View>(() => {
-    const asked = params.get("view");
-    return isView(asked) ? asked : storedView();
-  });
+  // A link may ask for a part of the page ("Needs a look" from the recipe
+  // box, Staples from the grocery list); All ingredients opens to be seen.
+  const askedView = params.get("view");
+  const [showAll, setShowAll] = useState(askedView === "all");
   const [lookBy, setLookBy] = useState<LookBy>(storedLookBy);
+  const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
+  const loaded = data !== null;
+
+  // The asked-for part takes focus the first time the list loads, which is
+  // when it is first drawn.
+  const viewFocused = useRef(false);
+  useEffect(() => {
+    if (!loaded || viewFocused.current) return;
+    viewFocused.current = true;
+    const target = { look: lookHeading, staples: staplesHeading, all: allHeading }[askedView ?? ""];
+    target?.current?.focus();
+  }, [loaded, askedView]);
+
   // Sent here by an action that took away the page focus was on (a staple's
-  // own page, once it is no longer kept): focus goes to the view it landed
-  // in, once, then the request is dropped so a reload does not repeat it.
+  // own page, once it is no longer kept): focus goes to the search box, or
+  // to the part a view link names, once, then the request is dropped so a
+  // reload does not repeat it.
   const location = useLocation();
   const navigate = useNavigate();
   useEffect(() => {
     if ((location.state as { focus?: string } | null)?.focus !== "view") return;
-    refocus(() => viewSwitcher.current?.querySelector<HTMLElement>('[aria-pressed="true"]'));
+    if (!askedView) refocus(() => search.current);
     navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
-  }, [location, navigate, refocus]);
-  const [query, setQuery] = useState("");
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(VIEW_KEY, view);
-    } catch {
-      // A per-device convenience; nothing is lost if it cannot be kept.
-    }
-  }, [view]);
+  }, [location, navigate, refocus, askedView]);
 
   useEffect(() => {
     try {
       localStorage.setItem(LOOK_BY_KEY, lookBy);
     } catch {
-      // As above.
+      // A per-device convenience; nothing is lost if it cannot be kept.
     }
   }, [lookBy]);
 
-  const stapleItems = (data?.ingredients ?? []).filter((i) => i.staple !== null);
-  const toRestock = stapleItems.filter((i) => !i.staple!.in_stock).length;
-
   const all = data?.ingredients ?? [];
-  const look = all.filter(needsLook);
-  const lookCount = look.length + (data?.suggestions.length ?? 0);
-  const shown = (view === "staples" ? stapleItems : view === "all" ? all : look).filter((i) =>
-    matchesSearch(i, query),
-  );
+  const stapleItems = all.filter((i) => i.staple !== null);
 
   function showStock(key: string, in_stock: boolean) {
     setData(
@@ -191,8 +198,11 @@ export default function IngredientsPage() {
 
   async function dismiss(suggestion: MergeSuggestion) {
     const keys = (data?.suggestions ?? []).map(suggestionKey);
-    const next = neighbour(keys, keys.indexOf(suggestionKey(suggestion)), dismissButtons, () =>
-      viewSwitcher.current?.querySelector<HTMLElement>('[aria-pressed="true"]'),
+    const next = neighbour(
+      keys,
+      keys.indexOf(suggestionKey(suggestion)),
+      dismissButtons,
+      () => lookHeading.current,
     );
     if (await runSuggestions(() => api.dismissSuggestion(suggestion.from_key, suggestion.to_key))) {
       refocus(next);
@@ -200,21 +210,32 @@ export default function IngredientsPage() {
     }
   }
 
+  const found = all.filter((i) => matchesSearch(i, query));
+  const counts = lookCounts(all);
+
   return (
-    <div className="max-w-xl">
+    <div>
+      {/* The search ends the title's row, and takes a row of its own under
+          it on a phone. */}
       <PageHeader
-        className="page-header"
+        className="page-header items-center phone:*:last:basis-full"
         title="Ingredients"
-        description={
-          stapleItems.length === 0
-            ? undefined
-            : toRestock > 0
-              ? `${toRestock} to restock`
-              : "Fully stocked"
+        actions={
+          data ? (
+            <Input
+              ref={search}
+              className="w-90 phone:w-full"
+              type="search"
+              aria-label="Search ingredients"
+              placeholder={`Search all ${all.length} ingredients`}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          ) : undefined
         }
       />
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
         {error && (
           <LoadFailure
             what="your ingredients"
@@ -226,85 +247,118 @@ export default function IngredientsPage() {
           />
         )}
 
-        {data && (
+        {data && searching && (
+          <Card as="section" aria-label="Results">
+            <SectionHeading title="Results" count={found.length} />
+            {found.length === 0 ? (
+              <p className={NO_MATCH}>No ingredients match “{query.trim()}”.</p>
+            ) : (
+              <IngredientList items={found} />
+            )}
+          </Card>
+        )}
+
+        {data && !searching && (
           <>
-            <div className="flex flex-wrap items-center gap-3">
-              <ToggleGroup
-                ref={viewSwitcher}
-                label="Show"
-                fill={phone}
-                value={view}
-                onValueChange={setView}
-                options={[
-                  { value: "staples", label: `Staples ${stapleItems.length}` },
-                  { value: "all", label: `All ${all.length}` },
-                  { value: "look", label: `Needs a look ${lookCount}` },
-                ]}
-              />
-              {/* Wide enough for its placeholder beside the switcher; on a
-                  phone it wraps under it and takes the row. */}
-              <Input
-                className="min-w-70 flex-1 phone:min-w-0"
-                type="search"
-                aria-label="Search ingredients"
-                placeholder="Search ingredients…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
+            {/* On a phone one column: what needs a look, what might be the
+                same, then the staples. */}
+            <div className="grid grid-cols-[minmax(0,1fr)_--spacing(80)] items-start gap-5 phone:grid-cols-1">
+              <div className="flex min-w-0 flex-col gap-5">
+                <Card as="section" aria-label="Needs a look">
+                  <SectionHeading
+                    headingRef={lookHeading}
+                    title="Needs a look"
+                    count={counts.all}
+                    actions={
+                      <ToggleGroup
+                        label="Group by"
+                        value={lookBy}
+                        onValueChange={setLookBy}
+                        options={[
+                          { value: "ingredient", label: "By ingredient" },
+                          { value: "recipe", label: "By recipe" },
+                        ]}
+                      />
+                    }
+                  />
+                  {lookBy === "ingredient" ? (
+                    <LookByIngredient items={all} counts={counts} />
+                  ) : (
+                    <LookByRecipe />
+                  )}
+                </Card>
+                {data.suggestions.length > 0 && (
+                  <Card as="section" aria-label="Might be the same">
+                    <SectionHeading
+                      title="Might be the same"
+                      count={data.suggestions.length}
+                      description={MERGE_EXPLAINER}
+                    />
+                    <div className={CARD_COLUMN}>
+                      {suggestions.error && (
+                        <Alert variant="destructive" className="max-w-none">
+                          {suggestions.error}
+                        </Alert>
+                      )}
+                      <ul className={CARD_LIST}>
+                        {data.suggestions.map((s) => (
+                          <SuggestionRow
+                            key={suggestionKey(s)}
+                            suggestion={s}
+                            merge={
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                render={
+                                  <Link to={`/ingredients/${s.from_key}?merge=${encodeURIComponent(s.to_key)}`} />
+                                }
+                              >
+                                <Merge aria-hidden="true" />
+                                Merge
+                              </Button>
+                            }
+                            dismissRef={(el) => keepDismiss(suggestionKey(s), el)}
+                            onDismiss={() => dismiss(s)}
+                          />
+                        ))}
+                      </ul>
+                    </div>
+                  </Card>
+                )}
+              </div>
+              <aside aria-labelledby={staplesId} className="flex min-w-0 flex-col gap-4">
+                <h2
+                  id={staplesId}
+                  ref={staplesHeading}
+                  tabIndex={-1}
+                  className="m-0 text-xl font-semibold tracking-tight text-foreground outline-none"
+                >
+                  Staples
+                </h2>
+                <StaplesView
+                  staples={stapleItems}
+                  error={staples.error}
+                  keepSwitch={keepSwitch}
+                  onToggle={setStock}
+                  onAdd={addStaple}
+                />
+              </aside>
             </div>
 
-            {view === "look" && (
-              <div className="flex flex-wrap items-center gap-3">
-                <ToggleGroup
-                  label="Group"
-                  fill={phone}
-                  value={lookBy}
-                  onValueChange={setLookBy}
-                  options={[
-                    { value: "ingredient", label: "By ingredient" },
-                    { value: "recipe", label: "By recipe" },
-                  ]}
-                />
-              </div>
-            )}
-
-            {/* Staples says so in its own part, under the add form. */}
-            {query.trim() &&
-              shown.length === 0 &&
-              view !== "staples" &&
-              !(view === "look" && lookBy === "recipe") && (
-                <p className={NO_MATCH}>No ingredients match “{query.trim()}”.</p>
-              )}
-
-            {view === "staples" && (
-              <StaplesView
-                staples={shown}
-                query={query}
-                error={staples.error}
-                keepSwitch={keepSwitch}
-                onToggle={setStock}
-                onAdd={addStaple}
-              />
-            )}
-            {view === "all" && shown.length > 0 && (
+            <Button
+              variant="ghost"
+              className="self-start"
+              aria-expanded={showAll}
+              onClick={() => setShowAll((open) => !open)}
+            >
+              {showAll ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+              Show all {all.length} ingredients
+            </Button>
+            {showAll && (
               <Card as="section" aria-label="All ingredients">
-                <ul className={CARD_LIST}>
-                  {shown.map((item) => (
-                    <IngredientRow key={item.key} item={item} />
-                  ))}
-                </ul>
+                <SectionHeading headingRef={allHeading} title="All ingredients" count={all.length} />
+                <IngredientList items={all} />
               </Card>
-            )}
-            {view === "look" && lookBy === "recipe" && <LookByRecipe query={query} />}
-            {view === "look" && lookBy === "ingredient" && (
-              <LookView
-                items={shown}
-                suggestions={query.trim() ? [] : data.suggestions}
-                query={query}
-                error={suggestions.error}
-                keepDismiss={keepDismiss}
-                onDismiss={dismiss}
-              />
             )}
           </>
         )}
@@ -313,16 +367,73 @@ export default function IngredientsPage() {
   );
 }
 
+/**
+ * A card's header with its count muted beside the title, which CardHeader's
+ * string title cannot hold. The heading takes focus when a link or an action
+ * sends it there, so it can be given a ref.
+ */
+function SectionHeading({
+  title,
+  count,
+  description,
+  actions,
+  headingRef,
+}: {
+  title: string;
+  count?: number;
+  description?: string;
+  actions?: ReactNode;
+  headingRef?: Ref<HTMLHeadingElement>;
+}) {
+  return (
+    <div
+      className={`mb-4 flex flex-wrap justify-between gap-x-4 gap-y-2 ${
+        description === undefined ? "min-h-(--control-height) items-center" : "items-start"
+      }`}
+    >
+      <div className="flex min-w-0 flex-col gap-1">
+        <h2
+          ref={headingRef}
+          tabIndex={headingRef ? -1 : undefined}
+          className="m-0 text-xl font-semibold tracking-tight text-foreground wrap-anywhere outline-none"
+        >
+          {title}
+          {/* The space outside the count's span, where an accessible name keeps it. */}
+          {count !== undefined && (
+            <>
+              {" "}
+              <span className="font-normal text-muted-foreground">{count}</span>
+            </>
+          )}
+        </h2>
+        {description !== undefined && (
+          <p className="m-0 text-sm text-pretty text-muted-foreground">{description}</p>
+        )}
+      </div>
+      {actions}
+    </div>
+  );
+}
+
+/** Every ingredient given, a row each linking to its page. */
+function IngredientList({ items }: { items: IngredientSummary[] }) {
+  return (
+    <ul className={CARD_LIST}>
+      {items.map((item) => (
+        <IngredientRow key={item.key} item={item} />
+      ))}
+    </ul>
+  );
+}
+
 function StaplesView({
   staples,
-  query,
   error,
   keepSwitch,
   onToggle,
   onAdd,
 }: {
   staples: IngredientSummary[];
-  query: string;
   /** Why the last switch or add did not go through. */
   error: string | null;
   /** Keeps each staple's switch by ingredient key, for focus to follow it between groups. */
@@ -366,12 +477,7 @@ function StaplesView({
         </Button>
       </form>
 
-      {/* Where the groups would be, so it does not read as the page's end. */}
-      {staples.length === 0 && query.trim() && (
-        <p className={NO_MATCH}>No ingredients match “{query.trim()}”.</p>
-      )}
-
-      {staples.length === 0 && !query.trim() && (
+      {staples.length === 0 && (
         <EmptyState
           icon={<Package aria-hidden="true" />}
           title="No staples yet"
@@ -441,7 +547,7 @@ function StapleGroup({
 }
 
 /**
- * A row in All and Needs a look: the name, one muted line, then a badge for
+ * A row in All ingredients and Results: the name, one muted line, then a badge for
  * each problem. The whole row is the link, its hover fill and focus ring
  * reaching a little past the text, inside the card's padding. The first and
  * last rows reach into that padding by the fill's own inset, so their text
@@ -487,34 +593,24 @@ function IngredientRow({ item }: { item: IngredientSummary }) {
 }
 
 /**
- * Grouped by the job each needs, because the fixes differ: a product is
- * chosen at the store, a food from USDA's, a line is edited in its recipe.
- * An ingredient with two problems is in two groups, once for each fix.
+ * What needs a look, an ingredient a row, in the order to fix them: this
+ * week's meals first, then the most used. A filter narrows it to one kind of
+ * fix; the first rows show, and the rest wait behind "Show N more", since a
+ * long list of problems reads as a wall rather than a next step.
  */
-function LookView({
+function LookByIngredient({
   items,
-  suggestions,
-  query,
-  error,
-  keepDismiss,
-  onDismiss,
+  counts,
 }: {
   items: IngredientSummary[];
-  suggestions: MergeSuggestion[];
-  query: string;
-  /** Why the last "Not the same" did not go through. */
-  error: string | null;
-  /** Keeps each suggestion's "Not the same" by its key, for focus to move to a neighbour's. */
-  keepDismiss: (key: string, el: HTMLElement | null) => void;
-  onDismiss: (suggestion: MergeSuggestion) => void;
+  counts: Record<LookFilter, number>;
 }) {
-  const groups = PROBLEM_GROUPS.map(
-    ([problem, heading]) => [heading, items.filter((i) => i.problems.includes(problem))] as const,
-  ).filter(([, found]) => found.length > 0);
+  const [filter, setFilter] = useState<LookFilter>("all");
+  const [more, setMore] = useState(false);
+  const list = useRef<HTMLUListElement>(null);
+  const refocus = useRefocus();
 
-  if (groups.length === 0 && suggestions.length === 0) {
-    // With a search on, the page already says nothing matched; this would be false.
-    if (query.trim()) return null;
+  if (counts.all === 0) {
     return (
       <EmptyState
         icon={<CircleCheck aria-hidden="true" />}
@@ -523,59 +619,88 @@ function LookView({
       />
     );
   }
+
+  // A filter emptied by a fix since it was chosen is no longer offered; All stands in.
+  const active = counts[filter] > 0 ? filter : "all";
+  const rows = items
+    .filter((i) => needsLook(i) && (active === "all" || i.problems.includes(active)))
+    .sort(byLookOrder);
+  const shown = more ? rows : rows.slice(0, LOOK_ROWS);
+
+  function showMore() {
+    // The button goes with the press; focus goes on to the first row it brought in.
+    refocus(() => list.current?.children[LOOK_ROWS]?.querySelector<HTMLElement>("a"));
+    setMore(true);
+  }
+
   return (
-    <>
-      {suggestions.length > 0 && (
-        <Card as="section" aria-label="Might be the same">
-          <CardHeader title="Might be the same" />
-          <div className={CARD_COLUMN}>
-            {error && (
-              <Alert variant="destructive" className="max-w-none">
-                {error}
-              </Alert>
-            )}
-            <ul className={CARD_LIST}>
-              {suggestions.map((s) => (
-                <SuggestionRow
-                  key={suggestionKey(s)}
-                  suggestion={s}
-                  merge={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      render={<Link to={`/ingredients/${s.from_key}?merge=${encodeURIComponent(s.to_key)}`} />}
-                    >
-                      Merge
-                    </Button>
-                  }
-                  dismissRef={(el) => keepDismiss(suggestionKey(s), el)}
-                  onDismiss={() => onDismiss(s)}
-                />
-              ))}
-            </ul>
-          </div>
-        </Card>
+    <div className="flex flex-col gap-3">
+      <ToggleGroup
+        label="Show"
+        size="sm"
+        className="flex-wrap"
+        value={active}
+        onValueChange={setFilter}
+        options={LOOK_FILTERS.filter((f) => f === "all" || counts[f] > 0).map((f) => ({
+          value: f,
+          label: `${LOOK_FILTER_LABELS[f]} ${counts[f]}`,
+        }))}
+      />
+      <p className="m-0 text-xs text-muted-foreground">
+        This week's meals first, then by how many recipes use it.
+      </p>
+      <ul ref={list} className={CARD_LIST}>
+        {shown.map((item) => (
+          <LookRow key={item.key} item={item} />
+        ))}
+      </ul>
+      {rows.length > shown.length && (
+        <Button variant="ghost" className="self-start" onClick={showMore}>
+          <ChevronDown aria-hidden="true" />
+          Show {rows.length - shown.length} more
+        </Button>
       )}
-      {groups.map(([heading, found]) => (
-        <Card as="section" key={heading} aria-label={heading}>
-          <CardHeader title={heading} />
-          <ul className={CARD_LIST}>
-            {found.map((item) => (
-              <IngredientRow key={item.key} item={item} />
-            ))}
-          </ul>
-        </Card>
-      ))}
-    </>
+    </div>
   );
 }
 
-/** Whether a recipe's entry has the search's words in its title or in a line's name. */
-function entryMatches(entry: RecipeAttention, query: string): boolean {
-  const needle = query.trim().toLowerCase();
+/**
+ * One ingredient that needs a look: its name and what is wrong, how many
+ * recipes use it and whether this week's do, then the fix. The fix's name
+ * says whose it is, since a column of "Pick a food" reads the same for each.
+ */
+function LookRow({ item }: { item: IngredientSummary }) {
+  const to = `/ingredients/${item.key}`;
+  const action = fixAction(item);
   return (
-    entry.recipe.title.toLowerCase().includes(needle) ||
-    entry.issues.some((issue) => issue.name.toLowerCase().includes(needle))
+    <li className="grid grid-cols-[minmax(0,1fr)_--spacing(50)_--spacing(35)] items-center gap-4 py-3 first:pt-0 last:pb-0 phone:grid-cols-1 phone:gap-2">
+      <div className="flex min-w-0 flex-col gap-0.5">
+        {/* Inline, so the note's mark follows the name's last word when a
+            long name wraps. */}
+        <span className="min-w-0 wrap-anywhere">
+          <TextLink
+            className="font-medium text-foreground no-underline hover:underline"
+            render={<Link to={to} state={FROM_LOOK} />}
+          >
+            {item.name}
+          </TextLink>
+          {item.note && <NoteBadge className="ms-1.5" />}
+        </span>
+        <span className="text-sm text-pretty text-muted-foreground">{problemLine(item)}</span>
+      </div>
+      <div className="flex flex-col items-start gap-1">
+        <span className="text-sm text-muted-foreground">{recipeCount(item.recipe_count)}</span>
+        {item.planned_recipes.length > 0 && <Badge variant="info">This week</Badge>}
+      </div>
+      <Button
+        variant="secondary"
+        className="justify-self-end phone:justify-self-start"
+        aria-label={`${action} for ${item.name}`}
+        render={<Link to={to} state={FROM_LOOK} />}
+      >
+        {action}
+      </Button>
+    </li>
   );
 }
 
@@ -584,7 +709,7 @@ function entryMatches(entry: RecipeAttention, query: string): boolean {
  * lines can be fixed in one sitting. Loaded only when asked for, since the
  * ingredient grouping never needs it.
  */
-function LookByRecipe({ query }: { query: string }) {
+function LookByRecipe() {
   const { data, error, reload } = useLoad(useCallback(() => api.recipesAttention(), []));
   if (error) {
     return (
@@ -593,16 +718,14 @@ function LookByRecipe({ query }: { query: string }) {
         message={error}
         onRetry={reload}
         showing={data !== null}
-        // No mb-4: the page's column spaces the notice.
+        // No mb-4: nothing follows it in the card.
         className=""
       />
     );
   }
   if (!data) return null;
 
-  const shown = query.trim() ? data.filter((entry) => entryMatches(entry, query)) : data;
-  if (shown.length === 0) {
-    if (query.trim()) return <p className={NO_MATCH}>No recipes match “{query.trim()}”.</p>;
+  if (data.length === 0) {
     return (
       <EmptyState
         icon={<CircleCheck aria-hidden="true" />}
@@ -611,5 +734,10 @@ function LookByRecipe({ query }: { query: string }) {
       />
     );
   }
-  return <RecipeAttentionList entries={shown} />;
+  // The recipes' own cards, stacked in this one's column.
+  return (
+    <div className="flex flex-col gap-4">
+      <RecipeAttentionList entries={data} />
+    </div>
+  );
 }

@@ -1,11 +1,11 @@
 /**
- * The Ingredients page drawn in Tailwind and the design system, view by view.
+ * The Ingredients page drawn in Tailwind and the design system, part by part.
  *
- * Each moved view renders no class the old stylesheet still draws, past the
- * page frame's own header, and sets its own box on every paragraph and list,
- * since preflight is off. Every view has moved; the allow-list is what is
- * left, each owned elsewhere: the page frame's header (until Phase 9) and,
- * in All, NoteBadge's mark, which other screens still draw.
+ * Each part renders no class the old stylesheet still draws, past the page
+ * frame's own header, and sets its own box on every paragraph and list,
+ * since preflight is off. The allow-list is what is left, each owned
+ * elsewhere: the page frame's header (until Phase 9) and, in All
+ * ingredients, NoteBadge's mark, which other screens still draw.
  */
 
 import { screen, within } from "@testing-library/react";
@@ -16,7 +16,7 @@ import { ingredientList, ingredientSummary, mergeSuggestion, recipeSummary, stap
 import { renderApp } from "../test/render";
 import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
 
-describe("the Staples view", () => {
+describe("the Staples column", () => {
   const stocked = ingredientList(staple("rice", false), staple("salt"));
 
   it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
@@ -26,14 +26,6 @@ describe("the Staples view", () => {
       () => screen.findByRole("region", { name: "In stock" }),
     ],
     ["no staples", { "GET /api/ingredients": ingredientList() }, () => screen.findByRole("heading", { name: "No staples yet" })],
-    [
-      "a search that finds none",
-      { "GET /api/ingredients": stocked },
-      async (user) => {
-        await user.type(await screen.findByRole("searchbox", { name: "Search ingredients" }), "zzz");
-        return screen.findByText("No ingredients match “zzz”.");
-      },
-    ],
     [
       "a failed switch",
       {
@@ -65,7 +57,7 @@ describe("the Staples view", () => {
   });
 });
 
-describe("the All view", () => {
+describe("All ingredients and Results", () => {
   const cumin = ingredientSummary({
     key: "cumin",
     name: "cumin",
@@ -81,6 +73,14 @@ describe("the All view", () => {
       // The note's mark is NoteBadge's, which other screens still draw.
       ["note-mark", "page-header"],
       () => screen.findByRole("region", { name: "All ingredients" }),
+    ],
+    [
+      "a search that finds one",
+      ["page-header"],
+      async (user) => {
+        await user.type(await screen.findByRole("searchbox", { name: "Search ingredients" }), "rice");
+        return screen.findByRole("region", { name: "Results" });
+      },
     ],
     [
       "a search that finds none",
@@ -101,7 +101,7 @@ describe("the All view", () => {
   });
 });
 
-describe("a row in All and Needs a look", () => {
+describe("a row in All ingredients and Results", () => {
   it("reaches into the card's padding by its fill's inset at the list's two ends", async () => {
     const a = ingredientSummary({ key: "a", name: "a" });
     mockBackend({ "GET /api/ingredients": ingredientList(a, ingredientSummary({ key: "b", name: "b" })) });
@@ -126,7 +126,7 @@ describe("a row in All and Needs a look", () => {
   });
 });
 
-describe("Needs a look, by ingredient", () => {
+describe("Needs a look, by ingredient, and Might be the same", () => {
   const fries = ingredientSummary({
     key: "waffle-fries",
     name: "waffle fries",
@@ -143,9 +143,20 @@ describe("Needs a look, by ingredient", () => {
 
   it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
     [
-      "suggestions and all three groups",
+      "suggestions and a row with all three problems",
       { "GET /api/ingredients": looking },
-      () => screen.findByRole("region", { name: "Recipe lines to fix" }),
+      async () => {
+        await screen.findByRole("region", { name: "Might be the same" });
+        return screen.findByRole("link", { name: "Fix both for waffle fries" });
+      },
+    ],
+    [
+      "more rows than it shows, a filter on",
+      { "GET /api/ingredients": ingredientList(...Array.from({ length: 7 }, (_, n) => ({ ...fries, key: `f${n}`, name: `fries ${n}` }))) },
+      async (user) => {
+        await user.click(await screen.findByRole("button", { name: "Line to fix 7" }));
+        return screen.findByRole("button", { name: "Show 1 more" });
+      },
     ],
     [
       "nothing to look at",
@@ -165,7 +176,7 @@ describe("Needs a look, by ingredient", () => {
     ],
   ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
     mockBackend(routes);
-    const { user } = renderApp("/ingredients?view=look");
+    const { user } = renderApp("/ingredients");
     await reach(user);
 
     const main = screen.getByRole("main");
@@ -209,15 +220,6 @@ describe("Needs a look, by recipe", () => {
       () => screen.findByRole("heading", { name: "Nothing needs a look" }),
     ],
     [
-      "a search that finds none",
-      { "GET /api/ingredients": ingredientList(fries), "GET /api/recipes/attention": entries },
-      async (user) => {
-        await screen.findByRole("article", { name: "Banana bread" });
-        await user.type(screen.getByRole("searchbox", { name: "Search ingredients" }), "zzz");
-        return screen.findByText("No recipes match “zzz”.");
-      },
-    ],
-    [
       "a failed load",
       {
         "GET /api/ingredients": ingredientList(fries),
@@ -228,7 +230,7 @@ describe("Needs a look, by recipe", () => {
   ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
     localStorage.setItem("ingredients-look-by", "recipe");
     mockBackend(routes);
-    const { user } = renderApp("/ingredients?view=look");
+    const { user } = renderApp("/ingredients");
     await reach(user);
 
     const main = screen.getByRole("main");
@@ -254,8 +256,8 @@ describe("the Ingredients page", () => {
   it.each([
     // The note's mark is NoteBadge's, which other screens still draw.
     ["All", "/ingredients?view=all", "ingredient", ["note-mark", "page-header"]],
-    ["Needs a look, by ingredient", "/ingredients?view=look", "ingredient", ["page-header"]],
-    ["Needs a look, by recipe", "/ingredients?view=look", "recipe", ["page-header"]],
+    ["Needs a look, by ingredient", "/ingredients", "ingredient", ["page-header"]],
+    ["Needs a look, by recipe", "/ingredients", "recipe", ["page-header"]],
   ])("renders no old class but the ones its unmoved parts still own, in %s", async (_, path, lookBy, owned) => {
     localStorage.setItem("ingredients-look-by", lookBy);
     mockBackend({
