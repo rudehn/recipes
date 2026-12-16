@@ -1,5 +1,5 @@
 import { Button, Dialog, Input } from "@rudehn/ui";
-import { useCallback, useMemo, useRef, useState, type Ref } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 
 import {
@@ -9,6 +9,7 @@ import {
   type NutritionLine,
   type RecipeNutrition,
 } from "../api";
+import { CARD_LIST } from "../cardList";
 import { ISSUE_LABELS } from "../issues";
 import { useDebounced } from "../useDebounced";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
@@ -249,12 +250,6 @@ export function FoodPickerModal({
   onPick: (food: FoodChoice | null) => void;
   onClose: () => void;
 }) {
-  const [query, setQuery] = useState(() => line.key.split("-").join(" "));
-  const search = useDebounced(query.trim());
-  const { data, error, loading } = useLoad(
-    useCallback(() => (search ? api.searchFoods(search) : Promise.resolve([])), [search]),
-  );
-
   // A choice holds for every recipe with this ingredient, so the picker says
   // which ones before it is made. Quiet if it cannot be asked: the choice is
   // no less valid for the list being missing.
@@ -265,14 +260,6 @@ export function FoodPickerModal({
   const named = others.slice(0, NAMED_RECIPES).map((recipe) => recipe.title);
   const unnamed = others.length - named.length;
 
-  // The food in force comes first, whatever the search returns: it is what
-  // the reader is deciding whether to keep, and a search ranks the plainest
-  // descriptions first, which can bury it several rows down.
-  const found = useMemo(() => {
-    const current = line.food;
-    const rest = (data ?? []).filter((food) => food.fdc_id !== current?.fdc_id);
-    return current ? [current, ...rest] : rest;
-  }, [data, line.food]);
   const searchBox = useRef<HTMLInputElement>(null);
 
   return (
@@ -294,9 +281,114 @@ export function FoodPickerModal({
               )}: ${named.join(", ")}${unnamed > 0 ? ` and ${unnamed} more` : ""}.`}
         </p>
       )}
+      <FoodSearch line={line} onPick={onPick} layout="dialog" inputRef={searchBox}>
+        {/* For what does not matter to the figure - a garnish, a sprinkle -
+            and for what no food list has, which a misspelling makes of
+            anything. */}
+        <button type="button" className="modal-food skip" onClick={() => onPick(null)}>
+          Don&rsquo;t count this ingredient
+        </button>
+        {ingredientKey && (
+          <Link className="modal-food skip" to={`/ingredients/${ingredientKey}`}>
+            Open {line.name}&rsquo;s page
+          </Link>
+        )}
+      </FoodSearch>
+    </Dialog>
+  );
+}
+
+/**
+ * The search for a USDA food, without a dialog around it.
+ *
+ * Starts searched for the ingredient itself, since that is nearly always the
+ * right first guess and saves typing it on a phone. `"dialog"` is the legacy
+ * modal body; `"inline"` is for a page.
+ */
+export function FoodSearch({
+  line,
+  onPick,
+  autoFocus,
+  layout,
+  inputRef,
+  children,
+}: {
+  line: Pick<NutritionLine, "key" | "food">;
+  onPick: (food: FoodChoice) => void;
+  autoFocus?: boolean;
+  layout: "dialog" | "inline";
+  /** For a dialog's `initialFocus`. */
+  inputRef?: Ref<HTMLInputElement>;
+  /** Dialog layout only: rows that follow the foods in the same list. */
+  children?: ReactNode;
+}) {
+  const [query, setQuery] = useState(() => line.key.split("-").join(" "));
+  const search = useDebounced(query.trim());
+  const { data, error, loading } = useLoad(
+    useCallback(() => (search ? api.searchFoods(search) : Promise.resolve([])), [search]),
+  );
+
+  // The food in force comes first, whatever the search returns: it is what
+  // the reader is deciding whether to keep, and a search ranks the plainest
+  // descriptions first, which can bury it several rows down.
+  const found = useMemo(() => {
+    const current = line.food;
+    const rest = (data ?? []).filter((food) => food.fdc_id !== current?.fdc_id);
+    return current ? [current, ...rest] : rest;
+  }, [data, line.food]);
+  const empty = error ?? (loading ? "Looking…" : search ? "No foods match that." : "Type to search.");
+
+  if (layout === "inline") {
+    return (
+      <div className="flex flex-col gap-3">
+        <form className="flex gap-2" onSubmit={(e) => e.preventDefault()}>
+          <Input
+            ref={inputRef}
+            autoFocus={autoFocus}
+            aria-label="Search foods"
+            placeholder="Search USDA foods…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <Button type="submit" variant="secondary">
+            Search
+          </Button>
+        </form>
+        {found.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">{empty}</p>
+        ) : (
+          <ul className={CARD_LIST}>
+            {found.map((food) => (
+              <li key={food.fdc_id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm font-medium text-foreground wrap-anywhere">
+                    {food.description}
+                  </span>
+                  <span className="text-sm text-muted-foreground">
+                    {whole(food.per_100g.kcal)} kcal / 100 g
+                  </span>
+                </span>
+                <Button
+                  variant="secondary"
+                  aria-label={`Use ${food.description}`}
+                  onClick={() => onPick(food)}
+                >
+                  Use this
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
       <div className="modal-search bg-popover">
         <Input
-          ref={searchBox}
+          ref={inputRef}
+          autoFocus={autoFocus}
           aria-label="Search foods"
           placeholder="Search USDA foods…"
           value={query}
@@ -319,23 +411,9 @@ export function FoodPickerModal({
             </button>
           );
         })}
-        {found.length === 0 && (
-          <p className="modal-note">
-            {error ?? (loading ? "Looking…" : search ? "No foods match that." : "Type to search.")}
-          </p>
-        )}
-        {/* For what does not matter to the figure - a garnish, a sprinkle -
-            and for what no food list has, which a misspelling makes of
-            anything. */}
-        <button type="button" className="modal-food skip" onClick={() => onPick(null)}>
-          Don&rsquo;t count this ingredient
-        </button>
-        {ingredientKey && (
-          <Link className="modal-food skip" to={`/ingredients/${ingredientKey}`}>
-            Open {line.name}&rsquo;s page
-          </Link>
-        )}
+        {found.length === 0 && <p className="modal-note">{empty}</p>}
+        {children}
       </div>
-    </Dialog>
+    </>
   );
 }
