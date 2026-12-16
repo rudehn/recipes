@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { mockBackend } from "../test/backend";
@@ -70,6 +70,42 @@ describe("ProductSearch inline", () => {
     expect(await screen.findByText("In use")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Use Kikkoman Soy Sauce" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Use Other Soy Sauce" })).toBeInTheDocument();
+  });
+
+  it("shows the first five, the product in force among them, and the rest behind Show N more", async () => {
+    const eight = Array.from({ length: 8 }, (_, n) =>
+      itemPrice({ product_id: String(n + 1), description: `Soy sauce ${n + 1}` }),
+    );
+    // The product in force, found seventh by this search.
+    const current = eight[6];
+    const backend = mockBackend({
+      "GET /api/pricing/alternatives": (req: { searchParams: URLSearchParams }) =>
+        req.searchParams.get("q") === "tamari" ? [...eight].reverse() : eight,
+    });
+    const { user } = renderInRouter(
+      <ProductSearch line={{ key: "soy-sauce", product: current }} onPick={vi.fn()} layout="inline" />,
+    );
+    const rows = () => screen.getAllByRole("listitem");
+
+    const more = await screen.findByRole("button", { name: "Show 3 more" });
+    expect(rows()).toHaveLength(5);
+    expect(rows()[0]).toHaveTextContent("Soy sauce 7");
+    expect(rows()[0]).toHaveTextContent("In use");
+
+    await user.click(more);
+    expect(rows()).toHaveLength(8);
+    expect(screen.queryByRole("button", { name: /^Show \d+ more$/ })).not.toBeInTheDocument();
+    // Focus goes on to the first row the press brought in.
+    expect(within(rows()[5]).getByRole("button")).toHaveFocus();
+
+    // Another search starts at its first five again.
+    const box = screen.getByRole("textbox", { name: "Search products" });
+    await user.clear(box);
+    await user.type(box, "tamari");
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(backend.requests.some((r) => r.searchParams.get("q") === "tamari")).toBe(true));
+    await screen.findByRole("button", { name: "Show 3 more" });
+    expect(rows()).toHaveLength(5);
   });
 
   it("searches the typed words at once when Search is pressed", async () => {

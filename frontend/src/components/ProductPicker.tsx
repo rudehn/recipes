@@ -4,10 +4,10 @@ import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from
 import { Link } from "react-router-dom";
 
 import { api, type CostLine } from "../api";
-import { CARD_LIST } from "../cardList";
 import { useDebounced } from "../useDebounced";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
+import { InlineResults } from "./InlineResults";
 import { Price } from "./Price";
 import { ProductImage } from "./ProductImage";
 
@@ -154,8 +154,14 @@ export function ProductSearch({
         {options.length === 0 ? (
           <p className="m-0 text-sm text-muted-foreground">{empty}</p>
         ) : (
-          <ul className={CARD_LIST}>
-            {options.map((option) => (
+          <InlineResults
+            search={search}
+            // The product in force first, so it is among the few shown.
+            items={[
+              ...options.filter((o) => o.product_id === line.product?.product_id),
+              ...options.filter((o) => o.product_id !== line.product?.product_id),
+            ]}
+            row={(option) => (
               <li key={option.product_id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
                 <ProductImage src={option.image} />
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -181,8 +187,8 @@ export function ProductSearch({
                   </Button>
                 )}
               </li>
-            ))}
-          </ul>
+            )}
+          />
         )}
       </div>
     );

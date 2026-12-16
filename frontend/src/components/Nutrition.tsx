@@ -9,11 +9,11 @@ import {
   type NutritionLine,
   type RecipeNutrition,
 } from "../api";
-import { CARD_LIST } from "../cardList";
 import { ISSUE_LABELS } from "../issues";
 import { useDebounced } from "../useDebounced";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
+import { InlineResults } from "./InlineResults";
 
 /** The reasons whose fix is editing the recipe line rather than choosing a food. */
 const RECIPE_SIDE: ReadonlySet<NutritionIssue> = new Set<NutritionIssue>([
@@ -367,8 +367,10 @@ export function FoodSearch({
         {found.length === 0 ? (
           <p className="m-0 text-sm text-muted-foreground">{empty}</p>
         ) : (
-          <ul className={CARD_LIST}>
-            {found.map((food) => (
+          <InlineResults
+            search={search}
+            items={found}
+            row={(food) => (
               <li key={food.fdc_id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-sm font-medium text-foreground wrap-anywhere">
@@ -390,8 +392,8 @@ export function FoodSearch({
                   </Button>
                 )}
               </li>
-            ))}
-          </ul>
+            )}
+          />
         )}
       </div>
     );
