@@ -541,6 +541,13 @@ describe("IngredientPage", () => {
     const { user } = renderApp("/ingredients/rice");
     await screen.findByRole("heading", { name: "rice" });
 
+    // Each food is a list item holding its named group, with the buttons' apostrophe.
+    const nutrition = screen.getByRole("region", { name: "Nutrition" });
+    const items = within(nutrition).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items.map((item) => within(item).getByRole("group").getAttribute("aria-label"))).toEqual(["rice", "cooked rice"]);
+    expect(within(screen.getByRole("group", { name: "cooked rice" })).getByText("Doesn’t count")).toBeInTheDocument();
+
     await user.click(within(screen.getByRole("group", { name: "cooked rice" })).getByRole("button", { name: "Back to default" }));
     await user.click(within(screen.getByRole("group", { name: "rice" })).getByRole("button", { name: "It doesn’t count" }));
 
@@ -900,6 +907,29 @@ describe("IngredientPage: fixing lines", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Fix" })).toHaveFocus());
   });
 
+  it("does not read the line again while it saves", async () => {
+    let release = () => {};
+    const backend = mockBackend({
+      "GET /api/ingredients/:key": beans,
+      "PATCH /api/recipe-ingredients": () =>
+        new Promise((resolve) => {
+          release = () => resolve([{ ...moved, key: "can-black-bean" }]);
+        }),
+      "POST /api/recipe-ingredients/reread": [],
+    });
+    const { user } = renderApp("/ingredients/can-black-bean");
+    await screen.findByRole("heading", { name: /can black beans/ });
+
+    await user.click(screen.getByRole("button", { name: "Fix" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true"));
+    await user.click(screen.getByRole("button", { name: "Read it again" }));
+
+    expect(backend.requestsTo("POST /api/recipe-ingredients/reread")).toHaveLength(0);
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Fix" })).toHaveFocus());
+  });
+
   it("keeps keyboard focus on the line's Fix after a save that leaves it here", async () => {
     mockBackend({
       "GET /api/ingredients/:key": { ...beans, lines: [...beans.lines, tacos] },
@@ -1044,9 +1074,13 @@ describe("IngredientPage: fixing lines", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "Read the lines again" });
     const [changed, unchanged] = within(dialog).getAllByRole("listitem");
-    expect(changed).toHaveTextContent(/^15 oz can black beans, drained and rinsed15 oz black beans, drained and rinsed$/);
+    // The arrow is hidden, so the new reading says "now" to a screen reader.
+    expect(changed).toHaveTextContent(/^15 oz can black beans, drained and rinsednow 15 oz black beans, drained and rinsed$/);
+    expect(within(changed).getByText("now")).toHaveClass("sr-only");
     expect(within(changed).queryByText("unchanged")).not.toBeInTheDocument();
     expect(unchanged).toHaveTextContent(/^1 can black beansunchanged$/);
+    // Set as a note, smaller than the line it is about.
+    expect(within(unchanged).getByText("unchanged")).toHaveClass("text-xs", "text-muted-foreground");
   });
 
   it("keeps keyboard focus on Read all lines again after saving what it read", async () => {

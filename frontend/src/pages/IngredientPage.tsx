@@ -432,54 +432,56 @@ export default function IngredientPage() {
                 // shown so it can be undone, and said to reach nothing here.
                 const unused = entry.line_count === 0 && data.lines.length > 0;
                 return (
-                  <li key={entry.key} className={`${FACTS} py-3 first:pt-0 last:pb-0`} role="group" aria-label={label}>
-                    <p className={`m-0 flex min-w-0 flex-col gap-0.5 text-sm${entry.food ? "" : " text-muted-foreground"}`}>
-                      {(data.foods.length > 1 || entry.state) && (
-                        <span className="text-sm text-muted-foreground">{label}</span>
-                      )}
-                      <span className="font-medium wrap-anywhere">
-                        {entry.status === "skipped"
-                          ? "Doesn't count"
-                          : entry.food
-                            ? entry.food.description
-                            : "No food chosen"}
-                      </span>
-                      {(entry.status === "picked" || unused) && (
-                        <span className="text-muted-foreground">
-                          {entry.status === "picked" && <span className="text-success-text">your choice</span>}
-                          {entry.status === "picked" && unused && "\u00a0· "}
-                          {unused && "No recipe line is counted as this"}
+                  <li key={entry.key} className="py-3 first:pt-0 last:pb-0">
+                    <div className={FACTS} role="group" aria-label={label}>
+                      <p className={`m-0 flex min-w-0 flex-col gap-0.5 text-sm${entry.food ? "" : " text-muted-foreground"}`}>
+                        {(data.foods.length > 1 || entry.state) && (
+                          <span className="text-sm text-muted-foreground">{label}</span>
+                        )}
+                        <span className="font-medium wrap-anywhere">
+                          {entry.status === "skipped"
+                            ? "Doesn’t count"
+                            : entry.food
+                              ? entry.food.description
+                              : "No food chosen"}
                         </span>
-                      )}
-                    </p>
-                    <div className={ACTIONS}>
-                      <Button variant="outline" size="sm" onClick={() => setChoosing(entry)}>
-                        {entry.food ? "Change food" : "Choose food"}
-                      </Button>
-                      {entry.status !== "skipped" && (
-                        <Button
-                          ref={kept(foodButtons, `skip:${entry.key}`)}
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            change("nutrition", () => api.chooseFood(entry.key, null), () => foodButtons.current.get(`reset:${entry.key}`))
-                          }
-                        >
-                          It doesn&rsquo;t count
+                        {(entry.status === "picked" || unused) && (
+                          <span className="text-muted-foreground">
+                            {entry.status === "picked" && <span className="text-success-text">your choice</span>}
+                            {entry.status === "picked" && unused && "\u00a0· "}
+                            {unused && "No recipe line is counted as this"}
+                          </span>
+                        )}
+                      </p>
+                      <div className={ACTIONS}>
+                        <Button variant="outline" size="sm" onClick={() => setChoosing(entry)}>
+                          {entry.food ? "Change food" : "Choose food"}
                         </Button>
-                      )}
-                      {(entry.status === "picked" || entry.status === "skipped") && (
-                        <Button
-                          ref={kept(foodButtons, `reset:${entry.key}`)}
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            change("nutrition", () => api.forgetFood(entry.key), () => foodButtons.current.get(`skip:${entry.key}`))
-                          }
-                        >
-                          Back to default
-                        </Button>
-                      )}
+                        {entry.status !== "skipped" && (
+                          <Button
+                            ref={kept(foodButtons, `skip:${entry.key}`)}
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              change("nutrition", () => api.chooseFood(entry.key, null), () => foodButtons.current.get(`reset:${entry.key}`))
+                            }
+                          >
+                            It doesn&rsquo;t count
+                          </Button>
+                        )}
+                        {(entry.status === "picked" || entry.status === "skipped") && (
+                          <Button
+                            ref={kept(foodButtons, `reset:${entry.key}`)}
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              change("nutrition", () => api.forgetFood(entry.key), () => foodButtons.current.get(`skip:${entry.key}`))
+                            }
+                          >
+                            Back to default
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </li>
                 );
@@ -683,12 +685,16 @@ export default function IngredientPage() {
                 <li key={r.id} className="flex flex-col gap-0.5 text-sm">
                   <span className="text-muted-foreground">{lineText({ ...line, ...r.before })}</span>
                   {changed ? (
-                    <span className="flex items-center gap-1.5">
-                      <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-                      {lineText({ ...line, ...r.after })}
+                    // The arrow is centred on the first line of a reading that wraps.
+                    <span className="flex items-start gap-1.5">
+                      <ArrowRight aria-hidden="true" className="h-lh w-4 shrink-0" />
+                      <span className="min-w-0 wrap-anywhere">
+                        <span className="sr-only">now </span>
+                        {lineText({ ...line, ...r.after })}
+                      </span>
                     </span>
                   ) : (
-                    <span className="text-muted-foreground">unchanged</span>
+                    <span className="text-xs text-muted-foreground">unchanged</span>
                   )}
                 </li>
               );

@@ -63,6 +63,8 @@ export function LineFixer({
   }
 
   async function readAgain() {
+    // Its answer would land in fields that are already being saved.
+    if (busy) return;
     onStart?.();
     setError(null);
     try {
