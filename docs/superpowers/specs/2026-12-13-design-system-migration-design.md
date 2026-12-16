@@ -21,6 +21,7 @@ Recipes is the first app to move, so it also proves the system and the setup gui
 - Not migrating wine, financial-dashboard or real-estate-viewer; they come later.
 - Not redesigning layouts beyond what the new components and tokens imply.
   A screen keeps its structure (the week grid, the Picks panel, the cook view, the tab bar); its look changes.
+- Superseded for the screens the redesign covers: see `2026-12-15-redesign-design.md`.
 
 ## Anti-goals
 
