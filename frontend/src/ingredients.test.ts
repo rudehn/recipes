@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { matchesSearch, proposeDirection, summaryLine } from "./ingredients";
+import { matchesSearch, proposeDirection, recipeCount, summaryLine } from "./ingredients";
 import { ingredientSummary, itemPrice, staple } from "./test/fixtures";
+
+describe("recipeCount", () => {
+  it("says no recipes for none, and counts the rest", () => {
+    expect(recipeCount(0)).toBe("no recipes");
+    expect(recipeCount(1)).toBe("1 recipe");
+    expect(recipeCount(3)).toBe("3 recipes");
+  });
+});
 
 describe("summaryLine", () => {
   it("says how many recipes, which product at what price, and whether it is counted", () => {

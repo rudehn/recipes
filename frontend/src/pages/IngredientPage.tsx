@@ -33,9 +33,11 @@ import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { SuggestionRow } from "../components/SuggestionRow";
+import { recipeCount } from "../ingredients";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
+import { capitalized } from "../text";
 import { type Action, useAction } from "../useAction";
 import { dialogPresence, useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
@@ -338,7 +340,7 @@ export default function IngredientPage() {
       <PageHeader
         className="page-header"
         title={data.name}
-        description={`${data.recipe_count} recipe${data.recipe_count === 1 ? "" : "s"}`}
+        description={capitalized(recipeCount(data.recipe_count))}
       />
 
       <div className="flex flex-col gap-4">
@@ -450,7 +452,7 @@ export default function IngredientPage() {
                     : standing.status === "no_match"
                       ? "Nothing at your store matched"
                       : standing.status === "unseen"
-                        ? "Not priced yet: it is matched the first time a list needs it"
+                        ? "Not priced yet: it is matched the first time a list needs it."
                         : standing.status === "auto"
                           ? "Matched automatically; its price could not be fetched"
                           : "Your pick; its price could not be fetched"}

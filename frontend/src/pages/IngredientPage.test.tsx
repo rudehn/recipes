@@ -371,6 +371,26 @@ describe("IngredientPage", () => {
     await waitFor(() => expect(backend.requestsTo("DELETE /api/pantry/:id")[0].path).toBe("/api/pantry/7"));
   });
 
+  it("says a staple no recipe uses has no recipes, as its row on the list does", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": ingredientDetail({ key: "saffron", name: "Saffron", recipe_count: 0, lines: [] }),
+    });
+    renderApp("/ingredients/saffron");
+
+    expect(await screen.findByText("No recipes")).toBeInTheDocument();
+  });
+
+  it("says when a product is matched, as a sentence", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": { ...cumin, product: { status: "unseen", product: null } },
+    });
+    renderApp("/ingredients/cumin");
+
+    expect(
+      await screen.findByText("Not priced yet: it is matched the first time a list needs it."),
+    ).toBeInTheDocument();
+  });
+
   it("goes back to the staples when the staple was all there was of it", async () => {
     // No recipe uses it, so once it is not a staple there is no page for it.
     const saffron = ingredientDetail({

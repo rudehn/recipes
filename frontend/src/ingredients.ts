@@ -12,10 +12,14 @@ import { ISSUE_LABELS } from "./issues";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
+/** How many recipes use an ingredient: "no recipes", "1 recipe", "3 recipes". */
+export function recipeCount(count: number): string {
+  return count === 0 ? "no recipes" : `${count} recipe${count === 1 ? "" : "s"}`;
+}
+
 /** The muted line under a name: its recipes, its standing at the store, its food. */
 export function summaryLine(item: IngredientSummary): string {
-  const count = item.recipe_count;
-  const parts = [count === 0 ? "no recipes" : `${count} recipe${count === 1 ? "" : "s"}`];
+  const parts = [recipeCount(item.recipe_count)];
 
   const standing = item.product;
   if (standing) {
