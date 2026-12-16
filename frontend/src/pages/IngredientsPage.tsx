@@ -405,7 +405,7 @@ export default function IngredientsPage() {
               onClick={() => setShowAll((open) => !open)}
             >
               {showAll ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-              Show all {all.length} ingredients
+              {showAll ? "Hide all ingredients" : `Show all ${all.length} ingredients`}
             </Button>
             {showAll && (
               <Card as="section" aria-label="All ingredients">

@@ -812,6 +812,8 @@ describe("IngredientsPage: search and every ingredient", () => {
     await user.click(toggle);
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // It says what a press does now: the list is open.
+    expect(toggle).toHaveAccessibleName("Hide all ingredients");
     const card = screen.getByRole("region", { name: "All ingredients" });
     expect(within(card).getAllByRole("listitem")).toHaveLength(3);
     for (const name of ["cumin", "22-ounce bag frozen waffle fries", "rice"]) {
@@ -820,6 +822,7 @@ describe("IngredientsPage: search and every ingredient", () => {
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(toggle).toHaveAccessibleName("Show all 3 ingredients");
     expect(screen.queryByRole("region", { name: "All ingredients" })).not.toBeInTheDocument();
   });
 
