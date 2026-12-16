@@ -17,7 +17,6 @@ import { useLocation } from "react-router-dom";
 import App from "../App";
 import { renderApp, renderInRouter } from "../test/render";
 
-
 afterEach(() => {
   vi.restoreAllMocks();
 });

@@ -16,7 +16,6 @@ import { ingredientList, ingredientSummary, mergeSuggestion, recipeSummary, stap
 import { renderApp } from "../test/render";
 import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
 
-
 describe("the Staples view", () => {
   const stocked = ingredientList(staple("rice", false), staple("salt"));
 

@@ -181,6 +181,16 @@ export default function IngredientPage() {
     }
   }, [data, params, setParams]);
 
+  /**
+   * Open the merge dialog from a button on the page: the dialog then hands
+   * focus back to that button, so no flag of an earlier dialog applies.
+   */
+  function openMerge(what: readonly [string, string] | "pick") {
+    openedByLink.current = false;
+    mergedHere.current = false;
+    setMerging(what);
+  }
+
   /** A new action starts: whatever an earlier one left on screen is stale. */
   function begin() {
     for (const action of Object.values(actions)) action.clear();
@@ -626,7 +636,7 @@ export default function IngredientPage() {
                     key={suggestionKey(s)}
                     suggestion={s}
                     merge={
-                      <Button variant="outline" size="sm" onClick={() => setMerging([s.from_key, s.to_key])}>
+                      <Button variant="outline" size="sm" onClick={() => openMerge([s.from_key, s.to_key])}>
                         Merge
                       </Button>
                     }
@@ -639,7 +649,7 @@ export default function IngredientPage() {
           </Card>
         )}
 
-        <Button ref={sameAs} className="self-start" variant="outline" onClick={() => setMerging("pick")}>
+        <Button ref={sameAs} className="self-start" variant="outline" onClick={() => openMerge("pick")}>
           Same as another ingredient…
         </Button>
       </div>
