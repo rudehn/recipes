@@ -155,6 +155,16 @@ describe("the Counted as and Used in cards", () => {
   });
 });
 
+describe("the Used in card's heading", () => {
+  it("keeps Re-read at the card's right, over the Edit lines, when a narrow card wraps it under the title", async () => {
+    mockBackend({ "GET /api/ingredients/:key": rice });
+    renderApp("/ingredients/rice");
+
+    // Wrapped to the start, its padding set it in from the title above.
+    expect(await screen.findByRole("button", { name: "Re-read all 2 lines" })).toHaveClass("ms-auto");
+  });
+});
+
 describe("the read-again dialog", () => {
   it("draws with no old class, and no browser margins, with changed and unchanged lines", async () => {
     mockBackend({

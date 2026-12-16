@@ -626,7 +626,9 @@ export default function IngredientPage() {
               title={`Used in ${recipeCount(data.recipe_count)}`}
               actions={
                 data.lines.length > 1 ? (
-                  <Button ref={readAllButton} variant="ghost" onClick={readAll}>
+                  // At the right even when a narrow card wraps it under the
+                  // title, so it stays over the Edit lines.
+                  <Button ref={readAllButton} variant="ghost" className="ms-auto" onClick={readAll}>
                     <RotateCw aria-hidden="true" />
                     Re-read all {data.lines.length} lines
                   </Button>
