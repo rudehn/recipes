@@ -16,24 +16,37 @@ import { ingredientList, ingredientSummary, mergeSuggestion, recipeSummary, stap
 import { renderApp } from "../test/render";
 import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
 
-describe("the Staples column", () => {
+describe("the Staples card", () => {
   const stocked = ingredientList(staple("rice", false), staple("salt"));
 
   it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
     [
-      "staples to restock and in stock",
+      "staples out of stock and in stock",
       { "GET /api/ingredients": stocked },
-      () => screen.findByRole("region", { name: "In stock" }),
+      () => screen.findByRole("button", { name: "salt: mark out of stock" }),
+    ],
+    [
+      "more in stock than it shows",
+      { "GET /api/ingredients": ingredientList(...Array.from({ length: 11 }, (_, n) => staple(`spice ${n}`))) },
+      () => screen.findByRole("button", { name: "Show all 11" }),
     ],
     ["no staples", { "GET /api/ingredients": ingredientList() }, () => screen.findByRole("heading", { name: "No staples yet" })],
     [
-      "a failed switch",
+      "one just marked out of stock",
+      { "GET /api/ingredients": stocked, "PUT /api/pantry/:id": () => new Promise(() => {}) },
+      async (user) => {
+        await user.click(await screen.findByRole("button", { name: "salt: mark out of stock" }));
+        return screen.findByRole("status");
+      },
+    ],
+    [
+      "a failed stock change",
       {
         "GET /api/ingredients": stocked,
         "PUT /api/pantry/:id": new HttpError(502, "The server is having a moment."),
       },
       async (user) => {
-        await user.click(await screen.findByRole("switch", { name: "salt in stock" }));
+        await user.click(await screen.findByRole("button", { name: "salt: mark out of stock" }));
         return screen.findByRole("alert");
       },
     ],
@@ -47,11 +60,13 @@ describe("the Staples column", () => {
     expectNoBrowserMargins(main);
   });
 
-  it("closes each group's card at the card's own padding", async () => {
-    mockBackend({ "GET /api/ingredients": ingredientList(staple("flour"), staple("rice"), staple("salt")) });
+  it("closes the out of stock list at the card's own padding", async () => {
+    mockBackend({
+      "GET /api/ingredients": ingredientList(staple("flour", false), staple("rice", false), staple("salt", false)),
+    });
     renderApp("/ingredients");
 
-    const rows = within(await screen.findByRole("region", { name: "In stock" })).getAllByRole("listitem");
+    const rows = within(await screen.findByRole("list", { name: /Out of stock/ })).getAllByRole("listitem");
     expect(rows.at(-1)).toHaveClass("last:pb-0");
     expect(rows[0]).toHaveClass("first:pt-0");
   });
@@ -181,6 +196,17 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
 
     const main = screen.getByRole("main");
     expect(oldClassesIn(main)).toEqual(["page-header"]);
+    expectNoBrowserMargins(main);
+  });
+
+  it("draws a row with a note with no old class but the note's mark, and no browser margins", async () => {
+    mockBackend({ "GET /api/ingredients": ingredientList({ ...fries, note: "Buy the crinkle cut." }) });
+    renderApp("/ingredients");
+    await screen.findByRole("link", { name: "Fix both for waffle fries" });
+
+    const main = screen.getByRole("main");
+    // The note's mark is NoteBadge's, which other screens still draw.
+    expect(oldClassesIn(main)).toEqual(["note-mark", "page-header"]);
     expectNoBrowserMargins(main);
   });
 });

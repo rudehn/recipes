@@ -313,7 +313,11 @@ export type ProductStatus =
   "picked" | "auto" | "not_priced" | "no_match" | "unseen";
 /** Its code default, a person's pick, a person saying it does not count, or none. */
 export type FoodStatus = "default" | "picked" | "skipped" | "none";
-/** What the Needs a look view groups an ingredient under. */
+/**
+ * What is wrong with an ingredient: a badge on its row in All ingredients,
+ * and a Show filter in Needs a look. "merge" alone is a Might be the same
+ * pair, not counted there as needing a look.
+ */
 export type IngredientProblem = "merge" | "no_match" | "no_food" | "fix_line";
 export type MergeReason = "describing" | "counting" | "synonym" | "spacing";
 

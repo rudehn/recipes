@@ -3,11 +3,9 @@ import {
   Badge,
   Button,
   Card,
-  CardHeader,
   EmptyState,
   Input,
   PageHeader,
-  Switch,
   TextLink,
   ToggleGroup,
 } from "@rudehn/ui";
@@ -38,7 +36,7 @@ import {
 } from "../ingredients";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
-import { kept, neighbour, useRefocus } from "../useRefocus";
+import { type Target, kept, neighbour, useRefocus } from "../useRefocus";
 
 type LookBy = "ingredient" | "recipe";
 const LOOK_BY_KEY = "ingredients-look-by";
@@ -62,6 +60,15 @@ const LOOK_ROWS = 6;
 const FROM_LOOK = { from: "look" } as const;
 
 const LOOK_FILTERS: readonly LookFilter[] = ["all", "no_match", "no_food", "fix_line"];
+
+/**
+ * A part's heading in the Staples card, the board's 14px medium. Its own
+ * family and tracking, since the old h3 rule would set the display serif.
+ */
+const STAPLE_HEADING = "m-0 font-sans text-sm font-medium tracking-normal text-foreground";
+
+/** Staples in stock the card shows before "Show all N": enough to find the usual ones at a glance. */
+const STOCKED_PILLS = 10;
 
 const MERGE_EXPLAINER =
   "Merging makes them one ingredient with one product and one food. You can unmerge from the ingredient page.";
@@ -97,11 +104,20 @@ export default function IngredientsPage() {
     staples.clear();
     return suggestions.run(write, undo);
   };
-  // A staple's switch moves to the other group's card when it flips, which
-  // remounts it; focus follows it there, and back again if the server refuses.
-  const switches = useRef(new Map<string, HTMLElement>());
+  // Each staple's stock control by ingredient key: its row's In stock while
+  // it is out, its pill while it is in. Pressing one moves the staple to the
+  // other list, so focus is sent on to where the next press is likely.
+  const stockControls = useRef(new Map<string, HTMLElement>());
   const refocus = useRefocus();
-  const keepSwitch = useCallback((key: string, el: HTMLElement | null) => kept(switches, key)(el), []);
+  const keepStockControl = useCallback(
+    (key: string, el: HTMLElement | null) => kept(stockControls, key)(el),
+    [],
+  );
+  const undoButton = useRef<HTMLButtonElement>(null);
+  const inStockHeading = useRef<HTMLHeadingElement>(null);
+  // The staple a pill just marked out of stock, which the card offers to undo
+  // until the next stock action.
+  const [marked, setMarked] = useState<string | null>(null);
   // A suggestion turned down leaves the list once it reloads; focus goes to
   // a neighbour's "Not the same", or to the Needs a look heading when none is left.
   const dismissButtons = useRef(new Map<string, HTMLElement>());
@@ -110,7 +126,6 @@ export default function IngredientsPage() {
   const lookHeading = useRef<HTMLHeadingElement>(null);
   const staplesHeading = useRef<HTMLHeadingElement>(null);
   const allHeading = useRef<HTMLHeadingElement>(null);
-  const staplesId = useId();
   const [params] = useSearchParams();
   // A link may ask for a part of the page ("Needs a look" from the recipe
   // box, Staples from the grocery list); All ingredients opens to be seen.
@@ -166,28 +181,61 @@ export default function IngredientsPage() {
     );
   }
 
-  async function setStock(item: IngredientSummary, in_stock: boolean) {
+  /**
+   * Saves a staple's stock. `next` is where focus goes once the pressed
+   * control has moved away, `pressed` where it goes back if the server
+   * refuses, and `markedNext` the staple the Undo line names afterwards.
+   */
+  async function setStock(
+    item: IngredientSummary,
+    in_stock: boolean,
+    next: Target,
+    pressed: Target,
+    markedNext: string | null,
+  ) {
     const kept = item.staple!;
-    // Flipped first, as the pantry always did: the switch is the whole
-    // interaction, and a round trip before it moves feels broken. Put back
-    // if the server disagrees, since a switch that lies sends the next
-    // grocery list to the wrong section.
-    const switchOf = () => switches.current.get(item.key);
-    refocus(switchOf);
+    const markedBefore = marked;
+    // Moved first, as the pantry always did: a round trip before the staple
+    // moves feels broken. Put back if the server disagrees, since a stock
+    // that lies sends the next grocery list to the wrong section.
+    refocus(next);
     showStock(item.key, in_stock);
+    setMarked(markedNext);
     if (
       await runStaples(
         () => api.updatePantryItem(kept.id, { in_stock }),
         () => {
-          // Only while the switch still has focus: someone who has moved on
-          // since keeps their place when the answer comes back.
-          if (switchOf() === document.activeElement) refocus(switchOf);
+          // Only while focus is still where the move sent it: someone who
+          // has moved on since keeps their place when the answer comes back.
+          // Let go of it first, since a request waits while a control has focus.
+          const at = document.activeElement;
+          if (at instanceof HTMLElement && at === next()) {
+            at.blur();
+            refocus(pressed);
+          }
           showStock(item.key, kept.in_stock);
+          setMarked(markedBefore);
         },
       )
     ) {
       reload();
     }
+  }
+
+  const controlOf = (key: string) => () => stockControls.current.get(key);
+
+  function restock(item: IngredientSummary) {
+    const out = stapleItems.filter((i) => !i.staple!.in_stock).map((i) => i.key);
+    const next = neighbour(out, out.indexOf(item.key), stockControls, () => inStockHeading.current);
+    void setStock(item, true, next, controlOf(item.key), null);
+  }
+
+  function runOut(item: IngredientSummary) {
+    void setStock(item, false, () => undoButton.current, controlOf(item.key), item.key);
+  }
+
+  function undoRunOut(item: IngredientSummary) {
+    void setStock(item, true, controlOf(item.key), () => undoButton.current, null);
   }
 
   async function addStaple(name: string): Promise<boolean> {
@@ -326,23 +374,19 @@ export default function IngredientsPage() {
                   </Card>
                 )}
               </div>
-              <aside aria-labelledby={staplesId} className="flex min-w-0 flex-col gap-4">
-                <h2
-                  id={staplesId}
-                  ref={staplesHeading}
-                  tabIndex={-1}
-                  className="m-0 text-xl font-semibold tracking-tight text-foreground outline-none"
-                >
-                  Staples
-                </h2>
-                <StaplesView
-                  staples={stapleItems}
-                  error={staples.error}
-                  keepSwitch={keepSwitch}
-                  onToggle={setStock}
-                  onAdd={addStaple}
-                />
-              </aside>
+              <StaplesCard
+                staples={stapleItems}
+                error={staples.error}
+                marked={marked}
+                headingRef={staplesHeading}
+                inStockRef={inStockHeading}
+                undoRef={undoButton}
+                keepControl={keepStockControl}
+                onRestock={restock}
+                onRunOut={runOut}
+                onUndo={undoRunOut}
+                onAdd={addStaple}
+              />
             </div>
 
             <Button
@@ -426,22 +470,52 @@ function IngredientList({ items }: { items: IngredientSummary[] }) {
   );
 }
 
-function StaplesView({
+/**
+ * The staples, compact beside what needs a look: those out of stock first,
+ * since they are on the grocery list and want buying, each with an In stock
+ * to put it back; then those in stock as pills, one tap to say it ran out,
+ * with an Undo for the tap that missed; then a box to add one.
+ */
+function StaplesCard({
   staples,
   error,
-  keepSwitch,
-  onToggle,
+  marked,
+  headingRef,
+  inStockRef,
+  undoRef,
+  keepControl,
+  onRestock,
+  onRunOut,
+  onUndo,
   onAdd,
 }: {
   staples: IngredientSummary[];
-  /** Why the last switch or add did not go through. */
+  /** Why the last stock change or add did not go through. */
   error: string | null;
-  /** Keeps each staple's switch by ingredient key, for focus to follow it between groups. */
-  keepSwitch: (key: string, el: HTMLElement | null) => void;
-  onToggle: (item: IngredientSummary, inStock: boolean) => void;
+  /** The key of the staple just marked out of stock, which Undo puts back. */
+  marked: string | null;
+  headingRef: Ref<HTMLHeadingElement>;
+  inStockRef: Ref<HTMLHeadingElement>;
+  undoRef: Ref<HTMLButtonElement>;
+  /** Keeps each staple's stock control by ingredient key, for focus to find it. */
+  keepControl: (key: string, el: HTMLElement | null) => void;
+  onRestock: (item: IngredientSummary) => void;
+  onRunOut: (item: IngredientSummary) => void;
+  onUndo: (item: IngredientSummary) => void;
   onAdd: (name: string) => Promise<boolean>;
 }) {
   const [name, setName] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const pills = useRef<HTMLUListElement>(null);
+  const refocus = useRefocus();
+  const outId = useId();
+  const inId = useId();
+
+  const out = staples.filter((i) => !i.staple!.in_stock);
+  const stocked = staples.filter((i) => i.staple!.in_stock);
+  const shown = showAll ? stocked : stocked.slice(0, STOCKED_PILLS);
+  // Only while it is still out: a reload that finds it back in stock has nothing to undo.
+  const markedItem = staples.find((i) => i.key === marked && !i.staple!.in_stock);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -450,99 +524,160 @@ function StaplesView({
     if (await onAdd(typed)) setName("");
   }
 
+  function showRest() {
+    // The button goes with the press; focus goes on to the first pill it brought in.
+    refocus(() => pills.current?.children[STOCKED_PILLS]?.querySelector<HTMLElement>("button"));
+    setShowAll(true);
+  }
+
   return (
-    <>
-      {error && (
-        <Alert variant="destructive" className="max-w-none">
-          {error}
-        </Alert>
-      )}
-
-      <p className="m-0 text-sm text-pretty text-muted-foreground">
-        Staples you always keep on hand. One that runs out goes on the grocery list by itself, and
-        one in stock is set aside when a recipe calls for it - with the amount, so you can still
-        buy more.
-      </p>
-
-      <form className="flex gap-2" onSubmit={submit}>
-        <Input
-          className="min-w-0 flex-1"
-          aria-label="Add a staple"
-          placeholder="Add a staple, e.g. olive oil"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <Button type="submit" variant="primary">
-          Add
-        </Button>
-      </form>
-
-      {staples.length === 0 && (
-        <EmptyState
-          icon={<Package aria-hidden="true" />}
-          title="No staples yet"
-          description="Add the basics you always keep around, like salt, rice, or coffee."
-        />
-      )}
-
-      <StapleGroup
-        title="To restock"
-        items={staples.filter((i) => !i.staple!.in_stock)}
-        keepSwitch={keepSwitch}
-        onToggle={onToggle}
+    <Card as="section" aria-label="Staples" className="min-w-0">
+      <SectionHeading
+        headingRef={headingRef}
+        title="Staples"
+        description="Things you keep at home. When one runs out it goes on the grocery list."
       />
-      <StapleGroup
-        title="In stock"
-        items={staples.filter((i) => i.staple!.in_stock)}
-        keepSwitch={keepSwitch}
-        onToggle={onToggle}
-      />
-    </>
+      <div className="flex flex-col gap-5">
+        {error && (
+          <Alert variant="destructive" className="max-w-none">
+            {error}
+          </Alert>
+        )}
+
+        {staples.length === 0 && (
+          <EmptyState
+            icon={<Package aria-hidden="true" />}
+            title="No staples yet"
+            description="Add the basics you always keep around, like salt, rice, or coffee."
+          />
+        )}
+
+        {out.length > 0 && (
+          <div className="flex flex-col gap-1">
+            <StapleHeading id={outId} title="Out of stock, on the list" count={out.length} />
+            <ul aria-labelledby={outId} className={CARD_LIST}>
+              {out.map((item) => {
+                const kept = item.staple!;
+                return (
+                  <li
+                    key={item.key}
+                    className="flex min-h-(--control-height-comfortable) items-center gap-3 py-1 first:pt-0 last:pb-0"
+                  >
+                    <TextLink
+                      className="min-w-0 flex-1 text-sm font-medium text-foreground no-underline wrap-anywhere hover:underline"
+                      render={<Link to={`/ingredients/${item.key}`} />}
+                    >
+                      {kept.name}
+                    </TextLink>
+                    <Button
+                      ref={(el) => keepControl(item.key, el)}
+                      variant="outline"
+                      size="sm"
+                      aria-label={`${kept.name}: in stock`}
+                      onClick={() => onRestock(item)}
+                    >
+                      In stock
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+
+        {stocked.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-0.5">
+              <StapleHeading id={inId} headingRef={inStockRef} title="In stock" count={stocked.length} />
+              <p className="m-0 text-xs text-muted-foreground">Choose one when it runs out. You can undo.</p>
+            </div>
+            <ul ref={pills} aria-labelledby={inId} className="m-0 flex list-none flex-wrap gap-2 p-0">
+              {shown.map((item) => {
+                const kept = item.staple!;
+                return (
+                  <li key={item.key} className="min-w-0">
+                    {/* Wraps a long name inside the pill rather than past the card. */}
+                    <Button
+                      ref={(el) => keepControl(item.key, el)}
+                      variant="outline"
+                      size="sm"
+                      className="h-auto min-h-(--control-height-compact) max-w-full rounded-full py-1 text-start whitespace-normal wrap-anywhere"
+                      aria-label={`${kept.name}: mark out of stock`}
+                      onClick={() => onRunOut(item)}
+                    >
+                      {kept.name}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+            {stocked.length > shown.length && (
+              <Button variant="ghost" size="sm" className="self-start" onClick={showRest}>
+                <ChevronDown aria-hidden="true" />
+                Show all {stocked.length}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {markedItem && (
+          <div className="flex items-center gap-3">
+            <p role="status" className="m-0 min-w-0 flex-1 text-sm text-foreground wrap-anywhere">
+              Marked {markedItem.staple!.name} out of stock.
+            </p>
+            <Button ref={undoRef} variant="outline" size="sm" onClick={() => onUndo(markedItem)}>
+              Undo
+            </Button>
+          </div>
+        )}
+
+        <div className="flex flex-col gap-2">
+          <h3 className={STAPLE_HEADING}>New staple</h3>
+          <form className="flex gap-2" onSubmit={submit}>
+            <Input
+              className="min-w-0 flex-1"
+              aria-label="Add a staple"
+              placeholder="Add a staple"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <Button type="submit" variant="secondary">
+              Add
+            </Button>
+          </form>
+        </div>
+      </div>
+    </Card>
   );
 }
 
-function StapleGroup({
+/**
+ * A list's heading inside the Staples card, the board's 14px medium, its
+ * count muted beside it. The In stock one takes focus when the last staple
+ * out of stock is put back.
+ */
+function StapleHeading({
+  id,
   title,
-  items,
-  keepSwitch,
-  onToggle,
+  count,
+  headingRef,
 }: {
+  id: string;
   title: string;
-  items: IngredientSummary[];
-  keepSwitch: (key: string, el: HTMLElement | null) => void;
-  onToggle: (item: IngredientSummary, inStock: boolean) => void;
+  count: number;
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
-  if (items.length === 0) return null;
   return (
-    <Card as="section" aria-label={title}>
-      <CardHeader title={title} />
-      <ul className={CARD_LIST}>
-        {items.map((item) => {
-          const kept = item.staple!;
-          return (
-            <li key={item.key} className="flex items-center gap-4 py-2 first:pt-0 last:pb-0">
-              {/* Reads as a list of things in the cupboard: quiet until it is
-                  pointed at, and muted once it has run out. */}
-              <TextLink
-                className={`min-w-0 flex-1 text-sm font-medium no-underline wrap-anywhere hover:underline ${
-                  kept.in_stock ? "text-foreground" : "text-muted-foreground"
-                }`}
-                render={<Link to={`/ingredients/${item.key}`} />}
-              >
-                {kept.name}
-              </TextLink>
-              <Switch
-                ref={(el) => keepSwitch(item.key, el)}
-                label="In stock"
-                aria-label={`${kept.name} in stock`}
-                checked={kept.in_stock}
-                onCheckedChange={(checked) => onToggle(item, checked)}
-              />
-            </li>
-          );
-        })}
-      </ul>
-    </Card>
+    <h3
+      id={id}
+      ref={headingRef}
+      tabIndex={headingRef ? -1 : undefined}
+      className={`${STAPLE_HEADING} outline-none`}
+    >
+      {title}
+      {/* The space outside the count's span, where an accessible name keeps it. */}{" "}
+      <span className="font-normal text-muted-foreground">{count}</span>
+    </h3>
   );
 }
 
@@ -610,6 +745,16 @@ function LookByIngredient({
   const list = useRef<HTMLUListElement>(null);
   const refocus = useRefocus();
 
+  // Each filter starts at its first rows, as the list did.
+  function choose(next: LookFilter) {
+    setFilter(next);
+    setMore(false);
+  }
+  // A filter emptied by a fix since it was chosen is no longer offered, so
+  // it is let go: kept, a later problem of that kind would quietly narrow
+  // the list again.
+  if (filter !== "all" && counts[filter] === 0) choose("all");
+
   if (counts.all === 0) {
     return (
       <EmptyState
@@ -620,10 +765,8 @@ function LookByIngredient({
     );
   }
 
-  // A filter emptied by a fix since it was chosen is no longer offered; All stands in.
-  const active = counts[filter] > 0 ? filter : "all";
   const rows = items
-    .filter((i) => needsLook(i) && (active === "all" || i.problems.includes(active)))
+    .filter((i) => needsLook(i) && (filter === "all" || i.problems.includes(filter)))
     .sort(byLookOrder);
   const shown = more ? rows : rows.slice(0, LOOK_ROWS);
 
@@ -639,8 +782,8 @@ function LookByIngredient({
         label="Show"
         size="sm"
         className="flex-wrap"
-        value={active}
-        onValueChange={setFilter}
+        value={filter}
+        onValueChange={choose}
         options={LOOK_FILTERS.filter((f) => f === "all" || counts[f] > 0).map((f) => ({
           value: f,
           label: `${LOOK_FILTER_LABELS[f]} ${counts[f]}`,
