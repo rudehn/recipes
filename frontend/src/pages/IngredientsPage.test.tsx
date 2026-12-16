@@ -468,18 +468,6 @@ describe("IngredientsPage: staples", () => {
     added();
   });
 
-  it("lets a long staple name wrap inside its row and its pill", async () => {
-    const longName = "Supercalifragilisticexpialidocious" + "flour";
-    mockBackend({ "GET /api/ingredients": ingredientList(staple(longName, false), staple(`${longName}s`)) });
-    renderApp("/ingredients");
-
-    expect(await screen.findByRole("link", { name: longName })).toHaveClass("min-w-0", "wrap-anywhere");
-    expect(screen.getByRole("button", { name: `${longName}s: mark out of stock` })).toHaveClass(
-      "whitespace-normal",
-      "wrap-anywhere",
-    );
-  });
-
   it("focuses the Staples heading when a link asks for the staples", async () => {
     mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
     renderApp("/ingredients?view=staples");
@@ -487,14 +475,6 @@ describe("IngredientsPage: staples", () => {
     await waitFor(() =>
       expect(within(card()).getByRole("heading", { name: "Staples" })).toHaveFocus(),
     );
-  });
-
-  it("takes a row of its own for the search on a phone", async () => {
-    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
-    renderApp("/ingredients");
-    await screen.findByRole("region", { name: "Staples" });
-
-    expect(screen.getByRole("searchbox", { name: "Search ingredients" })).toHaveClass("phone:w-full");
   });
 
   it("is where the old pantry address goes", async () => {
@@ -901,17 +881,6 @@ describe("IngredientsPage: search and every ingredient", () => {
     expect(row).toHaveAccessibleDescription(`${summaryLine(noted)} no match might be a duplicate`);
   });
 
-  it("lets a long ingredient name wrap inside its row", async () => {
-    const longName = "Supercalifragilisticexpialidocious" + "flour";
-    const long = ingredientSummary({ key: "long", name: longName });
-    mockBackend({ "GET /api/ingredients": ingredientList(long) });
-    renderApp("/ingredients?view=all");
-
-    const card = await screen.findByRole("region", { name: "All ingredients" });
-    const row = within(card).getByRole("link", { name: new RegExp(longName) });
-    expect(within(row).getByText(longName).parentElement).toHaveClass("min-w-0", "wrap-anywhere");
-    expect(within(row).getByText(/^1 recipe/)).toHaveClass("wrap-anywhere");
-  });
 });
 
 describe("IngredientsPage: suggested merges", () => {

@@ -60,6 +60,19 @@ describe("the Staples card", () => {
     expectNoBrowserMargins(main);
   });
 
+  // Seen wrapping in a browser at a phone's width; jsdom lays nothing out, so the classes stand in.
+  it("lets a long staple name wrap inside its row and its pill", async () => {
+    const longName = "Supercalifragilisticexpialidocious" + "flour";
+    mockBackend({ "GET /api/ingredients": ingredientList(staple(longName, false), staple(`${longName}s`)) });
+    renderApp("/ingredients");
+
+    expect(await screen.findByRole("link", { name: longName })).toHaveClass("min-w-0", "wrap-anywhere");
+    expect(screen.getByRole("button", { name: `${longName}s: mark out of stock` })).toHaveClass(
+      "whitespace-normal",
+      "wrap-anywhere",
+    );
+  });
+
   it("closes the out of stock list at the card's own padding", async () => {
     mockBackend({
       "GET /api/ingredients": ingredientList(staple("flour", false), staple("rice", false), staple("salt", false)),
@@ -127,6 +140,17 @@ describe("a row in All ingredients and Results", () => {
     // it does above the first row and below the last, with their text 16px in.
     expect(rows[0]).toHaveClass("first:-mt-2", "first:pt-0");
     expect(rows.at(-1)).toHaveClass("last:-mb-2", "last:pb-0");
+  });
+
+  it("lets a long ingredient name wrap inside its row", async () => {
+    const longName = "Supercalifragilisticexpialidocious" + "flour";
+    mockBackend({ "GET /api/ingredients": ingredientList(ingredientSummary({ key: "long", name: longName })) });
+    renderApp("/ingredients?view=all");
+
+    const card = await screen.findByRole("region", { name: "All ingredients" });
+    const row = within(card).getByRole("link", { name: new RegExp(longName) });
+    expect(within(row).getByText(longName).parentElement).toHaveClass("min-w-0", "wrap-anywhere");
+    expect(within(row).getByText(/^1 recipe/)).toHaveClass("wrap-anywhere");
   });
 
   it("rings a focused row at its fill's edge, clear of the rules between rows", async () => {
@@ -318,6 +342,15 @@ describe("Needs a look, by recipe", () => {
 });
 
 describe("the Ingredients page", () => {
+  it("takes a row of its own for the search on a phone", async () => {
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
+    renderApp("/ingredients");
+    await screen.findByRole("region", { name: "Staples" });
+
+    expect(screen.getByRole("searchbox", { name: "Search ingredients" })).toHaveClass("phone:w-full");
+  });
+
+
   const cumin = ingredientSummary({ key: "cumin", name: "cumin", note: "Toast it first.", problems: ["merge"] });
   const ground = ingredientSummary({ key: "ground-cumin", name: "ground cumin", problems: ["merge"] });
   const fries = ingredientSummary({
