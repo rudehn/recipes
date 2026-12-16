@@ -21,7 +21,14 @@ import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, suggestionKey, summaryLine } from "../ingredients";
+import {
+  PROBLEM_GROUPS,
+  PROBLEM_LABELS,
+  matchesSearch,
+  needsLook,
+  suggestionKey,
+  summaryLine,
+} from "../ingredients";
 import { below, PHONE } from "../layout";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
@@ -58,9 +65,6 @@ function storedLookBy(): LookBy {
 
 /** The line a search that finds nothing leaves in a view's place. */
 const NO_MATCH = "m-0 py-8 text-center text-sm text-muted-foreground";
-
-/** Whether anything about an ingredient needs a look, merges aside. */
-const needsLook = (item: IngredientSummary) => item.problems.some((p) => p !== "merge");
 
 /**
  * The Ingredients tab: every ingredient seen whole, starting from the staples.
