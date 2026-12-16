@@ -885,10 +885,12 @@ describe("IngredientPage: suggested merges", () => {
 
     const group = await screen.findByRole("region", { name: "Might be the same as" });
     const rows = within(group).getAllByRole("listitem");
-    expect(rows.map((row) => within(row).getByText(/look like the same thing/).textContent)).toEqual([
-      "Cumin seed and cumin look like the same thing to buy.",
-      "Ground cumin and cumin look like the same thing to buy.",
+    expect(rows.map((row) => within(row).getByText("might be").parentElement!.textContent)).toEqual([
+      "cumin seed might be cumin",
+      "ground cumin might be cumin",
     ]);
+    // No count here: the page knows only its own ingredient's recipes.
+    expect(within(group).queryByText(/recipes?$/)).not.toBeInTheDocument();
     await user.click(within(rows[0]).getByRole("button", { name: "Merge" }));
 
     expect(await screen.findByText("Merge cumin seed into cumin")).toBeInTheDocument();

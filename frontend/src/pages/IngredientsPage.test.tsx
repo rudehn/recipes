@@ -887,8 +887,8 @@ describe("IngredientsPage: search and every ingredient", () => {
 });
 
 describe("IngredientsPage: suggested merges", () => {
-  const cumin = ingredientSummary({ key: "cumin", name: "cumin", problems: ["merge"] });
-  const ground = ingredientSummary({ key: "ground-cumin", name: "ground cumin", problems: ["merge"] });
+  const cumin = ingredientSummary({ key: "cumin", name: "cumin", problems: ["merge"], recipe_count: 3 });
+  const ground = ingredientSummary({ key: "ground-cumin", name: "ground cumin", problems: ["merge"], recipe_count: 2 });
   const suggestion = mergeSuggestion();
 
   it("lists them in their own card, counted, with what merging does", async () => {
@@ -902,9 +902,10 @@ describe("IngredientsPage: suggested merges", () => {
         "Merging makes them one ingredient with one product and one food. You can unmerge from the ingredient page.",
       ),
     ).toBeInTheDocument();
-    expect(
-      within(group).getByText("Ground cumin and cumin look like the same thing to buy."),
-    ).toBeInTheDocument();
+    const [row] = within(group).getAllByRole("listitem");
+    // The board's question, with how many recipes the merge would touch.
+    expect(within(row).getByText("might be").parentElement).toHaveTextContent(/^ground cumin might be cumin$/);
+    expect(within(row).getByText("5 recipes")).toBeInTheDocument();
   });
 
   it("turns one down, and asks the server never to offer it again", async () => {
@@ -980,7 +981,7 @@ describe("IngredientsPage: suggested merges", () => {
     await user.keyboard("{Enter}");
 
     await waitFor(() => expect(within(group).getAllByRole("listitem")).toHaveLength(1));
-    expect(within(group).getByRole("listitem")).toHaveTextContent("Ground cumin and cumin");
+    expect(within(group).getByRole("listitem")).toHaveTextContent("ground cumin might be cumin");
     expect(screen.getByRole("button", { name: "Not the same" })).toHaveFocus();
   });
 

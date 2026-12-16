@@ -264,6 +264,7 @@ export default function IngredientsPage() {
   }
 
   const found = all.filter((i) => matchesSearch(i, query));
+  const recipesOf = (key: string) => all.find((i) => i.key === key)?.recipe_count ?? 0;
   const counts = lookCounts(all);
 
   return (
@@ -359,6 +360,7 @@ export default function IngredientsPage() {
                           <SuggestionRow
                             key={suggestionKey(s)}
                             suggestion={s}
+                            recipes={recipesOf(s.from_key) + recipesOf(s.to_key)}
                             merge={
                               <Button
                                 variant="secondary"
