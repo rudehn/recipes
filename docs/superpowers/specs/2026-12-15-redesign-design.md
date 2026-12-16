@@ -101,7 +101,9 @@ Where the board text and this doc differ, this doc wins; where neither says, the
 
 - Desktop header: the brand "Rude Food" with its pot mark, then Home, Plan, Recipes, Groceries, Ingredients.
   Settings moves out of the section list into a settings icon button at the right of the header (my call: the board draws five sections and no Settings; Settings must stay one tap away because labels are managed there).
-- "Planner" is renamed "Plan" everywhere in the UI. The route stays `/planner` (my call: avoids breaking bookmarks and the PWA start URL for no user gain).
+- "Planner" is renamed "Plan" everywhere in the UI, and its route moves to `/plan` (owner's call).
+  `/planner` redirects to `/plan`, keeping its query string, the way `/pantry` redirects to `/ingredients`, so bookmarks and links keep working.
+  Every in-app link, test and doc mention moves to `/plan`.
 - Phone tab bar: Home, Plan, Recipes, Groceries, More, with lucide icons instead of emoji.
   More opens a menu (design-system Menu) holding Ingredients and Settings.
   The More tab shows as current when the route is one of its items.
@@ -261,13 +263,13 @@ Everything in the migration spec's verification section, plus:
 - Keep the Kroger product images on the grocery list.
 - Fold the redesign into the remaining migration phases, one screen per PR, backend changes in that screen's PR.
 - Phase 3 (Ingredients like-for-like) was finished and merged first; Ingredients' redesign is a delta on top.
+- "Planner" becomes "Plan", and its route `/plan`, with `/planner` redirecting.
 - Recipe 55's 2 tbsp brown sugar is correct; the board's note calling it a bug was wrong.
 
 ## Calls made by the designer (open to correction)
 
 - Home ships with the shell (PR 8), not first.
 - Settings becomes a header icon on desktop and a More item on the phone.
-- "Planner" renamed "Plan" in the UI; the route stays `/planner`.
 - Ingredients' All view becomes search plus a "Show all N ingredients" list at the foot.
 - With several dinners tonight, Home shows the first.
 - Cards with nothing to say are left out of Home.
