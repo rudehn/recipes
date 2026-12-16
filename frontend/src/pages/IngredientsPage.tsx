@@ -359,7 +359,6 @@ export default function IngredientsPage() {
                             merge={
                               <Button
                                 variant="secondary"
-                                size="sm"
                                 render={
                                   <Link to={`/ingredients/${s.from_key}?merge=${encodeURIComponent(s.to_key)}`} />
                                 }
@@ -530,7 +529,6 @@ function StaplesCard({
                     <Button
                       ref={(el) => keepControl(item.key, el)}
                       variant="outline"
-                      size="sm"
                       aria-label={`${kept.name}: in stock`}
                       onClick={() => onRestock(item)}
                     >

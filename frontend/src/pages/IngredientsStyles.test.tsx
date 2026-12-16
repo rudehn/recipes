@@ -209,6 +209,20 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
     expect(filters).not.toHaveClass("h-(--control-height-compact)");
   });
 
+  it("draws Merge and a staple's In stock at the size of a row's fix, as the board does", async () => {
+    mockBackend({ "GET /api/ingredients": { ...looking, ingredients: [...looking.ingredients, staple("rice", false)] } });
+    renderApp("/ingredients");
+
+    const fix = await screen.findByRole("link", { name: "Fix both for waffle fries" });
+    expect(fix).not.toHaveClass("h-(--control-height-compact)");
+    for (const control of [
+      screen.getAllByRole("link", { name: "Merge" })[0],
+      screen.getByRole("button", { name: "rice: in stock" }),
+    ]) {
+      expect(control).not.toHaveClass("h-(--control-height-compact)");
+    }
+  });
+
   it("lines the Show buttons' chevrons up with the text above them", async () => {
     const many = Array.from({ length: 11 }, (_, n) => ({ ...fries, key: `f${n}`, name: `fries ${n}` }));
     mockBackend({
