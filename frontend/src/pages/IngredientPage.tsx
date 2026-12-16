@@ -435,6 +435,20 @@ export default function IngredientPage() {
   // price it: the twin may already have a product.
   const twin = data.suggestions.find((s) => s.from_key === data.key || s.to_key === data.key);
   const twinName = twin && (twin.from_key === data.key ? twin.to_name : twin.from_name);
+  // With no twin, a fix card's Or: offers the open merge itself, so the
+  // foot's would say it twice; the first card's takes the foot's place as
+  // where focus falls back to.
+  const sameAsInFix = !twin && (fixingProduct || foodToFix !== null);
+  const sameAsOr = (first: boolean) => (
+    <Button
+      ref={first && sameAsInFix ? sameAs : undefined}
+      variant="outline"
+      onClick={() => openMerge(twin ? [twin.from_key, twin.to_key] : "pick")}
+    >
+      <Merge aria-hidden="true" />
+      {twin ? `Same as ${twinName}` : "Same as another ingredient…"}
+    </Button>
+  );
   // The lines to fix first, so Used in opens on them.
   const lines = data.problems.includes("fix_line")
     ? [...data.lines.filter((l) => l.issue), ...data.lines.filter((l) => !l.issue)]
@@ -566,10 +580,7 @@ export default function IngredientPage() {
                 />
                 <div className={OR_ROW}>
                   <span className="text-sm text-muted-foreground">Or:</span>
-                  <Button variant="outline" onClick={() => openMerge(twin ? [twin.from_key, twin.to_key] : "pick")}>
-                    <Merge aria-hidden="true" />
-                    {twin ? `Same as ${twinName}` : "Same as another ingredient…"}
-                  </Button>
+                  {sameAsOr(true)}
                   <Button
                     variant="ghost"
                     onClick={() => change("store", () => api.setMatch(data.key, null), nextFix("product"))}
@@ -598,6 +609,7 @@ export default function IngredientPage() {
                 />
                 <div className={OR_ROW}>
                   <span className="text-sm text-muted-foreground">Or:</span>
+                  {sameAsOr(!fixingProduct)}
                   <Button
                     variant="ghost"
                     onClick={() => change("pickFood", () => api.chooseFood(foodToFix.key, null), nextFix("food"))}
@@ -864,10 +876,12 @@ export default function IngredientPage() {
           )}
 
           <div className="flex flex-col items-start pt-1">
-            <Button ref={sameAs} variant="ghost" onClick={() => openMerge("pick")}>
-              <Merge aria-hidden="true" />
-              Same as another ingredient…
-            </Button>
+            {!sameAsInFix && (
+              <Button ref={sameAs} variant="ghost" onClick={() => openMerge("pick")}>
+                <Merge aria-hidden="true" />
+                Same as another ingredient…
+              </Button>
+            )}
             {/* Keyed, so the press's button goes with it and focus moves on to the staple panel or back here. */}
             {staple ? (
               <Button key="stop" variant="ghost" onClick={() => stopStocking(staple.id)}>
