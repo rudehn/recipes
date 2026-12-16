@@ -21,16 +21,21 @@ const cumin = ingredientDetail({
 
 describe("IngredientPage", () => {
   it("saves the ingredient's note, and only once it has changed", async () => {
+    let note = "Toast it first.";
     const backend = mockBackend({
-      "GET /api/ingredients/:key": { ...cumin, note: "Toast it first." },
-      "PUT /api/ingredients/:key/note": undefined,
+      "GET /api/ingredients/:key": () => ({ ...cumin, note }),
+      "PUT /api/ingredients/:key/note": ({ body }: MockRequest) => {
+        note = (body as { text: string }).text;
+      },
     });
     const { user } = renderApp("/ingredients/cumin");
 
     const box = await screen.findByRole("textbox", { name: "Note" });
     expect(box).toHaveValue("Toast it first.");
     const save = screen.getByRole("button", { name: "Save note" });
-    expect(save).toBeDisabled();
+    expect(save).toHaveAttribute("aria-disabled", "true");
+    await user.click(save);
+    expect(backend.requestsTo("PUT /api/ingredients/:key/note")).toHaveLength(0);
 
     await user.clear(box);
     await user.type(box, "Whole seeds keep longer.");
@@ -41,6 +46,177 @@ describe("IngredientPage", () => {
     expect(sent.path).toBe("/api/ingredients/cumin/note");
     expect(sent.body).toEqual({ text: "Whole seeds keep longer." });
     await waitFor(() => expect(backend.requestsTo("GET /api/ingredients/:key")).toHaveLength(2));
+    // The box starts again from the saved note, a new Save note with it.
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Note" })).toHaveValue("Whole seeds keep longer."));
+    expect(screen.getByRole("button", { name: "Save note" })).not.toBe(save);
+    expect(screen.getByRole("button", { name: "Save note" })).toHaveFocus();
+  });
+
+  it("says under the note box where the note is shown", async () => {
+    mockBackend({ "GET /api/ingredients/:key": cumin });
+    renderApp("/ingredients/cumin");
+
+    expect(await screen.findByRole("textbox", { name: "Note" })).toHaveAccessibleDescription(
+      "Shown as a (!) beside this ingredient in every recipe and on the grocery list.",
+    );
+  });
+
+  const stocked = { ...cumin, staple: { id: 7, name: "cumin", in_stock: true } };
+  const notPriced = { ...cumin, product: { status: "not_priced" as const, product: null } };
+  const automatic = { ...cumin, product: { ...cumin.product!, status: "auto" as const } };
+
+  it.each([
+    ["Keep stocked", "switch", "In stock", cumin, stocked, "POST /api/pantry", { id: 7, name: "cumin", in_stock: true }],
+    ["Stop keeping stocked", "button", "Keep stocked", stocked, cumin, "DELETE /api/pantry/:id", undefined],
+    ["Don’t price this", "button", "Back to automatic", cumin, notPriced, "PUT /api/pricing/match", undefined],
+    ["Back to automatic", "button", "Change product", cumin, automatic, "DELETE /api/pricing/match", undefined],
+  ])("keeps keyboard focus in its card after %s", async (pressed, role, name, before, after, route, answer) => {
+    let written = false;
+    mockBackend({
+      // The backend answers the write, and the reload returns the state after it.
+      "GET /api/ingredients/:key": () => (written ? after : before),
+      [route]: () => {
+        written = true;
+        return answer;
+      },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { name: "cumin" });
+
+    await user.click(screen.getByRole("button", { name: pressed }));
+
+    await waitFor(() => expect(screen.getByRole(role, { name })).toHaveFocus());
+  });
+
+  it("keeps keyboard focus on the In stock switch as it flips", async () => {
+    let inStock = true;
+    mockBackend({
+      "GET /api/ingredients/:key": () => ({ ...stocked, staple: { ...stocked.staple, in_stock: inStock } }),
+      "PUT /api/pantry/:id": ({ body }: MockRequest) => {
+        inStock = (body as { in_stock: boolean }).in_stock;
+        return { ...stocked.staple, in_stock: inStock };
+      },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    const toggle = await screen.findByRole("switch", { name: "In stock" });
+
+    await user.click(toggle);
+
+    await waitFor(() => expect(screen.getByRole("switch", { name: "In stock" })).not.toBeChecked());
+    expect(screen.getByRole("switch", { name: "In stock" })).toHaveFocus();
+  });
+
+  it("reports each card's failure in that card, and clears it when another action starts", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": cumin,
+      "POST /api/pantry": new HttpError(502, "The server is having a moment."),
+      "PUT /api/pricing/match": undefined,
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { name: "cumin" });
+
+    await user.click(screen.getByRole("button", { name: "Keep stocked" }));
+
+    const pantry = screen.getByRole("region", { name: "Pantry" });
+    const alert = await within(pantry).findByRole("alert");
+    expect(alert).toHaveTextContent("The server is having a moment.");
+    expect(alert.parentElement).toHaveClass("flex", "flex-col", "gap-3");
+    expect(alert.parentElement!.firstElementChild).toBe(alert);
+    expect(screen.getAllByRole("alert")).toEqual([alert]);
+
+    await user.click(screen.getByRole("button", { name: "Don’t price this" }));
+
+    await waitFor(() => expect(within(pantry).queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ["the note", "Note", "PUT /api/ingredients/:key/note", async (user: ReturnType<typeof renderApp>["user"]) => {
+      await user.type(screen.getByRole("textbox", { name: "Note" }), " Whole.");
+      await user.click(screen.getByRole("button", { name: "Save note" }));
+    }],
+    ["the store", "At your store", "DELETE /api/pricing/match", async (user: ReturnType<typeof renderApp>["user"]) => {
+      await user.click(screen.getByRole("button", { name: "Back to automatic" }));
+    }],
+    ["the food", "Nutrition", "PUT /api/nutrition/match", async (user: ReturnType<typeof renderApp>["user"]) => {
+      await user.click(screen.getByRole("button", { name: "It doesn’t count" }));
+    }],
+    ["reading the lines again", "Used in", "POST /api/recipe-ingredients/reread", async (user: ReturnType<typeof renderApp>["user"]) => {
+      await user.click(screen.getByRole("button", { name: "Read all 2 lines again" }));
+    }],
+    ["turning a suggestion down", "Might be the same as", "POST /api/ingredients/suggestions/dismiss", async (user: ReturnType<typeof renderApp>["user"]) => {
+      await user.click(screen.getByRole("button", { name: "Not the same" }));
+    }],
+  ])("reports a failure of %s first in its card", async (_, card, route, act) => {
+    mockBackend({
+      "GET /api/ingredients/:key": { ...cumin, suggestions: [mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })] },
+      [route]: new HttpError(502, "The server is having a moment."),
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { name: "cumin" });
+
+    await act(user);
+
+    const region = screen.getByRole("region", { name: card });
+    const alert = await within(region).findByRole("alert");
+    expect(alert).toHaveTextContent("The server is having a moment.");
+    expect(alert.parentElement!.firstElementChild).toBe(alert);
+    expect(screen.getAllByRole("alert")).toEqual([alert]);
+  });
+
+  it("reports a failed unmerge under the page's header", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": cumin,
+      "DELETE /api/ingredients/merges/:key": new HttpError(502, "The server is having a moment."),
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { name: "cumin" });
+
+    await user.click(screen.getByRole("button", { name: "Unmerge ground cumin" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Unmerge" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The server is having a moment.");
+    expect(alert.closest("section")).toBeNull();
+  });
+
+  it("keeps the ingredient on screen when a refresh fails", async () => {
+    let written = false;
+    mockBackend({
+      "GET /api/ingredients/:key": () => (written ? new HttpError(503, "The server is restarting.") : cumin),
+      "POST /api/pantry": () => {
+        written = true;
+        return { id: 7, name: "cumin", in_stock: true };
+      },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { name: "cumin" });
+
+    await user.click(screen.getByRole("button", { name: "Keep stocked" }));
+
+    expect(await screen.findByText(/Showing the last version that loaded/)).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Pantry" })).toBeInTheDocument();
+  });
+
+  it("lets a long product description and a long ingredient name wrap inside their card", async () => {
+    const long = "Supercalifragilisticexpialidociousflour";
+    mockBackend({
+      "GET /api/ingredients/:key": {
+        ...cumin,
+        merged: [{ key: "long", name: long }],
+        product: {
+          status: "picked",
+          product: itemPrice({ description: "Simple Truth Organic® Cage Free Large Brown Eggs Grade A 12 ct" }),
+        },
+      },
+    });
+    renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { name: "cumin" });
+
+    const name = screen.getByText(long);
+    expect(name).toHaveClass("wrap-anywhere");
+    const description = within(screen.getByRole("region", { name: "At your store" })).getByText(/Simple Truth/);
+    expect(description).toHaveClass("font-medium", "wrap-anywhere");
+    expect(description.parentElement).toHaveClass("min-w-0");
   });
 
   it("shows the ingredient whole: names, staple, product, food and lines", async () => {
@@ -153,6 +329,8 @@ describe("IngredientPage", () => {
 
     expect(await screen.findByRole("heading", { name: "Ingredients" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Staples/ })).toHaveAttribute("aria-pressed", "true");
+    // Focus lands on the view it went back to, not the page.
+    await waitFor(() => expect(screen.getByRole("button", { name: /Staples/ })).toHaveFocus());
     expect(screen.queryByText("No ingredient called that")).not.toBeInTheDocument();
     expect(backend.requestsTo("DELETE /api/pantry/:id")[0].path).toBe("/api/pantry/9");
   });

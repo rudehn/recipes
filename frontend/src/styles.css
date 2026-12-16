@@ -1622,17 +1622,6 @@ button.cook-duration:hover {
   resize: none;
 }
 
-.note-input {
-  width: 100%;
-  max-height: calc(10lh + 2 * var(--legacy-space-10) + 2px);
-  resize: none;
-}
-
-/* The note box fills its panel; the facts grid around it sizes to content. */
-.ingredient-note { justify-items: stretch; }
-
-.ingredient-note .fact-actions { justify-content: flex-start; }
-
 /* Narrow enough that a recipe's three numbers share one row on a 360px
    phone, where at 130px Servings dropped to a row of its own and stretched
    twice as wide as the two above it; "Cook (min)" still fits its label. */
@@ -4348,12 +4337,6 @@ body.has-install-hint .page {
 
 /* ---------- Pantry ---------- */
 
-.ingredient-layout { max-width: var(--legacy-width-compact); }
-
-.ingredient-layout section + section { margin-top: var(--legacy-space-16); }
-
-.also-called { color: var(--legacy-muted); margin: 0 0 var(--legacy-space-16); }
-
 /* Each thing at its own width: a grid stretches its items by default, which
    drew "Keep stocked" as a bar across the panel with its label at one end. */
 .ingredient-facts { display: grid; justify-items: start; gap: var(--legacy-space-12); }
@@ -4381,10 +4364,6 @@ body.has-install-hint .page {
 .ingredient-lines li { display: grid; gap: var(--legacy-space-2); }
 
 .ingredient-lines .recipe { color: var(--legacy-muted); font-size: var(--legacy-text-sm); }
-
-.merged-name { display: inline-flex; align-items: center; gap: var(--legacy-space-6); margin-right: var(--legacy-space-8); }
-
-.ingredient-merge { margin-top: var(--legacy-space-20); }
 
 .merge-preview { display: grid; gap: var(--legacy-space-12); }
 

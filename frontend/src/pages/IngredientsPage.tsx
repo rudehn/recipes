@@ -13,7 +13,7 @@ import {
 } from "@rudehn/ui";
 import { CircleCheck, Package } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { api, type IngredientSummary, type MergeSuggestion, type RecipeAttention } from "../api";
 import { CARD_LIST } from "../cardList";
@@ -114,6 +114,16 @@ export default function IngredientsPage() {
     return isView(asked) ? asked : storedView();
   });
   const [lookBy, setLookBy] = useState<LookBy>(storedLookBy);
+  // Sent here by an action that took away the page focus was on (a staple's
+  // own page, once it is no longer kept): focus goes to the view it landed
+  // in, once, then the request is dropped so a reload does not repeat it.
+  const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if ((location.state as { focus?: string } | null)?.focus !== "view") return;
+    refocus(() => viewSwitcher.current?.querySelector<HTMLElement>('[aria-pressed="true"]'));
+    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [location, navigate, refocus]);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
