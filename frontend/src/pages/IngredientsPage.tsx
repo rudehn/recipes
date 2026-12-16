@@ -712,20 +712,23 @@ function LookByIngredient({
   items: IngredientSummary[];
   counts: Record<LookFilter, number>;
 }) {
-  const [filter, setFilter] = useState<LookFilter>("all");
+  const [chosen, setChosen] = useState<LookFilter>("all");
   const [more, setMore] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const refocus = useRefocus();
 
   // Each filter starts at its first rows, as the list did.
   function choose(next: LookFilter) {
-    setFilter(next);
+    setChosen(next);
     setMore(false);
   }
   // A filter emptied by a fix since it was chosen is no longer offered, so
-  // it is let go: kept, a later problem of that kind would quietly narrow
-  // the list again.
-  if (filter !== "all" && counts[filter] === 0) choose("all");
+  // the list shows All, and the choice is let go: kept, a later problem of
+  // that kind would quietly narrow the list again.
+  const filter = counts[chosen] === 0 ? "all" : chosen;
+  useEffect(() => {
+    if (filter !== chosen) choose("all");
+  }, [filter, chosen]);
 
   if (counts.all === 0) {
     return (
