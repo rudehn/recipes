@@ -376,19 +376,22 @@ export default function IngredientsPage() {
                   </Card>
                 )}
               </div>
-              <StaplesCard
-                staples={stapleItems}
-                error={staples.error}
-                marked={marked}
-                headingRef={staplesHeading}
-                inStockRef={inStockHeading}
-                undoRef={undoButton}
-                keepControl={keepStockControl}
-                onRestock={restock}
-                onRunOut={runOut}
-                onUndo={undoRunOut}
-                onAdd={addStaple}
-              />
+              {/* The board's aside: the staples sit beside the page's work. */}
+              <aside className="min-w-0">
+                <StaplesCard
+                  staples={stapleItems}
+                  error={staples.error}
+                  marked={marked}
+                  headingRef={staplesHeading}
+                  inStockRef={inStockHeading}
+                  undoRef={undoButton}
+                  keepControl={keepStockControl}
+                  onRestock={restock}
+                  onRunOut={runOut}
+                  onUndo={undoRunOut}
+                  onAdd={addStaple}
+                />
+              </aside>
             </div>
 
             {/* Each Show button stands out by its fill's inset, as a row's

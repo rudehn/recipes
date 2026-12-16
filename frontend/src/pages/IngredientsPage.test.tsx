@@ -74,6 +74,15 @@ describe("IngredientsPage: staples", () => {
     ).toBeInTheDocument();
   });
 
+  it("stands the staples in the page's aside, beside what needs a look", async () => {
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
+    renderApp("/ingredients");
+
+    const aside = await screen.findByRole("complementary");
+    expect(within(aside).getByRole("region", { name: "Staples" })).toBeInTheDocument();
+    expect(within(aside).queryByRole("region", { name: "Needs a look" })).not.toBeInTheDocument();
+  });
+
   it("lists out of stock first, with In stock on each", async () => {
     mockBackend({
       "GET /api/ingredients": ingredientList(staple("rice", false), staple("olive oil"), staple("coffee", false)),
