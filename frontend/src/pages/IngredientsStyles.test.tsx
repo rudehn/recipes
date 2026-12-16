@@ -199,6 +199,16 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
     expectNoBrowserMargins(main);
   });
 
+  it("wraps the filters onto a second row inside their track, rather than over the line below", async () => {
+    mockBackend({ "GET /api/ingredients": looking });
+    renderApp("/ingredients");
+
+    // The track is a control's height, so wrapped filters fell out of it.
+    const filters = await screen.findByRole("group", { name: "Show" });
+    expect(filters).toHaveClass("flex-wrap", "h-auto", "*:h-(--control-height-compact)");
+    expect(filters).not.toHaveClass("h-(--control-height-compact)");
+  });
+
   it("lays a row out by the room its card has, not by the window's", async () => {
     mockBackend({ "GET /api/ingredients": looking });
     renderApp("/ingredients");

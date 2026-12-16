@@ -747,10 +747,13 @@ function LookByIngredient({
   // staples a window just past a phone's leaves the card a phone's width.
   return (
     <div className="@container flex flex-col gap-3">
+      {/* The track is a control's height, which wrapped filters fall out of
+          on a narrow card: it grows by a row instead, each filter keeping
+          its own height. */}
       <ToggleGroup
         label="Show"
         size="sm"
-        className="flex-wrap"
+        className="h-auto flex-wrap *:h-(--control-height-compact)"
         value={filter}
         onValueChange={choose}
         options={LOOK_FILTERS.filter((f) => f === "all" || counts[f] > 0).map((f) => ({
