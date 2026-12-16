@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { PHONE, below } from "./layout";
+import { classNamesIn } from "./test/screenStyles";
 
 const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
 
@@ -207,30 +208,17 @@ describe("the Recipes page controls", () => {
 });
 
 /**
- * The Ingredients switcher on a phone. In the phone's equal thirds, "Needs a
- * look 47" broke over two lines beside an "All 107" with room to spare, and
- * the control stopped short of the row's end. Each option sized to its label
- * fits all three on one line, which only a laid-out page can show.
+ * The Ingredients page's old rules, gone with the markup that used them: the
+ * switchers fill a phone's row through the design system's ToggleGroup
+ * `fill`, and the frame and staples are drawn in Tailwind.
  */
-describe("the Ingredients switcher on a phone", () => {
-  const rule = (selector: string) => {
-    const match = new RegExp(`(?:^|[\\s}])${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`).exec(
-      mediaBlock(below(PHONE)),
-    );
-    expect(match, `the phone block has no ${selector} rule`).not.toBeNull();
-    return match![1];
-  };
-
-  it("takes the whole row", () => {
-    expect(rule(".ingredients-controls .ingredients-switcher")).toMatch(/flex-basis:\s*100%/);
-  });
-
-  it("sizes each option by its label rather than in equal thirds", () => {
-    expect(rule(".ingredients-switcher > button")).toMatch(/flex:\s*1 1 auto/);
-  });
-
+describe("the Ingredients page's old rules", () => {
   it("has no rule left for the old segmented track", () => {
     expect(css).not.toMatch(/\.segmented\b/);
+  });
+
+  it("has no rule left for the Ingredients frame or its staples", () => {
+    expect(css).not.toMatch(/\.(ingredients-layout|ingredients-controls|ingredients-switcher|pantry-add|pantry-item|searchbar|page-note)\b/);
   });
 });
 
@@ -286,26 +274,13 @@ describe("the phone's edges", () => {
 });
 
 /**
- * Needs a look, by recipe: a card per recipe, the recipe on the left and its
- * lines on the right. When the right-hand block was as wide as its longest
- * line, every card's lines started somewhere else and the list read ragged -
- * visible only laid out, so what is assertable is that the split is the
- * card's, not the content's.
+ * Needs a look, by recipe, is drawn by RecipeAttentionList's own Tailwind
+ * classes, a card per recipe split at the same place in every card; the old
+ * stylesheet keeps nothing of it.
  */
 describe("Needs a look's recipe cards", () => {
-  const rule = (selector: string) =>
-    new RegExp(`(?:^|\\n)${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
-
-  it("splits every card at the same place, whatever its lines say", () => {
-    expect(rule(".attention-recipe")).toMatch(/display:\s*grid/);
-    expect(rule(".attention-recipe")).toMatch(
-      /grid-template-columns:\s*minmax\(0,\s*\d+fr\)\s+minmax\(0,\s*\d+fr\)/,
-    );
-  });
-
-  it("lets no right-hand block size itself to its content", () => {
-    expect(rule(".attention-groups"), ".attention-groups has no rule").not.toBe("");
-    expect(rule(".attention-groups")).not.toMatch(/max-width|flex:\s*none/);
+  it("has no rule left for Needs a look's recipe cards", () => {
+    expect(classNamesIn(css).filter((name) => name.startsWith("attention-"))).toEqual([]);
   });
 });
 
@@ -325,24 +300,13 @@ describe("the ingredient list", () => {
 });
 
 /**
- * A row on the Ingredients page, in All and Needs a look. It once shared
- * .ingredient-row with the recipe form, whose row is a grid of amount, unit,
- * name and delete button - so a name sat in the 90px amount column on a
- * laptop and under its own tags on a phone. jsdom lays out neither, so what
- * is assertable is that the two rows no longer share a class.
+ * A row on the Ingredients page, in All and Needs a look, and a suggested
+ * merge on both Ingredients pages: drawn in Tailwind in a card's list, so no
+ * rule of the old sheet is left for them.
  */
 describe("a row on the Ingredients page", () => {
-  const page = readFileSync(resolve(process.cwd(), "src/pages/IngredientsPage.tsx"), "utf8");
-
-  it("has a class of its own rather than the recipe form's row", () => {
-    expect(page).not.toMatch(/className="ingredient-row"/);
-    expect(page).toMatch(/className="ingredient-entry"/);
-  });
-
-  it("is a stack, with no columns of its own", () => {
-    const rules = [...css.matchAll(/(?:^|\n)\s*\.ingredient-entry\s*\{([^}]*)\}/g)];
-    expect(rules.length).toBeGreaterThan(0);
-    for (const [, body] of rules) expect(body).not.toMatch(/grid-template/);
+  it("has no rule left for the All and Needs a look rows", () => {
+    expect(css).not.toMatch(/\.(ingredient-entry|ingredient-group|suggestion-row|suggestions-card)\b/);
   });
 });
 
@@ -402,70 +366,19 @@ describe("a tap", () => {
 });
 
 /**
- * A dialog that says something rather than listing things - the merge
- * preview, the lines read again, the unmerge question. The dialog itself has
- * no padding, because its lists run to its edges, so words put straight into
- * it touched both sides of a phone's sheet. They go in a body on the
- * header's edges, which on a phone also keeps its answers clear of the home
- * indicator.
- */
-/**
- * An ingredient's page lays each panel out as a grid, and a grid stretches
- * what it holds: "Keep stocked" and "Stop keeping stocked" were drawn as
- * bars across the panel with their labels at one end.
+ * An ingredient's panels, and the merge preview and unmerge question in
+ * their dialogs, are drawn in Tailwind and the design system, so no rule of
+ * the old sheet is left for them.
  */
 describe("an ingredient's panels", () => {
-  it("leave each button at its own width", () => {
-    expect(css).toMatch(/\.ingredient-facts\s*\{[^}]*justify-items:\s*start/);
+  it("has no rule left for an ingredient's facts, lines or fixer", () => {
+    for (const name of ["ingredient-facts", "fact", "ingredient-foods", "ingredient-lines", "line-fixer", "source-line", "reread-list"]) {
+      expect(css, name).not.toMatch(new RegExp(`\\.${name}(?![\\w-])`));
+    }
   });
 
-  it("give a line's name the whole width on a phone, above its amount", () => {
-    // In three fifths of a phone's width "black beans, drained and rinsed"
-    // read "black beans, drained a", and the name is what a fix is checking.
-    const phone = mediaBlock(below(PHONE));
-    expect(phone).toMatch(/\.line-fixer-fields\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) minmax\(0, 1fr\)/);
-    expect(phone).toMatch(/\.line-fixer-fields > :nth-child\(3\)\s*\{[^}]*grid-area:\s*1 \/ 1 \/ 2 \/ 3/);
-    // The phone's rule wins only if the one it overrides comes first; these
-    // rules once sat at the end of the file, where they beat it.
-    expect(css.search(/\n\.line-fixer-fields\s*\{/)).toBeLessThan(css.indexOf(`@media ${below(PHONE)} {`));
-  });
-
-  it("say a line read again is unchanged more quietly than the line that changed", () => {
-    // Written as a bare "muted" class, which is only styled inside a panel's
-    // facts, it came out in full ink beside the muted line it was about.
-    expect(css).toMatch(/\.reread-list \.unchanged\s*\{[^}]*color:\s*var\(--legacy-muted\)/);
-  });
-
-  it("underline each recipe line, which opens the recipe at it", () => {
-    // In plain ink the line read as text that happened to have a Fix button.
-    expect(css).toMatch(/\.ingredient-lines \.line a\s*\{[^}]*text-decoration:\s*underline/);
-  });
-
-  /**
-   * The suggested merges are the list page's rows, which are inset and
-   * ruled off; in a card that started them a step in from the heading and
-   * left a stray rule just inside the card's bottom edge.
-   */
-  it("hold the suggested merges on their own edges, with no rule under the last", () => {
-    expect(css).toMatch(/\.suggestions-card \.suggestion-row\s*\{[^}]*padding-inline:\s*0/);
-    // The first question, not the card body's first child: the heading's
-    // sentence can come before it.
-    expect(css).toMatch(
-      /\.suggestions-card \.suggestion-row:nth-child\(1 of \.suggestion-row\)\s*\{[^}]*padding-top:\s*0/,
-    );
-    expect(css).toMatch(/\.suggestions-card \.suggestion-row:last-child\s*\{[^}]*border-bottom:\s*none/);
-  });
-
-  /**
-   * A merge question's answers are control-height rows 8px apart, so the
-   * plain 8px between the list's items put the next question as close to
-   * the last answer as the answers are to each other, and it floated
-   * between two groups instead of heading its own.
-   */
-  it("stand each merge question off the answers above it, further than its answers stand apart", () => {
-    expect(css).toMatch(
-      /\.merge-changes > li:has\(\[role="radiogroup"\]\)\s*\{[^}]*margin-top:\s*var\(--legacy-space-20\)/,
-    );
+  it("has no rule left for the merge preview", () => {
+    expect(css).not.toMatch(/\.merge-/);
   });
 });
 

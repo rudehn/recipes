@@ -12,8 +12,9 @@ describe("TimeChips", () => {
     render(<TimeChips recipe={{ prep_minutes: 10, cook_minutes: 20, servings: 4 }} />);
 
     // The clock is drawn, not read: the time says "30 min" aloud.
-    const time = screen.getByText("30 min");
-    expect(time.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    // The badge's label sits in its own span, so the icon is beside it in the badge.
+    const badge = screen.getByText("30 min").parentElement;
+    expect(badge?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByText("Serves 4")).toBeInTheDocument();
   });
 

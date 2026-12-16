@@ -1,5 +1,5 @@
 import { Alert, Button, Dialog, DialogClose, Input, RadioGroup } from "@rudehn/ui";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useCallback, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -38,6 +38,7 @@ export function MergeDialog({
   pair,
   onMerged,
   onClose,
+  finalFocus,
   open = true,
   onOpenChangeComplete,
 }: DialogPresence & {
@@ -47,6 +48,11 @@ export function MergeDialog({
   pair?: readonly [string, string];
   onMerged: (merged: Merged) => void;
   onClose: () => void;
+  /**
+   * Where focus goes as the dialog closes, for when a merge has removed
+   * the control that opened it; by default, back to that control.
+   */
+  finalFocus?: ComponentProps<typeof Dialog>["finalFocus"];
 }) {
   const [chosen, setChosen] = useState<readonly [string, string] | null>(pair ?? null);
   const [query, setQuery] = useState("");
@@ -76,11 +82,19 @@ export function MergeDialog({
         if (!next) onClose();
       }}
       initialFocus={chosen ? undefined : searchBox}
+      finalFocus={finalFocus}
       footer={
         merge.preview && (
           <>
             <DialogClose render={<Button variant="outline">Cancel</Button>} />
-            <Button variant="primary" onClick={merge.run} disabled={!merge.ready || merge.merging}>
+            {/* Not ready until each question is answered, with focus on an
+                answer; while it merges it keeps focus, so it is not disabled. */}
+            <Button
+              variant="primary"
+              onClick={merge.run}
+              disabled={!merge.ready}
+              aria-disabled={merge.merging || undefined}
+            >
               Merge
             </Button>
           </>
@@ -137,7 +151,7 @@ function useMerge(pair: readonly [string, string] | null, onMerged: (merged: Mer
   const ready = preview !== null && preview.needs.every((need) => state.choices[need] !== undefined);
 
   async function run() {
-    if (!pair || !preview) return;
+    if (!pair || !preview || state.merging) return;
     const [from, to] = pair;
     setState((s) => ({ ...s, merging: true, failure: null }));
     try {
@@ -185,20 +199,22 @@ function MergePreviewPanel({ merge, onSwap }: { merge: Merge; onSwap: () => void
   const { preview, choices, setChoices } = merge;
 
   if (merge.error) return <Alert variant="destructive" className="max-w-none">{merge.error}</Alert>;
-  if (!preview) return <p className="modal-note">Looking…</p>;
+  if (!preview) return <p className="m-0 text-sm text-muted-foreground">Looking…</p>;
 
   return (
-    <div className="merge-preview">
-      <div className="merge-head">
-        <p className="merge-title">
+    <div className="flex flex-col gap-3">
+      {/* The question and the way to turn it round, on one line while they fit. */}
+      <div className="flex items-center justify-between gap-3">
+        <p className="m-0 min-w-0 font-medium wrap-anywhere">
           Merge {preview.from_name} into {preview.to_name}
         </p>
-        <Button variant="outline" size="sm" onClick={onSwap}>
+        <Button className="shrink-0" variant="outline" size="sm" onClick={onSwap}>
           Swap
         </Button>
       </div>
 
-      <ul className="merge-changes">
+      {/* Recipe titles and product descriptions wrap inside the dialog, however long a word. */}
+      <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm wrap-anywhere">
         {preview.recipes.length > 0 && (
           <li>
             {preview.recipes.map((r) => r.title).join(", ")}{" "}
@@ -264,12 +280,13 @@ function ConflictLine<T>({
             ["from", `${preview.from_name}’s`],
             ["to", `${preview.to_name}’s`],
           ];
-    // The question opens the item, so the item's bullet sits beside it: a
-    // fieldset's legend is drawn outside the item's first line, which put
-    // the bullet beside the first answer instead. Uncontrolled: a new
+    // The question opens the item: a fieldset's legend is drawn outside the
+    // item's first line. Its answers are control-height rows 8px apart, so
+    // at the list's own 8px the question would float between two groups;
+    // further off what is above it, it heads its own. Uncontrolled: a new
     // direction remounts the panel, and its answers start empty with it.
     return (
-      <li>
+      <li className="mt-5">
         <RadioGroup
           label={`Which ${need} to keep?`}
           options={options.map(([value, text]) => ({ value, label: text }))}

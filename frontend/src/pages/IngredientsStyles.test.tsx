@@ -1,0 +1,276 @@
+/**
+ * The Ingredients page drawn in Tailwind and the design system, view by view.
+ *
+ * Each moved view renders no class the old stylesheet still draws, past the
+ * page frame's own header, and sets its own box on every paragraph and list,
+ * since preflight is off. Every view has moved; the allow-list is what is
+ * left, each owned elsewhere: the page frame's header (until Phase 9) and,
+ * in All, NoteBadge's mark, which other screens still draw.
+ */
+
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { HttpError, mockBackend, type Routes } from "../test/backend";
+import { ingredientList, ingredientSummary, mergeSuggestion, recipeSummary, staple } from "../test/fixtures";
+import { renderApp } from "../test/render";
+import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+
+describe("the Staples view", () => {
+  const stocked = ingredientList(staple("rice", false), staple("salt"));
+
+  it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
+    [
+      "staples to restock and in stock",
+      { "GET /api/ingredients": stocked },
+      () => screen.findByRole("region", { name: "In stock" }),
+    ],
+    ["no staples", { "GET /api/ingredients": ingredientList() }, () => screen.findByRole("heading", { name: "No staples yet" })],
+    [
+      "a search that finds none",
+      { "GET /api/ingredients": stocked },
+      async (user) => {
+        await user.type(await screen.findByRole("searchbox", { name: "Search ingredients" }), "zzz");
+        return screen.findByText("No ingredients match “zzz”.");
+      },
+    ],
+    [
+      "a failed switch",
+      {
+        "GET /api/ingredients": stocked,
+        "PUT /api/pantry/:id": new HttpError(502, "The server is having a moment."),
+      },
+      async (user) => {
+        await user.click(await screen.findByRole("switch", { name: "salt in stock" }));
+        return screen.findByRole("alert");
+      },
+    ],
+  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+    mockBackend(routes);
+    const { user } = renderApp("/ingredients");
+    await reach(user);
+
+    const main = screen.getByRole("main");
+    expect(oldClassesIn(main)).toEqual(["page-header"]);
+    expectNoBrowserMargins(main);
+  });
+
+  it("closes each group's card at the card's own padding", async () => {
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("flour"), staple("rice"), staple("salt")) });
+    renderApp("/ingredients");
+
+    const rows = within(await screen.findByRole("region", { name: "In stock" })).getAllByRole("listitem");
+    expect(rows.at(-1)).toHaveClass("last:pb-0");
+    expect(rows[0]).toHaveClass("first:pt-0");
+  });
+});
+
+describe("the All view", () => {
+  const cumin = ingredientSummary({
+    key: "cumin",
+    name: "cumin",
+    note: "Toast it first.",
+    product: { status: "no_match", product: null },
+    problems: ["no_match", "merge"],
+  });
+  const all = ingredientList(cumin, ingredientSummary({ key: "rice", name: "rice" }), staple("salt"));
+
+  it.each<[string, string[], (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
+    [
+      "three ingredients, one with a note and two problems",
+      // The note's mark is NoteBadge's, which other screens still draw.
+      ["note-mark", "page-header"],
+      () => screen.findByRole("region", { name: "All ingredients" }),
+    ],
+    [
+      "a search that finds none",
+      ["page-header"],
+      async (user) => {
+        await user.type(await screen.findByRole("searchbox", { name: "Search ingredients" }), "zzz");
+        return screen.findByText("No ingredients match “zzz”.");
+      },
+    ],
+  ])("draws with no old class but the note's mark, and no browser margins, with %s", async (_, owned, reach) => {
+    mockBackend({ "GET /api/ingredients": all });
+    const { user } = renderApp("/ingredients?view=all");
+    await reach(user);
+
+    const main = screen.getByRole("main");
+    expect(oldClassesIn(main)).toEqual(owned);
+    expectNoBrowserMargins(main);
+  });
+});
+
+describe("a row in All and Needs a look", () => {
+  it("reaches into the card's padding by its fill's inset at the list's two ends", async () => {
+    const a = ingredientSummary({ key: "a", name: "a" });
+    mockBackend({ "GET /api/ingredients": ingredientList(a, ingredientSummary({ key: "b", name: "b" })) });
+    renderApp("/ingredients?view=all");
+
+    const rows = within(await screen.findByRole("region", { name: "All ingredients" })).getAllByRole("listitem");
+    // The link's -mx-2 px-2 py-2 fill sits 8px in from the card's sides; so
+    // it does above the first row and below the last, with their text 16px in.
+    expect(rows[0]).toHaveClass("first:-mt-2", "first:pt-0");
+    expect(rows.at(-1)).toHaveClass("last:-mb-2", "last:pb-0");
+  });
+
+  it("rings a focused row at its fill's edge, clear of the rules between rows", async () => {
+    mockBackend({ "GET /api/ingredients": ingredientList(ingredientSummary({ key: "a", name: "a" })) });
+    renderApp("/ingredients?view=all");
+
+    // A row's py-1 is all the room past its fill; a ring set off by 2px
+    // more than that drew over the rules above and below.
+    const row = await screen.findByRole("link", { name: "a" });
+    expect(row).toHaveClass("focus-visible:outline-offset-0");
+    expect(row).not.toHaveClass("focus-visible:outline-offset-2");
+  });
+});
+
+describe("Needs a look, by ingredient", () => {
+  const fries = ingredientSummary({
+    key: "waffle-fries",
+    name: "waffle fries",
+    product: { status: "no_match", product: null },
+    food: { status: "none", food: null },
+    problems: ["no_match", "no_food", "fix_line"],
+  });
+  const cumin = ingredientSummary({ key: "cumin", name: "cumin", problems: ["merge"] });
+  const ground = ingredientSummary({ key: "ground-cumin", name: "ground cumin", problems: ["merge"] });
+  const looking = {
+    ingredients: [cumin, ground, fries],
+    suggestions: [mergeSuggestion(), mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })],
+  };
+
+  it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
+    [
+      "suggestions and all three groups",
+      { "GET /api/ingredients": looking },
+      () => screen.findByRole("region", { name: "Recipe lines to fix" }),
+    ],
+    [
+      "nothing to look at",
+      { "GET /api/ingredients": ingredientList(ingredientSummary()) },
+      () => screen.findByRole("heading", { name: "Nothing needs a look" }),
+    ],
+    [
+      "a dismissal refused",
+      {
+        "GET /api/ingredients": looking,
+        "POST /api/ingredients/suggestions/dismiss": new HttpError(502, "The server is having a moment."),
+      },
+      async (user) => {
+        await user.click((await screen.findAllByRole("button", { name: "Not the same" }))[0]);
+        return screen.findByRole("alert");
+      },
+    ],
+  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+    mockBackend(routes);
+    const { user } = renderApp("/ingredients?view=look");
+    await reach(user);
+
+    const main = screen.getByRole("main");
+    expect(oldClassesIn(main)).toEqual(["page-header"]);
+    expectNoBrowserMargins(main);
+  });
+});
+
+describe("Needs a look, by recipe", () => {
+  const fries = ingredientSummary({
+    key: "waffle-fries",
+    name: "waffle fries",
+    product: { status: "no_match", product: null },
+    problems: ["no_match"],
+  });
+  const entries = [
+    {
+      recipe: recipeSummary({ id: 7, title: "Weeknight chicken curry" }),
+      issues: [
+        { ingredient_id: 21, name: "paprica", issue: "no_match", affects: ["price"] },
+        { ingredient_id: 22, name: "can black beans", issue: "unweighable", affects: ["nutrition"] },
+      ],
+      no_servings: false,
+    },
+    {
+      recipe: recipeSummary({ id: 8, title: "Banana bread" }),
+      issues: [{ ingredient_id: 31, name: "ripe bananas", issue: "amount_in_name", affects: ["price", "nutrition"] }],
+      no_servings: true,
+    },
+  ];
+
+  it.each<[string, Routes, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
+    [
+      "two recipes",
+      { "GET /api/ingredients": ingredientList(fries), "GET /api/recipes/attention": entries },
+      () => screen.findByRole("article", { name: "Banana bread" }),
+    ],
+    [
+      "none to look at",
+      { "GET /api/ingredients": ingredientList(fries), "GET /api/recipes/attention": [] },
+      () => screen.findByRole("heading", { name: "Nothing needs a look" }),
+    ],
+    [
+      "a search that finds none",
+      { "GET /api/ingredients": ingredientList(fries), "GET /api/recipes/attention": entries },
+      async (user) => {
+        await screen.findByRole("article", { name: "Banana bread" });
+        await user.type(screen.getByRole("searchbox", { name: "Search ingredients" }), "zzz");
+        return screen.findByText("No recipes match “zzz”.");
+      },
+    ],
+    [
+      "a failed load",
+      {
+        "GET /api/ingredients": ingredientList(fries),
+        "GET /api/recipes/attention": new HttpError(502, "The server is having a moment."),
+      },
+      () => screen.findByRole("alert"),
+    ],
+  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+    localStorage.setItem("ingredients-look-by", "recipe");
+    mockBackend(routes);
+    const { user } = renderApp("/ingredients?view=look");
+    await reach(user);
+
+    const main = screen.getByRole("main");
+    expect(oldClassesIn(main)).toEqual(["page-header"]);
+    expectNoBrowserMargins(main);
+  });
+});
+
+describe("the Ingredients page", () => {
+  const cumin = ingredientSummary({ key: "cumin", name: "cumin", note: "Toast it first.", problems: ["merge"] });
+  const ground = ingredientSummary({ key: "ground-cumin", name: "ground cumin", problems: ["merge"] });
+  const fries = ingredientSummary({
+    key: "waffle-fries",
+    name: "waffle fries",
+    product: { status: "no_match", product: null },
+    food: { status: "none", food: null },
+    problems: ["no_match", "no_food", "fix_line"],
+  });
+
+  const curry = recipeSummary({ id: 7, title: "Weeknight chicken curry" });
+
+  // What is left is owned elsewhere: the page frame's header (until Phase 9) and NoteBadge's mark.
+  it.each([
+    // The note's mark is NoteBadge's, which other screens still draw.
+    ["All", "/ingredients?view=all", "ingredient", ["note-mark", "page-header"]],
+    ["Needs a look, by ingredient", "/ingredients?view=look", "ingredient", ["page-header"]],
+    ["Needs a look, by recipe", "/ingredients?view=look", "recipe", ["page-header"]],
+  ])("renders no old class but the ones its unmoved parts still own, in %s", async (_, path, lookBy, owned) => {
+    localStorage.setItem("ingredients-look-by", lookBy);
+    mockBackend({
+      "GET /api/ingredients": { ingredients: [cumin, staple("flour"), ground, fries], suggestions: [mergeSuggestion()] },
+      "GET /api/recipes/attention": [
+        {
+          recipe: curry,
+          issues: [{ ingredient_id: 21, name: "waffle fries", issue: "no_match", affects: ["price"] }],
+          no_servings: false,
+        },
+      ],
+    });
+    renderApp(path);
+    await screen.findAllByRole("link", { name: /waffle fries/ });
+
+    expect(oldClassesIn(screen.getByRole("main"))).toEqual(owned);
+  });
+});

@@ -7,15 +7,19 @@
  * from there.
  */
 
-import type { IngredientProblem, IngredientSummary } from "./api";
+import type { IngredientProblem, IngredientSummary, MergeSuggestion } from "./api";
 import { ISSUE_LABELS } from "./issues";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
+/** How many recipes use an ingredient: "no recipes", "1 recipe", "3 recipes". */
+export function recipeCount(count: number): string {
+  return count === 0 ? "no recipes" : `${count} recipe${count === 1 ? "" : "s"}`;
+}
+
 /** The muted line under a name: its recipes, its standing at the store, its food. */
 export function summaryLine(item: IngredientSummary): string {
-  const count = item.recipe_count;
-  const parts = [count === 0 ? "no recipes" : `${count} recipe${count === 1 ? "" : "s"}`];
+  const parts = [recipeCount(item.recipe_count)];
 
   const standing = item.product;
   if (standing) {
@@ -37,8 +41,13 @@ export function summaryLine(item: IngredientSummary): string {
   const food = item.food.status;
   const missing = food === "none" || item.problems.includes("no_food");
   parts.push(missing ? ISSUE_LABELS.no_food : food === "skipped" ? "doesn't count" : "counted");
-  return parts.join(" · ");
+  // A no-break space before each dot keeps it with the part before it, so a
+  // wrapped line never starts "· counted".
+  return parts.join("\u00a0· ");
 }
+
+/** A suggested merge's identity among the others: its row's key, and how its "Not the same" is found. */
+export const suggestionKey = (s: MergeSuggestion) => `${s.from_key}|${s.to_key}`;
 
 export const PROBLEM_LABELS: Record<IngredientProblem, string> = {
   merge: "might be a duplicate",

@@ -1,0 +1,302 @@
+/**
+ * An ingredient's page drawn in Tailwind and the design system, card by card.
+ *
+ * Each moved card renders no class the old stylesheet still draws, and sets
+ * its own box on every paragraph and list, since preflight is off. Every
+ * card has moved; the page-wide allow-list is what is left, the page frame's
+ * own header, which moves in Phase 9.
+ */
+
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import type { IngredientDetail, MergePreview } from "../api";
+import { HttpError, mockBackend, type Routes } from "../test/backend";
+import { ingredientDetail, ingredientLine, ingredientSummary, itemPrice, mergeSuggestion } from "../test/fixtures";
+import { renderApp, type Route } from "../test/render";
+import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+
+type User = ReturnType<typeof renderApp>["user"];
+
+const cumin: IngredientDetail = ingredientDetail({
+  key: "cumin",
+  name: "cumin",
+  note: "Toast it first.",
+  also_called: ["ground cumin", "cumin powder"],
+  merged: [
+    { key: "ground-cumin", name: "ground cumin" },
+    { key: "cumin-powder", name: "cumin powder" },
+  ],
+  recipe_count: 2,
+  staple: { id: 7, name: "cumin", in_stock: true },
+  lines: [
+    ingredientLine({ ingredient_id: 11, recipe_id: 4, recipe_title: "Chili", name: "ground cumin", quantity: 2, unit: "tsp" }),
+    ingredientLine({ ingredient_id: 12, recipe_id: 5, recipe_title: "Salsa", name: "cumin", quantity: 0.75, unit: "tsp" }),
+  ],
+  product: {
+    status: "picked",
+    product: itemPrice({ description: "Simple Truth Organic® Cage Free Large Brown Eggs Grade A 12 ct" }),
+  },
+});
+
+const merged = { merged: { fromKey: "ground-cumin", fromName: "ground cumin", toKey: "cumin", toName: "cumin" } };
+
+describe("the ingredient page's frame and first cards", () => {
+  it.each<[string, Routes, Route, (user: User) => Promise<unknown>]>([
+    [
+      "a staple with a note, two merged names and a picked product",
+      { "GET /api/ingredients/:key": cumin },
+      "/ingredients/cumin",
+      () => screen.findByRole("region", { name: "At your store" }),
+    ],
+    [
+      "no staple, pricing off",
+      { "GET /api/ingredients/:key": { ...cumin, staple: null, product: null, note: null, merged: [] } },
+      "/ingredients/cumin",
+      () => screen.findByRole("button", { name: "Keep stocked" }),
+    ],
+    [
+      "a product not priced",
+      { "GET /api/ingredients/:key": { ...cumin, product: { status: "not_priced", product: null } } },
+      "/ingredients/cumin",
+      () => screen.findByText("Not priced, by your choice"),
+    ],
+    [
+      "the merged banner and a refresh that failed",
+      {
+        "GET /api/ingredients/:key": (() => {
+          let loads = 0;
+          return () => (loads++ === 0 ? cumin : new HttpError(503, "The server is restarting."));
+        })(),
+        "PUT /api/pantry/:id": { ...cumin.staple, in_stock: false },
+      },
+      { pathname: "/ingredients/cumin", state: merged },
+      async (user) => {
+        await screen.findByText(/Merged ground cumin into cumin/);
+        await user.click(screen.getByRole("switch", { name: "In stock" }));
+        return screen.findByText(/Showing the last version that loaded/);
+      },
+    ],
+    [
+      "a pantry change refused",
+      {
+        "GET /api/ingredients/:key": cumin,
+        "DELETE /api/pantry/:id": new HttpError(502, "The server is having a moment."),
+      },
+      "/ingredients/cumin",
+      async (user) => {
+        await user.click(await screen.findByRole("button", { name: "Stop keeping stocked" }));
+        return screen.findByRole("alert");
+      },
+    ],
+  ])("draws the Note, Pantry and store cards with no old class, and no browser margins, with %s", async (_, routes, route, reach) => {
+    mockBackend(routes);
+    const { user } = renderApp(route);
+    await reach(user);
+
+    // The note is on every ingredient's page, so the loop below always checks something.
+    expect(screen.getByRole("region", { name: "Note" })).toBeInTheDocument();
+    for (const name of ["Note", "Pantry", "At your store"]) {
+      const card = screen.queryByRole("region", { name });
+      if (!card) continue;
+      expect(oldClassesIn(card)).toEqual([]);
+      expectNoBrowserMargins(card);
+    }
+  });
+});
+
+const rawRice = { fdc_id: 168877, description: "Rice, white, long-grain, raw", category: "Grains", per_100g: { kcal: 365, protein_g: 7, fat_g: 1, carbs_g: 80, sodium_mg: 5 } };
+
+const rice: IngredientDetail = ingredientDetail({
+  key: "rice",
+  name: "Rice",
+  foods: [
+    { key: "rice", state: null, line_count: 1, status: "picked", food: rawRice },
+    { key: "cooked-rice", state: "cooked", line_count: 0, status: "none", food: null },
+  ],
+  lines: [
+    ingredientLine({ ingredient_id: 21, recipe_title: "The " + "Longest".repeat(6) + " Weeknight Chicken Curry", name: "rice", issue: "no_amount", quantity: null, unit: null }),
+    ingredientLine({ ingredient_id: 22, recipe_title: "Fried rice", name: "Supercalifragilisticexpialidociousricegrain", source_line: "2 cups day-old rice" }),
+  ],
+});
+
+/** The Nutrition and Used in cards, which every ingredient's page has. */
+function nutritionAndUsedIn() {
+  const cards = ["Nutrition", "Used in"].map((name) => screen.getByRole("region", { name }));
+  expect(cards).toHaveLength(2);
+  return cards;
+}
+
+describe("the Nutrition and Used in cards", () => {
+  it.each<[string, IngredientDetail, (user: User) => Promise<unknown>]>([
+    ["one food", cumin, async () => {}],
+    ["a food and a cooked food, one picked and one unused, and lines with and without issues", rice, async () => {}],
+    [
+      "a fixer open with the website's line and a refused quantity",
+      rice,
+      async (user) => {
+        await user.click(screen.getAllByRole("button", { name: "Fix" })[1]);
+        await user.type(screen.getByRole("textbox", { name: "Quantity" }), "lots");
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        return screen.findByText("Quantities are numbers or fractions like 1 1/2.");
+      },
+    ],
+    ["no lines (a staple only)", { ...cumin, lines: [], recipe_count: 0 }, () => screen.findByText(/No recipe uses it/)],
+  ])("draws with no old class, and no browser margins, with %s", async (_, detail, reach) => {
+    mockBackend({ "GET /api/ingredients/:key": detail });
+    const { user } = renderApp(`/ingredients/${detail.key}`);
+    await screen.findByRole("region", { name: "Used in" });
+    await reach(user);
+
+    for (const card of nutritionAndUsedIn()) {
+      expect(oldClassesIn(card)).toEqual([]);
+      expectNoBrowserMargins(card);
+    }
+  });
+});
+
+describe("the read-again dialog", () => {
+  it("draws with no old class, and no browser margins, with changed and unchanged lines", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": cumin,
+      "POST /api/recipe-ingredients/reread": [
+        { id: 11, before: { id: 11, name: "ground cumin", quantity: 2, unit: "tsp" }, after: { id: 11, name: "cumin", quantity: 2, unit: "tsp" }, from_source: false },
+        { id: 12, before: { id: 12, name: "cumin", quantity: 0.75, unit: "tsp" }, after: { id: 12, name: "cumin", quantity: 0.75, unit: "tsp" }, from_source: false },
+      ],
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await user.click(await screen.findByRole("button", { name: "Read all 2 lines again" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Read the lines again" });
+    expect(within(dialog).getByText("unchanged")).toBeInTheDocument();
+    expect(oldClassesIn(dialog)).toEqual([]);
+    expectNoBrowserMargins(dialog);
+  });
+});
+
+/** A preview with recipes, a staple question and a product the merge keeps. */
+const preview: MergePreview = {
+  from_key: "ground-cumin",
+  from_name: "ground cumin",
+  to_key: "cumin",
+  to_name: "cumin",
+  recipes: [{ id: 4, title: "Chili" }, { id: 5, title: "Salsa" }],
+  product: {
+    from_side: { product: itemPrice({ description: "Simple Truth Cumin", regular: 2.99 }), hand_picked: false, not_priced: false },
+    to_side: { product: itemPrice({ description: "McCormick Ground Cumin", regular: 3.49 }), hand_picked: true, not_priced: false },
+    keeps: "to",
+  },
+  food: null,
+  staple: {
+    from_side: { name: "Ground Cumin", in_stock: false },
+    to_side: { name: "Cumin", in_stock: true },
+    keeps: null,
+  },
+  needs: ["staple"],
+};
+
+const mergeRoutes: Routes = {
+  "GET /api/ingredients/:key": cumin,
+  "GET /api/ingredients": {
+    ingredients: [ingredientSummary({ key: "cumin", name: "cumin" }), ingredientSummary({ key: "cumin-seed", name: "cumin seed" })],
+    suggestions: [],
+  },
+  "POST /api/ingredients/merges/preview": preview,
+};
+
+describe("merging and unmerging", () => {
+  it.each<[string, Routes, (user: User) => Promise<unknown>]>([
+    [
+      "the merge preview, with a staple question and a kept product",
+      mergeRoutes,
+      async (user) => {
+        await user.click(screen.getByRole("button", { name: "Same as another ingredient…" }));
+        await user.click(await screen.findByRole("button", { name: "cumin seed" }));
+        return screen.findByRole("radiogroup", { name: "Which staple to keep?" });
+      },
+    ],
+    [
+      "a merge that failed",
+      { ...mergeRoutes, "POST /api/ingredients/merges": new HttpError(409, "Those two changed; preview again.") },
+      async (user) => {
+        await user.click(screen.getByRole("button", { name: "Same as another ingredient…" }));
+        await user.click(await screen.findByRole("button", { name: "cumin seed" }));
+        await user.click(await screen.findByRole("radio", { name: /Cumin, in stock/ }));
+        await user.click(screen.getByRole("button", { name: "Merge" }));
+        return within(screen.getByRole("dialog")).findByRole("alert");
+      },
+    ],
+    [
+      "the unmerge question",
+      mergeRoutes,
+      (user) => user.click(screen.getByRole("button", { name: "Unmerge ground cumin" })),
+    ],
+  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+    mockBackend(routes);
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("region", { name: "Note" });
+    await reach(user);
+
+    const dialog = screen.getByRole("dialog");
+    expect(oldClassesIn(dialog)).toEqual([]);
+    expectNoBrowserMargins(dialog);
+  });
+
+  it.each([
+    ["a list of matches", "", ["description", "modal-food", "modal-list", "modal-search"]],
+    // No row to draw, and the line that says so.
+    ["nothing that matches", "zzz", ["modal-list", "modal-note", "modal-search"]],
+  ])("leaves the picker step to the other pickers' classes, with %s", async (_, query, classes) => {
+    mockBackend(mergeRoutes);
+    const { user } = renderApp("/ingredients/cumin");
+    await user.click(await screen.findByRole("button", { name: "Same as another ingredient…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Same as another ingredient" });
+    await within(dialog).findByRole("button", { name: "cumin seed" });
+    if (query) {
+      await user.type(within(dialog).getByRole("textbox", { name: "Find the ingredient" }), query);
+      await within(dialog).findByText("No other ingredient matches that.");
+    }
+
+    // The picker moves with the product and food pickers, until Recipe detail.
+    expect(oldClassesIn(dialog)).toEqual(classes);
+  });
+});
+
+const everyCard: IngredientDetail = {
+  ...cumin,
+  ...rice,
+  key: "cumin",
+  name: "cumin",
+  note: cumin.note,
+  merged: cumin.merged,
+  staple: cumin.staple,
+  product: cumin.product,
+  suggestions: [mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })],
+};
+
+describe("the ingredient page", () => {
+  // Every card has moved; the merge dialogs draw outside the main.
+  it("renders no old class but the page frame's own", async () => {
+    mockBackend({ "GET /api/ingredients/:key": cumin });
+    renderApp({ pathname: "/ingredients/cumin", state: merged });
+    await screen.findByRole("region", { name: "At your store" });
+
+    expect(oldClassesIn(screen.getByRole("main"))).toEqual([
+      // The page frame's own, until Phase 9.
+      "page-header",
+    ]);
+  });
+
+  it("leaves no browser margins on the page, with every card showing", async () => {
+    mockBackend({ "GET /api/ingredients/:key": everyCard });
+    renderApp({ pathname: "/ingredients/cumin", state: merged });
+    await screen.findByRole("region", { name: "Might be the same as" });
+    for (const name of ["Note", "Pantry", "At your store", "Nutrition", "Used in"]) {
+      expect(screen.getByRole("region", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByText(/Merged ground cumin into cumin/)).toBeInTheDocument();
+    expect(screen.getByText("Also called")).toBeInTheDocument();
+
+    expectNoBrowserMargins(screen.getByRole("main"));
+  });
+});

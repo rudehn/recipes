@@ -1,5 +1,5 @@
 import { Alert, Button, Input } from "@rudehn/ui";
-import { useState } from "react";
+import { type Ref, useState } from "react";
 
 import { api, type EditedLine, type IngredientLine } from "../api";
 import { formatAmount, parseQuantity } from "../quantity";
@@ -11,14 +11,21 @@ import { errorMessage } from "../useLoad";
  * The same three fields as the recipe form, saved by id so the line keeps
  * its place and the links to it. "Read it again" asks the importer what it
  * makes of the line now and fills the fields with the answer, unsaved, so
- * the cook decides.
+ * the cook decides. Its own failures show first in the form, beside the
+ * fields they are about; `onStart` tells the page an action has started, so
+ * whatever an earlier one left on screen clears. Escape is Cancel.
  */
 export function LineFixer({
   line,
+  firstFieldRef,
+  onStart,
   onSaved,
   onCancel,
 }: {
   line: IngredientLine;
+  /** The Quantity field, for the caller to put focus in as the fixer opens. */
+  firstFieldRef?: Ref<HTMLInputElement>;
+  onStart?: () => void;
   onSaved: (edited: EditedLine) => void;
   onCancel: () => void;
 }) {
@@ -31,6 +38,8 @@ export function LineFixer({
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    onStart?.();
     const typed = quantity.trim();
     // An untouched quantity keeps its exact stored value: the display snaps
     // 0.33 to a third, and reading that back would quietly change it.
@@ -54,6 +63,9 @@ export function LineFixer({
   }
 
   async function readAgain() {
+    // Its answer would land in fields that are already being saved.
+    if (busy) return;
+    onStart?.();
     setError(null);
     try {
       const [answer] = await api.rereadLines([line.ingredient_id]);
@@ -66,16 +78,47 @@ export function LineFixer({
   }
 
   return (
-    <form className="line-fixer" onSubmit={save} aria-label={`Fix ${line.name}`}>
-      <div className="line-fixer-fields">
-        <Input aria-label="Quantity" placeholder="Qty" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={save}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+      aria-label={`Fix ${line.name}`}
+    >
+      {error && (
+        <Alert variant="destructive" className="max-w-none">
+          {error}
+        </Alert>
+      )}
+      {/* The recipe form's row, in the space one line had; on a phone the
+          name takes the top row, since in three fifths of the width it read
+          "black beans, drained a", and the name is what a fix checks. */}
+      <div className="grid grid-cols-5 gap-2 phone:grid-cols-2">
+        <Input
+          ref={firstFieldRef}
+          aria-label="Quantity"
+          placeholder="Qty"
+          value={quantity}
+          onChange={(e) => setQuantity(e.target.value)}
+        />
         <Input aria-label="Unit" placeholder="Unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
-        <Input aria-label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        <Input
+          className="col-span-3 phone:col-span-2 phone:row-start-1"
+          aria-label="Name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+        />
       </div>
-      {line.source_line && <p className="source-line">The website wrote: {line.source_line}</p>}
-      {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
-      <div className="fact-actions">
-        <Button type="submit" variant="primary" size="sm" disabled={busy || !name.trim()}>
+      {line.source_line && (
+        <p className="m-0 text-sm text-muted-foreground wrap-anywhere">The website wrote: {line.source_line}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {/* Busy is aria-disabled, not disabled, so Save keeps focus while it waits. */}
+        <Button type="submit" variant="primary" size="sm" aria-disabled={busy} disabled={!name.trim()}>
           Save
         </Button>
         <Button variant="outline" size="sm" onClick={readAgain}>
