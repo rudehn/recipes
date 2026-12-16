@@ -252,6 +252,10 @@ export default function IngredientPage() {
   // Set by the merge that brought the owner here, so the banner can offer
   // to take it back.
   const merged = (location.state as { merged?: Merged } | null)?.merged ?? null;
+  // Where the page was opened from, which the back link names, carried
+  // through the navigations a merge and an unmerge make.
+  const from = (location.state as { from?: string } | null)?.from;
+  const cameFrom = from ? { from } : null;
 
   // Each dialog keeps what it shows while it slides out.
   const productDialog = useDialogData(choosing === "product");
@@ -367,8 +371,8 @@ export default function IngredientPage() {
       async () => {
         await api.unmerge(going.key);
         // The banner offers to undo a merge; once any name is unmerged it
-        // may be stale, so drop it.
-        navigate(location.pathname, { replace: true, state: null });
+        // may be stale, so drop it, keeping where the page was opened from.
+        navigate(location.pathname, { replace: true, state: cameFrom });
       },
       next,
     );
@@ -437,8 +441,7 @@ export default function IngredientPage() {
     : data.lines;
 
   // Back where the owner came from, even once the last fix has landed: Needs a look is where they return.
-  const fromLook = (location.state as { from?: string } | null)?.from === "look";
-  const back = fromLook
+  const back = from === "look"
     ? { label: "Needs a look", to: "/ingredients?view=look" }
     : { label: "Ingredients", to: "/ingredients" };
 
@@ -925,7 +928,7 @@ export default function IngredientPage() {
             setMerging(null);
             // What the cards said before the merge is about a page that has moved on.
             begin();
-            navigate(`/ingredients/${done.toKey}`, { state: { merged: done } });
+            navigate(`/ingredients/${done.toKey}`, { state: { ...cameFrom, merged: done } });
             // Another ingredient's page starts afresh and loads itself; this
             // one, the target's own, stays where it is and must load again.
             if (done.toKey === data.key) reload();

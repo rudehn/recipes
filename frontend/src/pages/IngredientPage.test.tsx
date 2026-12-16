@@ -1804,6 +1804,37 @@ describe("IngredientPage: an ingredient to fix", () => {
     expect(within(main).queryByRole("link", { name: "Needs a look" })).not.toBeInTheDocument();
   });
 
+  it("keeps the way back to Needs a look through a merge and an unmerge", async () => {
+    let suggestions = [mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })];
+    mockBackend({
+      "GET /api/ingredients/:key": () => ({ ...cumin, suggestions }),
+      "GET /api/ingredients": { ingredients: [], suggestions: [] },
+      "POST /api/ingredients/merges/preview": {
+        from_key: "cumin-seed", from_name: "cumin seed", to_key: "cumin", to_name: "cumin",
+        recipes: [], product: null, food: null, staple: null, needs: [],
+      },
+      "POST /api/ingredients/merges": () => {
+        suggestions = [];
+      },
+      "DELETE /api/ingredients/merges/:key": undefined,
+    });
+    const { user } = renderApp({ pathname: "/ingredients/cumin", state: { from: "look" } });
+    const backLink = () => within(screen.getByRole("main")).queryByRole("link", { name: "Needs a look" });
+    const card = await screen.findByRole("region", { name: "Might be the same as" });
+    expect(backLink()).toBeInTheDocument();
+
+    await user.click(within(card).getByRole("button", { name: "Merge" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(await within(dialog).findByRole("button", { name: "Merge" }));
+    await screen.findByText(/Merged cumin seed into cumin/);
+    expect(backLink()).toHaveAttribute("href", "/ingredients?view=look");
+
+    await user.click(screen.getByRole("button", { name: "Unmerge ground cumin" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Unmerge" }));
+    await waitFor(() => expect(screen.queryByText(/Merged cumin seed into cumin/)).not.toBeInTheDocument());
+    expect(backLink()).toHaveAttribute("href", "/ingredients?view=look");
+  });
+
   it("offers no product search when pricing is off", async () => {
     const backend = mockBackend({ "GET /api/ingredients/:key": noFood, "GET /api/nutrition/foods": [] });
     renderApp("/ingredients/low-sodium-soy-sauce");
