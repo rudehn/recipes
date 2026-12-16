@@ -214,7 +214,9 @@ export default function IngredientsPage() {
             refocus(pressed);
           }
           showStock(item.key, kept.in_stock);
-          setMarked(markedBefore);
+          // Only if no later stock action has replaced the line since: that
+          // one's Undo is still the right one to offer.
+          setMarked((current) => (current === markedNext ? markedBefore : current));
         },
       )
     ) {
@@ -510,6 +512,7 @@ function StaplesCard({
   const refocus = useRefocus();
   const outId = useId();
   const inId = useId();
+  const statusId = useId();
 
   const out = staples.filter((i) => !i.staple!.in_stock);
   const stocked = staples.filter((i) => i.staple!.in_stock);
@@ -620,19 +623,30 @@ function StaplesCard({
           </div>
         )}
 
-        {markedItem && (
-          <div className="flex items-center gap-3">
-            <p role="status" className="m-0 min-w-0 flex-1 text-sm text-foreground wrap-anywhere">
-              Marked {markedItem.staple!.name} out of stock.
+        {/* The live line stays drawn, empty and with no height, while there
+            is nothing to say: a live region a screen reader already knows
+            announces its text changing, where one mounted with its text is
+            often not read. It shares New staple's slot in the column, so an
+            empty line leaves no gap. */}
+        <div className="flex flex-col">
+          <div className={`flex items-center gap-3 ${markedItem ? "mb-5" : ""}`}>
+            <p id={statusId} role="status" className="m-0 min-w-0 flex-1 text-sm text-foreground wrap-anywhere">
+              {markedItem && `Marked ${markedItem.staple!.name} out of stock.`}
             </p>
-            <Button ref={undoRef} variant="outline" size="sm" onClick={() => onUndo(markedItem)}>
-              Undo
-            </Button>
+            {markedItem && (
+              // Focus lands here after a pill, so it says what it undoes.
+              <Button
+                ref={undoRef}
+                variant="outline"
+                size="sm"
+                aria-describedby={statusId}
+                onClick={() => onUndo(markedItem)}
+              >
+                Undo
+              </Button>
+            )}
           </div>
-        )}
-
-        <div className="flex flex-col gap-2">
-          <h3 className={STAPLE_HEADING}>New staple</h3>
+          <h3 className={`${STAPLE_HEADING} mb-2`}>New staple</h3>
           <form className="flex gap-2" onSubmit={submit}>
             <Input
               className="min-w-0 flex-1"

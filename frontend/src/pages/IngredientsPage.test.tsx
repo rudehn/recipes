@@ -189,12 +189,17 @@ describe("IngredientsPage: staples", () => {
     expect(pills()).toEqual(["rice"]);
     expect(within(card()).getByRole("button", { name: "salt: in stock" })).toBeInTheDocument();
     expect(within(card()).getByRole("status")).toHaveTextContent("Marked salt out of stock.");
+    // Undo says what it undoes, for focus lands on it.
+    expect(within(card()).getByRole("button", { name: "Undo" })).toHaveAccessibleDescription(
+      "Marked salt out of stock.",
+    );
 
     await user.click(within(card()).getByRole("button", { name: "Undo" }));
 
     expect(backend.requestsTo("PUT /api/pantry/:id")[1].body).toEqual({ in_stock: true });
     expect(pills()).toEqual(["rice", "salt"]);
-    expect(within(card()).queryByRole("status")).not.toBeInTheDocument();
+    expect(within(card()).getByRole("status")).toBeEmptyDOMElement();
+    expect(within(card()).queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
     await waitFor(() => expect(backend.requestsTo("GET /api/ingredients")).toHaveLength(3));
   });
 
@@ -220,7 +225,46 @@ describe("IngredientsPage: staples", () => {
     expect(within(card()).getByRole("status")).toHaveTextContent("Marked pepper out of stock.");
 
     await user.click(screen.getByRole("button", { name: "rice: in stock" }));
-    expect(within(card()).queryByRole("status")).not.toBeInTheDocument();
+    expect(within(card()).getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("keeps the live line in the card before there is anything to say, so the first one is announced", async () => {
+    stocking(staple("salt"));
+    const { user } = renderApp("/ingredients");
+    await screen.findByRole("region", { name: "Staples" });
+    const status = within(card()).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole("button", { name: "salt: mark out of stock" }));
+
+    // The same element, its text changed.
+    expect(within(card()).getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("Marked salt out of stock.");
+  });
+
+  it("keeps the newer Undo line when an earlier change is refused later", async () => {
+    const salt = staple("salt");
+    const pepper = staple("pepper");
+    let refuseSalt: () => void = () => {};
+    mockBackend({
+      "GET /api/ingredients": ingredientList(pepper, salt),
+      "PUT /api/pantry/:id": (req: { path: string }) =>
+        req.path.endsWith(`/${salt.staple!.id}`)
+          ? new Promise((resolve) => {
+              refuseSalt = () => resolve(new HttpError(502, "The server is having a moment."));
+            })
+          : new Promise(() => {}),
+    });
+    const { user } = renderApp("/ingredients");
+
+    await user.click(await screen.findByRole("button", { name: "salt: mark out of stock" }));
+    await user.click(screen.getByRole("button", { name: "pepper: mark out of stock" }));
+    refuseSalt();
+    await within(card()).findByRole("alert");
+
+    expect(within(card()).getByRole("status")).toHaveTextContent("Marked pepper out of stock.");
+    expect(within(card()).getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    expect(pills()).toEqual(["salt"]);
   });
 
   it("shows ten then the rest", async () => {
@@ -251,7 +295,7 @@ describe("IngredientsPage: staples", () => {
     const alert = await within(card()).findByRole("alert");
     expect(alert).toHaveTextContent("Database is down");
     expect(pills()).toEqual(["rice", "salt"]);
-    expect(within(card()).queryByRole("status")).not.toBeInTheDocument();
+    expect(within(card()).getByRole("status")).toBeEmptyDOMElement();
     expect(screen.getByRole("button", { name: "salt: mark out of stock" })).toHaveFocus();
   });
 
@@ -424,6 +468,15 @@ describe("IngredientsPage: staples", () => {
     expect(screen.getByRole("button", { name: `${longName}s: mark out of stock` })).toHaveClass(
       "whitespace-normal",
       "wrap-anywhere",
+    );
+  });
+
+  it("focuses the Staples heading when a link asks for the staples", async () => {
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
+    renderApp("/ingredients?view=staples");
+
+    await waitFor(() =>
+      expect(within(card()).getByRole("heading", { name: "Staples" })).toHaveFocus(),
     );
   });
 

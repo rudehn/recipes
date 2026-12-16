@@ -36,7 +36,7 @@ describe("the Staples card", () => {
       { "GET /api/ingredients": stocked, "PUT /api/pantry/:id": () => new Promise(() => {}) },
       async (user) => {
         await user.click(await screen.findByRole("button", { name: "salt: mark out of stock" }));
-        return screen.findByRole("status");
+        return screen.findByRole("button", { name: "Undo" });
       },
     ],
     [
