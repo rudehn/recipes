@@ -156,12 +156,34 @@ describe("the Counted as and Used in cards", () => {
 });
 
 describe("the Used in card's heading", () => {
+  it("is as tall as its text when it has no action, as other cards' headings are", async () => {
+    mockBackend({ "GET /api/ingredients/:key": { ...rice, lines: rice.lines.slice(0, 1) } });
+    renderApp("/ingredients/rice");
+
+    const heading = await screen.findByRole("heading", { level: 2, name: /^Used in/ });
+    expect(heading.parentElement!.parentElement).not.toHaveClass("min-h-(--control-height)");
+  });
+
   it("keeps Re-read at the card's right, over the Edit lines, when a narrow card wraps it under the title", async () => {
     mockBackend({ "GET /api/ingredients/:key": rice });
     renderApp("/ingredients/rice");
 
     // Wrapped to the start, its padding set it in from the title above.
     expect(await screen.findByRole("button", { name: "Re-read all 2 lines" })).toHaveClass("ms-auto");
+  });
+});
+
+describe("the side column's fact cards", () => {
+  it("set their headings small, at the main cards' level", async () => {
+    mockBackend({ "GET /api/ingredients/:key": { ...cumin, suggestions: [mergeSuggestion()] } });
+    renderApp("/ingredients/cumin");
+    await screen.findByRole("region", { name: "Priced as" });
+
+    for (const name of ["Priced as", "Counted as", "Note", "Might be the same as"]) {
+      const heading = within(screen.getByRole("region", { name })).getByRole("heading", { level: 2, name });
+      expect(heading).toHaveClass("text-base");
+      expect(heading).not.toHaveClass("text-xl");
+    }
   });
 });
 

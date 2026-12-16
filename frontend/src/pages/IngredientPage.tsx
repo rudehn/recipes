@@ -724,7 +724,7 @@ export default function IngredientPage() {
         <div className="flex min-w-0 flex-col gap-3">
           {standing && !fixingProduct && (
             <Card as="section" aria-label="Priced as" className="min-w-0">
-              <SectionHeading level={3} title="Priced as" />
+              <SectionHeading size="sm" title="Priced as" />
               <div className={CARD_COLUMN}>
                 <CardError action={actions.store} />
                 {standing.product ? (
@@ -768,7 +768,7 @@ export default function IngredientPage() {
 
           {countedFoods.length > 0 && (
             <Card as="section" aria-label="Counted as" className="min-w-0">
-              <SectionHeading level={3} title="Counted as" />
+              <SectionHeading size="sm" title="Counted as" />
               <div className={CARD_COLUMN}>
                 <CardError action={actions.nutrition} />
                 {/* One row per food the lines are counted as: a "cooked rice" line
@@ -853,7 +853,7 @@ export default function IngredientPage() {
 
           {data.suggestions.length > 0 && (
             <Card as="section" aria-label="Might be the same as" className="min-w-0">
-              <SectionHeading level={3} title="Might be the same as" />
+              <SectionHeading size="sm" title="Might be the same as" />
               <div className={CARD_COLUMN}>
                 <CardError action={actions.suggestions} />
                 <ul className={CARD_LIST}>
@@ -1100,7 +1100,7 @@ function IngredientNote({
   return (
     <Card as="section" aria-label="Note" className="min-w-0">
       <SectionHeading
-        level={3}
+        size="sm"
         title="Note"
         description="Only you see it, on this ingredient's lines in recipes, cook mode and the grocery list."
         descriptionId={hintId}

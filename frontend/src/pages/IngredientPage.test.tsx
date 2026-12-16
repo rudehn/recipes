@@ -360,9 +360,10 @@ describe("IngredientPage", () => {
     expect(screen.getByText("USDA · 375 kcal per 100 g · the default food")).toBeInTheDocument();
     const used = screen.getByRole("region", { name: "Used in" });
     expect(within(used).getByRole("heading", { level: 2, name: "Used in 2 recipes" })).toBeInTheDocument();
-    // The aside's fact cards sit under the page's main card, a level down.
+    // The aside's fact cards are the page's sections as much as Used in is,
+    // so a screen reader does not file Priced as under the recipes.
     for (const name of ["Priced as", "Counted as", "Note"]) {
-      expect(within(screen.getByRole("region", { name })).getByRole("heading", { level: 3, name })).toBeInTheDocument();
+      expect(within(screen.getByRole("region", { name })).getByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
     expect(within(used).getByRole("link", { name: "Chili" })).toHaveAttribute("href", "/recipes/4?ingredient=11");
     expect(within(used).getByText("2 tsp ground cumin")).toBeInTheDocument();
