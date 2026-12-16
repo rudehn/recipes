@@ -366,16 +366,9 @@ describe("a tap", () => {
 });
 
 /**
- * A dialog that says something rather than listing things - the merge
- * preview, the lines read again, the unmerge question. The dialog itself has
- * no padding, because its lists run to its edges, so words put straight into
- * it touched both sides of a phone's sheet. They go in a body on the
- * header's edges, which on a phone also keeps its answers clear of the home
- * indicator.
- */
-/**
- * An ingredient's panels are drawn in Tailwind and the design system; what
- * is left here is the merge preview's, until it moves too.
+ * An ingredient's panels, and the merge preview and unmerge question in
+ * their dialogs, are drawn in Tailwind and the design system, so no rule of
+ * the old sheet is left for them.
  */
 describe("an ingredient's panels", () => {
   it("has no rule left for an ingredient's facts, lines or fixer", () => {
@@ -384,16 +377,8 @@ describe("an ingredient's panels", () => {
     }
   });
 
-  /**
-   * A merge question's answers are control-height rows 8px apart, so the
-   * plain 8px between the list's items put the next question as close to
-   * the last answer as the answers are to each other, and it floated
-   * between two groups instead of heading its own.
-   */
-  it("stand each merge question off the answers above it, further than its answers stand apart", () => {
-    expect(css).toMatch(
-      /\.merge-changes > li:has\(\[role="radiogroup"\]\)\s*\{[^}]*margin-top:\s*var\(--legacy-space-20\)/,
-    );
+  it("has no rule left for the merge preview", () => {
+    expect(css).not.toMatch(/\.merge-/);
   });
 });
 

@@ -166,9 +166,8 @@ describe("MergeDialog", () => {
     await user.click(screen.getByRole("button", { name: "Same as another ingredient…" }));
     await user.click(screen.getByRole("button", { name: "cumin" }));
     const question = await screen.findByText("Which product to keep?");
-    // The question opens its item in the list of changes, so the item's
-    // bullet sits beside it; as a fieldset's legend it sat outside the
-    // item's first line, and the bullet landed beside the first answer.
+    // The question opens its item in the list of changes: as a fieldset's
+    // legend it sat outside the item's first line, below the item's start.
     const group = screen.getByRole("radiogroup", { name: "Which product to keep?" });
     const label = document.getElementById(group.getAttribute("aria-labelledby") ?? "");
     expect(label).toBe(question);
@@ -188,6 +187,66 @@ describe("MergeDialog", () => {
         choices: { product: "from" },
       }),
     );
+  });
+
+  it("keeps keyboard focus on Merge while it merges", async () => {
+    let release = () => {};
+    const backend = mockBackend({
+      "GET /api/ingredients/:key": ({ params }: MockRequest) =>
+        ingredientDetail({ ...(params.key === "cumin" ? cumin : ground), lines: [] }),
+      "GET /api/ingredients": { ingredients: [cumin, ground], suggestions: [] },
+      "POST /api/ingredients/merges/preview": preview(),
+      "POST /api/ingredients/merges": () => new Promise<void>((resolve) => (release = resolve)),
+    });
+    const { user } = renderApp("/ingredients/ground-cumin");
+    await screen.findByRole("heading", { name: "ground cumin" });
+    await user.click(screen.getByRole("button", { name: "Same as another ingredient…" }));
+    await user.click(screen.getByRole("button", { name: "cumin" }));
+    const merge = await screen.findByRole("button", { name: "Merge" });
+
+    await user.click(merge);
+
+    await waitFor(() => expect(merge).toHaveAttribute("aria-disabled", "true"));
+    expect(merge).not.toBeDisabled();
+    expect(merge).toHaveFocus();
+    await user.click(merge);
+    expect(backend.requestsTo("POST /api/ingredients/merges")).toHaveLength(1);
+    release();
+    expect(await screen.findByText(/Merged ground cumin into cumin/)).toBeInTheDocument();
+  });
+
+  it("stands each question further off the answers above it than its answers stand apart", async () => {
+    backendFor(
+      preview({
+        staple: {
+          from_side: { name: "Ground Cumin", in_stock: false },
+          to_side: { name: "Cumin", in_stock: true },
+          keeps: null,
+        },
+        needs: ["staple"],
+      }),
+    );
+    const { user } = renderApp("/ingredients/ground-cumin");
+    await screen.findByRole("heading", { name: "ground cumin" });
+    await user.click(screen.getByRole("button", { name: "Same as another ingredient…" }));
+    await user.click(screen.getByRole("button", { name: "cumin" }));
+
+    // The answers are control-height rows 8px apart, so at the list's own
+    // 8px the question would float between two groups instead of heading its own.
+    const question = await screen.findByRole("radiogroup", { name: "Which staple to keep?" });
+    expect(question.closest("li")).toHaveClass("mt-5");
+  });
+
+  it("wraps a long recipe title inside the dialog", async () => {
+    const title = "The " + "Longest".repeat(6) + " Weeknight Chicken Curry";
+    backendFor(preview({ recipes: [{ id: 4, title }] }));
+    const { user } = renderApp("/ingredients/ground-cumin");
+    await screen.findByRole("heading", { name: "ground cumin" });
+    await user.click(screen.getByRole("button", { name: "Same as another ingredient…" }));
+    await user.click(screen.getByRole("button", { name: "cumin" }));
+
+    const change = await screen.findByText(new RegExp(`^${title} keeps saying`));
+    expect(change.closest("ul")).toHaveClass("wrap-anywhere");
   });
 
   it("never leaves a needed choice with nothing to choose from", async () => {

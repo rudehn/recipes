@@ -622,9 +622,88 @@ describe("IngredientPage: unmerging", () => {
     );
     expect(backend.requestsTo("GET /api/ingredients/:key").length).toBeGreaterThan(1);
   });
+  const groundCumin = { key: "ground-cumin", name: "ground cumin" };
+  const cuminSeed = { key: "cumin-seed", name: "cumin seed" };
+
+  it.each([
+    ["the first of two names", [groundCumin, cuminSeed], "Unmerge ground cumin", "Unmerge cumin seed"],
+    ["the last of two names", [groundCumin, cuminSeed], "Unmerge cumin seed", "Unmerge ground cumin"],
+    ["the only name", [groundCumin], "Unmerge ground cumin", "Same as another ingredient…"],
+  ])("keeps keyboard focus on the page after unmerging %s", async (_, names, pressed, next) => {
+    let merged = names;
+    mockBackend({
+      "GET /api/ingredients/:key": () => ({ ...cumin, merged }),
+      "DELETE /api/ingredients/merges/:key": ({ params }: MockRequest) => {
+        merged = merged.filter((m) => m.key !== params.key);
+      },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("heading", { name: "cumin" });
+
+    await user.click(screen.getByRole("button", { name: pressed }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Unmerge" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("button", { name: pressed })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: next })).toHaveFocus());
+  });
+
+  it("moves focus to Same as another ingredient after the banner's Unmerge", async () => {
+    let merged = [groundCumin];
+    mockBackend({
+      "GET /api/ingredients/:key": () => ({ ...cumin, merged }),
+      "DELETE /api/ingredients/merges/:key": () => {
+        merged = [];
+      },
+    });
+    const { user } = renderApp({
+      pathname: "/ingredients/cumin",
+      state: { merged: { fromKey: "ground-cumin", fromName: "ground cumin", toKey: "cumin", toName: "cumin" } },
+    });
+    const banner = (await screen.findByText(/Merged ground cumin into cumin/)).closest('[role="status"]')!;
+
+    await user.click(within(banner as HTMLElement).getByRole("button", { name: "Unmerge" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Unmerge" }));
+
+    await waitFor(() => expect(screen.queryByText(/Merged ground cumin into cumin/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Same as another ingredient…" })).toHaveFocus());
+  });
 });
 
 describe("IngredientPage: suggested merges", () => {
+  it.each<[string, number, string[], number | null]>([
+    ["the first of two", 0, ["ground-cumin"], 0],
+    ["the last of two", 1, ["cumin-seed"], 0],
+    ["the only one", 0, [], null],
+  ])("keeps keyboard focus in the suggestions card when %s is turned down", async (_, pressed, left, next) => {
+    const all = [
+      mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" }),
+      mergeSuggestion({ from_key: "ground-cumin", from_name: "ground cumin" }),
+    ];
+    let offered = left.length === 0 ? all.slice(0, 1) : all;
+    mockBackend({
+      "GET /api/ingredients/:key": () => ({ ...cumin, merged: [], also_called: [], suggestions: offered }),
+      "POST /api/ingredients/suggestions/dismiss": () => {
+        offered = offered.filter((s) => left.includes(s.from_key));
+      },
+    });
+    const { user } = renderApp("/ingredients/cumin");
+    const card = await screen.findByRole("region", { name: "Might be the same as" });
+    const count = within(card).getAllByRole("listitem").length;
+
+    await user.click(within(card).getAllByRole("button", { name: "Not the same" })[pressed]);
+
+    await waitFor(() =>
+      expect(screen.queryAllByRole("button", { name: "Not the same" })).toHaveLength(count - 1),
+    );
+    const target =
+      next === null
+        ? screen.getByRole("button", { name: "Same as another ingredient…" })
+        : screen.getAllByRole("button", { name: "Not the same" })[next];
+    await waitFor(() => expect(target).toHaveFocus());
+  });
+
   it("lists what it might be the same as, and opens the preview for one", async () => {
     const backend = mockBackend({
       "GET /api/ingredients/:key": {

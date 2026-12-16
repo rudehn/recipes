@@ -23,6 +23,7 @@ import {
   type IngredientDetail,
   type IngredientFoodEntry,
   type IngredientLine,
+  type MergeSuggestion,
   type Reread,
 } from "../api";
 import { CARD_LIST } from "../cardList";
@@ -67,6 +68,9 @@ function kept<K>(map: MutableRefObject<Map<K, HTMLElement>>, key: K) {
     else map.current.delete(key);
   };
 }
+
+/** A suggested pair, as it is told apart from the others. */
+const suggestionKey = (s: MergeSuggestion) => `${s.from_key}|${s.to_key}`;
 
 /** A recipe line as the cook reads it: "2 tsp ground cumin". */
 function lineText(line: IngredientLine): string {
@@ -135,6 +139,17 @@ export default function IngredientPage() {
   // Each line's Fix, by the line's id, and the open fixer's first field.
   const fixButtons = useRef(new Map<number, HTMLElement>());
   const fixerQuantity = useRef<HTMLInputElement>(null);
+  // Each merged name's Unmerge, by its key; each suggestion's Not the same,
+  // by its pair; and the way to merge, where focus goes when neither is left.
+  const unmergeButtons = useRef(new Map<string, HTMLElement>());
+  const dismissButtons = useRef(new Map<string, HTMLElement>());
+  // A callback, not `kept`: `dismissRef` is a plain prop, and only a `ref`
+  // is known to be called outside render.
+  const keepDismiss = useCallback((key: string, el: HTMLElement | null) => {
+    if (el) dismissButtons.current.set(key, el);
+    else dismissButtons.current.delete(key);
+  }, []);
+  const sameAs = useRef<HTMLButtonElement>(null);
   const linesId = useId();
   // The product, or which of the ingredient's foods.
   const [choosing, setChoosing] = useState<"product" | IngredientFoodEntry | null>(null);
@@ -144,7 +159,8 @@ export default function IngredientPage() {
 
   const location = useLocation();
   const [merging, setMerging] = useState<readonly [string, string] | "pick" | null>(null);
-  const [unmerging, setUnmerging] = useState<{ key: string; name: string } | null>(null);
+  // The name being unmerged, and whether the banner's Unmerge asked.
+  const [unmerging, setUnmerging] = useState<{ key: string; name: string; fromBanner: boolean } | null>(null);
   // Set by the merge that brought the owner here, so the banner can offer
   // to take it back.
   const merged = (location.state as { merged?: Merged } | null)?.merged ?? null;
@@ -232,6 +248,48 @@ export default function IngredientPage() {
     }
   }
 
+  /**
+   * The control of the row after `at` in `keys`, else the one before it,
+   * else Same as another ingredient: where focus goes once the row at `at`
+   * is gone.
+   */
+  function neighbour(keys: string[], at: number, controls: MutableRefObject<Map<string, HTMLElement>>) {
+    const after = keys[at + 1];
+    const before = at > 0 ? keys[at - 1] : undefined;
+    return () =>
+      (after !== undefined && controls.current.get(after)) ||
+      (before !== undefined && controls.current.get(before)) ||
+      sameAs.current;
+  }
+
+  function unmerge(going: { key: string; fromBanner: boolean }) {
+    const names = data!.merged.map((m) => m.key);
+    // The banner's Unmerge goes with the banner; a name's is replaced by its neighbour's.
+    const next = going.fromBanner
+      ? () => sameAs.current
+      : neighbour(names, names.indexOf(going.key), unmergeButtons);
+    return change(
+      "page",
+      async () => {
+        await api.unmerge(going.key);
+        // The banner offers to undo a merge; once any name is unmerged it
+        // may be stale, so drop it.
+        navigate(location.pathname, { replace: true, state: null });
+      },
+      next,
+    );
+  }
+
+  function dismiss(at: number) {
+    const keys = data!.suggestions.map(suggestionKey);
+    const { from_key, to_key } = data!.suggestions[at];
+    return change(
+      "suggestions",
+      () => api.dismissSuggestion(from_key, to_key),
+      neighbour(keys, at, dismissButtons),
+    );
+  }
+
   async function readAll() {
     begin();
     await actions.usedIn.run(async () =>
@@ -286,7 +344,8 @@ export default function IngredientPage() {
                   variant="outline"
                   size="sm"
                   aria-label={`Unmerge ${m.name}`}
-                  onClick={() => setUnmerging(m)}
+                  ref={kept(unmergeButtons, m.key)}
+                  onClick={() => setUnmerging({ ...m, fromBanner: false })}
                 >
                   Unmerge
                 </Button>
@@ -304,7 +363,7 @@ export default function IngredientPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setUnmerging({ key: merged.fromKey, name: merged.fromName })}
+                onClick={() => setUnmerging({ key: merged.fromKey, name: merged.fromName, fromBanner: true })}
               >
                 Unmerge
               </Button>
@@ -584,16 +643,17 @@ export default function IngredientPage() {
             <div className={FACTS}>
               <CardError action={actions.suggestions} />
               <ul className={CARD_LIST}>
-                {data.suggestions.map((s) => (
+                {data.suggestions.map((s, at) => (
                   <SuggestionRow
-                    key={`${s.from_key}|${s.to_key}`}
+                    key={suggestionKey(s)}
                     suggestion={s}
                     merge={
                       <Button variant="outline" size="sm" onClick={() => setMerging([s.from_key, s.to_key])}>
                         Merge
                       </Button>
                     }
-                    onDismiss={() => change("suggestions", () => api.dismissSuggestion(s.from_key, s.to_key))}
+                    dismissRef={(el) => keepDismiss(suggestionKey(s), el)}
+                    onDismiss={() => dismiss(at)}
                   />
                 ))}
               </ul>
@@ -601,7 +661,7 @@ export default function IngredientPage() {
           </Card>
         )}
 
-        <Button className="self-start" variant="outline" onClick={() => setMerging("pick")}>
+        <Button ref={sameAs} className="self-start" variant="outline" onClick={() => setMerging("pick")}>
           Same as another ingredient…
         </Button>
       </div>
@@ -715,14 +775,10 @@ export default function IngredientPage() {
               <Button
                 variant="primary"
                 onClick={() => {
-                  const going = unmergingShown;
                   setUnmerging(null);
-                  // The banner offers to undo a merge; once any name is unmerged it
-                  // may be stale, so drop it.
-                  void change("page", async () => {
-                    await api.unmerge(going.key);
-                    navigate(location.pathname, { replace: true, state: null });
-                  });
+                  // Focus is asked for once the unmerge is taken, after the
+                  // dialog has handed it back, or the hand-back would drop it.
+                  void unmerge(unmergingShown);
                 }}
               >
                 Unmerge
@@ -730,7 +786,7 @@ export default function IngredientPage() {
             </>
           }
         >
-          <p>
+          <p className="m-0">
             “{unmergingShown.name}” goes back to being its own ingredient, with its own grocery line. It
             starts fresh: an automatic product, and its default food if it has one. What moved to{" "}
             {data.name} stays with it.

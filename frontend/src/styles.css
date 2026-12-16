@@ -4335,30 +4335,6 @@ body.has-install-hint .page {
   box-shadow: inset 3px 0 0 var(--legacy-accent);
 }
 
-/* ---------- Merging ingredients ---------- */
-
-.merge-preview { display: grid; gap: var(--legacy-space-12); }
-
-/* The question and the way to turn it round, on one line while they fit. */
-.merge-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--legacy-space-12);
-}
-
-.merge-head button { flex: none; }
-
-.merge-title { font-weight: var(--legacy-weight-semibold); margin: 0; }
-
-.merge-changes { margin: 0; padding-left: var(--legacy-space-20); display: grid; gap: var(--legacy-space-8); }
-
-/* A question's answers are control-height rows 8px apart, so at the list's
-   8px the next question sat as close to the last answer as the answers sit
-   to each other, floating between two groups. Further off what is above
-   it, each question heads its own answers. */
-.merge-changes > li:has([role="radiogroup"]) { margin-top: var(--legacy-space-20); }
-
 /* ---------- Misc ---------- */
 
 /* What a panel or list says when it has nothing to list. */

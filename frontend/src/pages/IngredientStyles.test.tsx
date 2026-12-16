@@ -10,9 +10,9 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { IngredientDetail } from "../api";
+import type { IngredientDetail, MergePreview } from "../api";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
-import { ingredientDetail, ingredientLine, itemPrice } from "../test/fixtures";
+import { ingredientDetail, ingredientLine, ingredientSummary, itemPrice, mergeSuggestion } from "../test/fixtures";
 import { renderApp, type Route } from "../test/render";
 import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
 
@@ -174,8 +174,108 @@ describe("the read-again dialog", () => {
   });
 });
 
+/** A preview with recipes, a staple question and a product the merge keeps. */
+const preview: MergePreview = {
+  from_key: "ground-cumin",
+  from_name: "ground cumin",
+  to_key: "cumin",
+  to_name: "cumin",
+  recipes: [{ id: 4, title: "Chili" }, { id: 5, title: "Salsa" }],
+  product: {
+    from_side: { product: itemPrice({ description: "Simple Truth Cumin", regular: 2.99 }), hand_picked: false, not_priced: false },
+    to_side: { product: itemPrice({ description: "McCormick Ground Cumin", regular: 3.49 }), hand_picked: true, not_priced: false },
+    keeps: "to",
+  },
+  food: null,
+  staple: {
+    from_side: { name: "Ground Cumin", in_stock: false },
+    to_side: { name: "Cumin", in_stock: true },
+    keeps: null,
+  },
+  needs: ["staple"],
+};
+
+const mergeRoutes: Routes = {
+  "GET /api/ingredients/:key": cumin,
+  "GET /api/ingredients": {
+    ingredients: [ingredientSummary({ key: "cumin", name: "cumin" }), ingredientSummary({ key: "cumin-seed", name: "cumin seed" })],
+    suggestions: [],
+  },
+  "POST /api/ingredients/merges/preview": preview,
+};
+
+describe("merging and unmerging", () => {
+  it.each<[string, Routes, (user: User) => Promise<unknown>]>([
+    [
+      "the merge preview, with a staple question and a kept product",
+      mergeRoutes,
+      async (user) => {
+        await user.click(screen.getByRole("button", { name: "Same as another ingredient…" }));
+        await user.click(await screen.findByRole("button", { name: "cumin seed" }));
+        return screen.findByRole("radiogroup", { name: "Which staple to keep?" });
+      },
+    ],
+    [
+      "a merge that failed",
+      { ...mergeRoutes, "POST /api/ingredients/merges": new HttpError(409, "Those two changed; preview again.") },
+      async (user) => {
+        await user.click(screen.getByRole("button", { name: "Same as another ingredient…" }));
+        await user.click(await screen.findByRole("button", { name: "cumin seed" }));
+        await user.click(await screen.findByRole("radio", { name: /Cumin, in stock/ }));
+        await user.click(screen.getByRole("button", { name: "Merge" }));
+        return within(screen.getByRole("dialog")).findByRole("alert");
+      },
+    ],
+    [
+      "the unmerge question",
+      mergeRoutes,
+      (user) => user.click(screen.getByRole("button", { name: "Unmerge ground cumin" })),
+    ],
+  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+    mockBackend(routes);
+    const { user } = renderApp("/ingredients/cumin");
+    await screen.findByRole("region", { name: "Note" });
+    await reach(user);
+
+    const dialog = screen.getByRole("dialog");
+    expect(oldClassesIn(dialog)).toEqual([]);
+    expectNoBrowserMargins(dialog);
+  });
+
+  it.each([
+    ["a list of matches", "", ["description", "modal-food", "modal-list", "modal-search"]],
+    // No row to draw, and the line that says so.
+    ["nothing that matches", "zzz", ["modal-list", "modal-note", "modal-search"]],
+  ])("leaves the picker step to the other pickers' classes, with %s", async (_, query, classes) => {
+    mockBackend(mergeRoutes);
+    const { user } = renderApp("/ingredients/cumin");
+    await user.click(await screen.findByRole("button", { name: "Same as another ingredient…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Same as another ingredient" });
+    await within(dialog).findByRole("button", { name: "cumin seed" });
+    if (query) {
+      await user.type(within(dialog).getByRole("textbox", { name: "Find the ingredient" }), query);
+      await within(dialog).findByText("No other ingredient matches that.");
+    }
+
+    // The picker moves with the product and food pickers, until Recipe detail.
+    expect(oldClassesIn(dialog)).toEqual(classes);
+  });
+});
+
+const everyCard: IngredientDetail = {
+  ...cumin,
+  ...rice,
+  key: "cumin",
+  name: "cumin",
+  note: cumin.note,
+  merged: cumin.merged,
+  staple: cumin.staple,
+  product: cumin.product,
+  suggestions: [mergeSuggestion({ from_key: "cumin-seed", from_name: "cumin seed" })],
+};
+
 describe("the ingredient page", () => {
-  // Every card has moved; the merge dialogs Task 8 moves draw outside the main.
+  // Every card has moved; the merge dialogs draw outside the main.
   it("renders no old class but the page frame's own", async () => {
     mockBackend({ "GET /api/ingredients/:key": cumin });
     renderApp({ pathname: "/ingredients/cumin", state: merged });
@@ -185,5 +285,18 @@ describe("the ingredient page", () => {
       // The page frame's own, until Phase 9.
       "page-header",
     ]);
+  });
+
+  it("leaves no browser margins on the page, with every card showing", async () => {
+    mockBackend({ "GET /api/ingredients/:key": everyCard });
+    renderApp({ pathname: "/ingredients/cumin", state: merged });
+    await screen.findByRole("region", { name: "Might be the same as" });
+    for (const name of ["Note", "Pantry", "At your store", "Nutrition", "Used in"]) {
+      expect(screen.getByRole("region", { name })).toBeInTheDocument();
+    }
+    expect(screen.getByText(/Merged ground cumin into cumin/)).toBeInTheDocument();
+    expect(screen.getByText("Also called")).toBeInTheDocument();
+
+    expectNoBrowserMargins(screen.getByRole("main"));
   });
 });
