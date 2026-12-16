@@ -13,7 +13,7 @@ import {
   Textarea,
 } from "@rudehn/ui";
 import { ArrowRight, Carrot } from "lucide-react";
-import { Fragment, type MutableRefObject, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import {
@@ -23,17 +23,16 @@ import {
   type IngredientDetail,
   type IngredientFoodEntry,
   type IngredientLine,
-  type MergeSuggestion,
   type Reread,
 } from "../api";
-import { CARD_LIST } from "../cardList";
+import { CARD_COLUMN, CARD_LIST } from "../cardList";
 import { LineFixer } from "../components/LineFixer";
 import { LoadFailure } from "../components/LoadError";
 import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { recipeCount } from "../ingredients";
+import { recipeCount, suggestionKey } from "../ingredients";
 import { ISSUE_LABELS } from "../issues";
 import { formatQuantity } from "../quantity";
 import { recipeIngredientPath } from "../recipeLink";
@@ -41,12 +40,9 @@ import { capitalized } from "../text";
 import { type Action, useAction } from "../useAction";
 import { dialogPresence, useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
-import { useRefocus } from "../useRefocus";
+import { kept, neighbour, useRefocus } from "../useRefocus";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
-
-/** A card's column: its error first, then what the card holds. */
-const FACTS = "flex flex-col gap-3";
 
 /** A row of a card's buttons, wrapping together when they do not fit. */
 const ACTIONS = "flex flex-wrap gap-2";
@@ -62,17 +58,6 @@ function CardError({ action }: { action: Action }) {
     </Alert>
   ) : null;
 }
-
-/** A ref callback that keeps its element in `map` under `key` while it is drawn. */
-function kept<K>(map: MutableRefObject<Map<K, HTMLElement>>, key: K) {
-  return (el: HTMLElement | null) => {
-    if (el) map.current.set(key, el);
-    else map.current.delete(key);
-  };
-}
-
-/** A suggested pair, as it is told apart from the others. */
-const suggestionKey = (s: MergeSuggestion) => `${s.from_key}|${s.to_key}`;
 
 /** A recipe line as the cook reads it: "2 tsp ground cumin". */
 function lineText(line: IngredientLine): string {
@@ -145,12 +130,9 @@ export default function IngredientPage() {
   // by its pair; and the way to merge, where focus goes when neither is left.
   const unmergeButtons = useRef(new Map<string, HTMLElement>());
   const dismissButtons = useRef(new Map<string, HTMLElement>());
-  // A callback, not `kept`: `dismissRef` is a plain prop, and only a `ref`
-  // is known to be called outside render.
-  const keepDismiss = useCallback((key: string, el: HTMLElement | null) => {
-    if (el) dismissButtons.current.set(key, el);
-    else dismissButtons.current.delete(key);
-  }, []);
+  // Through a callback: `dismissRef` is a plain prop, and only a `ref` is
+  // known to be called outside render.
+  const keepDismiss = useCallback((key: string, el: HTMLElement | null) => kept(dismissButtons, key)(el), []);
   const sameAs = useRef<HTMLButtonElement>(null);
   // Set by a merge into this page, which takes away the suggestion whose
   // Merge opened the dialog: the dialog hands focus to Same as another
@@ -258,26 +240,12 @@ export default function IngredientPage() {
     }
   }
 
-  /**
-   * The control of the row after `at` in `keys`, else the one before it,
-   * else Same as another ingredient: where focus goes once the row at `at`
-   * is gone.
-   */
-  function neighbour(keys: string[], at: number, controls: MutableRefObject<Map<string, HTMLElement>>) {
-    const after = keys[at + 1];
-    const before = at > 0 ? keys[at - 1] : undefined;
-    return () =>
-      (after !== undefined && controls.current.get(after)) ||
-      (before !== undefined && controls.current.get(before)) ||
-      sameAs.current;
-  }
-
   function unmerge(going: { key: string; fromBanner: boolean }) {
     const names = data!.merged.map((m) => m.key);
     // The banner's Unmerge goes with the banner; a name's is replaced by its neighbour's.
     const next = going.fromBanner
       ? () => sameAs.current
-      : neighbour(names, names.indexOf(going.key), unmergeButtons);
+      : neighbour(names, names.indexOf(going.key), unmergeButtons, () => sameAs.current);
     return change(
       "page",
       async () => {
@@ -296,7 +264,7 @@ export default function IngredientPage() {
     return change(
       "suggestions",
       () => api.dismissSuggestion(from_key, to_key),
-      neighbour(keys, at, dismissButtons),
+      neighbour(keys, at, dismissButtons, () => sameAs.current),
     );
   }
 
@@ -398,7 +366,7 @@ export default function IngredientPage() {
 
         <Card as="section" aria-label="Pantry">
           <CardHeader title="Pantry" />
-          <div className={FACTS}>
+          <div className={CARD_COLUMN}>
             <CardError action={actions.pantry} />
             <div className="flex flex-wrap items-center gap-3">
               {staple ? (
@@ -432,7 +400,7 @@ export default function IngredientPage() {
         {standing && (
           <Card as="section" aria-label="At your store">
             <CardHeader title="At your store" />
-            <div className={FACTS}>
+            <div className={CARD_COLUMN}>
               <CardError action={actions.store} />
               {standing.product ? (
                 <p className="m-0 flex min-w-0 flex-col gap-0.5 text-sm">
@@ -488,7 +456,7 @@ export default function IngredientPage() {
 
         <Card as="section" aria-label="Nutrition">
           <CardHeader title="Nutrition" />
-          <div className={FACTS}>
+          <div className={CARD_COLUMN}>
             <CardError action={actions.nutrition} />
             {/* One row per food the lines are counted as: a "cooked rice" line
                 is a food of its own (ADR 8), and its "no food" is cleared on
@@ -502,7 +470,7 @@ export default function IngredientPage() {
                 const unused = entry.line_count === 0 && data.lines.length > 0;
                 return (
                   <li key={entry.key} className="py-3 first:pt-0 last:pb-0">
-                    <div className={FACTS} role="group" aria-label={label}>
+                    <div className={CARD_COLUMN} role="group" aria-label={label}>
                       <p className={`m-0 flex min-w-0 flex-col gap-0.5 text-sm${entry.food ? "" : " text-muted-foreground"}`}>
                         {(data.foods.length > 1 || entry.state) && (
                           <span className="text-sm text-muted-foreground">{label}</span>
@@ -570,7 +538,7 @@ export default function IngredientPage() {
               ) : undefined
             }
           />
-          <div className={FACTS}>
+          <div className={CARD_COLUMN}>
             <CardError action={actions.usedIn} />
             {moved.length > 0 && (
               <Alert className="max-w-none">
@@ -650,7 +618,7 @@ export default function IngredientPage() {
         {data.suggestions.length > 0 && (
           <Card as="section" aria-label="Might be the same as">
             <CardHeader title="Might be the same as" />
-            <div className={FACTS}>
+            <div className={CARD_COLUMN}>
               <CardError action={actions.suggestions} />
               <ul className={CARD_LIST}>
                 {data.suggestions.map((s, at) => (
@@ -853,7 +821,7 @@ function IngredientNote({
   return (
     <Card as="section" aria-label="Note">
       <CardHeader title="Note" />
-      <div className={FACTS}>
+      <div className={CARD_COLUMN}>
         <CardError action={action} />
         <Textarea
           autoGrow

@@ -16,17 +16,17 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import { api, type IngredientSummary, type MergeSuggestion, type RecipeAttention } from "../api";
-import { CARD_LIST } from "../cardList";
+import { CARD_COLUMN, CARD_LIST } from "../cardList";
 import { LoadFailure } from "../components/LoadError";
 import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, summaryLine } from "../ingredients";
+import { PROBLEM_GROUPS, PROBLEM_LABELS, matchesSearch, suggestionKey, summaryLine } from "../ingredients";
 import { below, PHONE } from "../layout";
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
 import { useMediaQuery } from "../useMediaQuery";
-import { useRefocus } from "../useRefocus";
+import { kept, neighbour, useRefocus } from "../useRefocus";
 
 type View = "staples" | "all" | "look";
 const VIEWS: readonly View[] = ["staples", "all", "look"];
@@ -58,9 +58,6 @@ function storedLookBy(): LookBy {
 
 /** The line a search that finds nothing leaves in a view's place. */
 const NO_MATCH = "m-0 py-8 text-center text-sm text-muted-foreground";
-
-/** A suggested merge's identity, for its row's key and its "Not the same". */
-const suggestionKey = (s: MergeSuggestion) => `${s.from_key}|${s.to_key}`;
 
 /** Whether anything about an ingredient needs a look, merges aside. */
 const needsLook = (item: IngredientSummary) => item.problems.some((p) => p !== "merge");
@@ -94,17 +91,11 @@ export default function IngredientsPage() {
   // remounts it; focus follows it there, and back again if the server refuses.
   const switches = useRef(new Map<string, HTMLElement>());
   const refocus = useRefocus();
-  const keepSwitch = useCallback((key: string, el: HTMLElement | null) => {
-    if (el) switches.current.set(key, el);
-    else switches.current.delete(key);
-  }, []);
+  const keepSwitch = useCallback((key: string, el: HTMLElement | null) => kept(switches, key)(el), []);
   // A suggestion turned down leaves the list once it reloads; focus goes to
   // a neighbour's "Not the same", or to the view switcher when none is left.
   const dismissButtons = useRef(new Map<string, HTMLElement>());
-  const keepDismiss = useCallback((key: string, el: HTMLElement | null) => {
-    if (el) dismissButtons.current.set(key, el);
-    else dismissButtons.current.delete(key);
-  }, []);
+  const keepDismiss = useCallback((key: string, el: HTMLElement | null) => kept(dismissButtons, key)(el), []);
   const viewSwitcher = useRef<HTMLDivElement>(null);
   const [params] = useSearchParams();
   // A link may ask for a view ("Needs a look" from the recipe box); otherwise
@@ -195,17 +186,12 @@ export default function IngredientsPage() {
   }
 
   async function dismiss(suggestion: MergeSuggestion) {
-    const offered = data?.suggestions ?? [];
-    const at = offered.findIndex((s) => suggestionKey(s) === suggestionKey(suggestion));
-    const after = offered[at + 1];
-    const before = at > 0 ? offered[at - 1] : undefined;
+    const keys = (data?.suggestions ?? []).map(suggestionKey);
+    const next = neighbour(keys, keys.indexOf(suggestionKey(suggestion)), dismissButtons, () =>
+      viewSwitcher.current?.querySelector<HTMLElement>('[aria-pressed="true"]'),
+    );
     if (await runSuggestions(() => api.dismissSuggestion(suggestion.from_key, suggestion.to_key))) {
-      refocus(
-        () =>
-          (after && dismissButtons.current.get(suggestionKey(after))) ||
-          (before && dismissButtons.current.get(suggestionKey(before))) ||
-          viewSwitcher.current?.querySelector<HTMLElement>('[aria-pressed="true"]'),
-      );
+      refocus(next);
       reload();
     }
   }
@@ -538,7 +524,7 @@ function LookView({
       {suggestions.length > 0 && (
         <Card as="section" aria-label="Might be the same">
           <CardHeader title="Might be the same" />
-          <div className="flex flex-col gap-3">
+          <div className={CARD_COLUMN}>
             {error && (
               <Alert variant="destructive" className="max-w-none">
                 {error}

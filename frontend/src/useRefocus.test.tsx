@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { createRef, forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useRefocus } from "./useRefocus";
+import { neighbour, useRefocus } from "./useRefocus";
 
 // What a test drives in the harness from outside: a focus request for one of
 // its buttons, by name, and the list of buttons it draws.
@@ -197,5 +197,25 @@ describe("useRefocus", () => {
     expect(screen.getByText("Ticked 1")).toBeInTheDocument();
     expect(document.body).toHaveFocus();
     expect(error).not.toHaveBeenCalled();
+  });
+});
+
+describe("neighbour", () => {
+  const controls = { current: new Map(["a", "b", "c"].map((key) => [key, document.createElement("button")])) };
+  const fallback = document.createElement("p");
+
+  it("names the next row's control, else the previous one's, else the fallback", () => {
+    expect(neighbour(["a", "b", "c"], 1, controls, () => fallback)()).toBe(controls.current.get("c"));
+    expect(neighbour(["a", "b", "c"], 2, controls, () => fallback)()).toBe(controls.current.get("b"));
+    expect(neighbour(["a"], 0, controls, () => fallback)()).toBe(fallback);
+  });
+
+  it("looks the control up when focus moves, not when it is asked", () => {
+    const later = { current: new Map<string, HTMLElement>() };
+    const target = neighbour(["a", "b"], 0, later, () => fallback);
+    const drawn = document.createElement("button");
+    later.current.set("b", drawn);
+
+    expect(target()).toBe(drawn);
   });
 });

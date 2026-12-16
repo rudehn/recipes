@@ -6,3 +6,9 @@
  * two lines, use `py-3`.
  */
 export const CARD_LIST = "m-0 flex list-none flex-col divide-y divide-border p-0";
+
+/**
+ * The column under a card's header: its error first, when there is one,
+ * then what the card holds.
+ */
+export const CARD_COLUMN = "flex flex-col gap-3";

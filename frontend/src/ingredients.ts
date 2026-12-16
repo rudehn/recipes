@@ -7,7 +7,7 @@
  * from there.
  */
 
-import type { IngredientProblem, IngredientSummary } from "./api";
+import type { IngredientProblem, IngredientSummary, MergeSuggestion } from "./api";
 import { ISSUE_LABELS } from "./issues";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -45,6 +45,9 @@ export function summaryLine(item: IngredientSummary): string {
   // wrapped line never starts "· counted".
   return parts.join("\u00a0· ");
 }
+
+/** A suggested merge's identity among the others: its row's key, and how its "Not the same" is found. */
+export const suggestionKey = (s: MergeSuggestion) => `${s.from_key}|${s.to_key}`;
 
 export const PROBLEM_LABELS: Record<IngredientProblem, string> = {
   merge: "might be a duplicate",

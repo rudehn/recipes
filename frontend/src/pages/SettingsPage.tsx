@@ -4,12 +4,13 @@ import { Fragment, useCallback, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 
 import { api, type LabelUsage, type Store } from "../api";
+import { CARD_COLUMN } from "../cardList";
 import { LoadFailure } from "../components/LoadError";
 import { formatWhen } from "../dates";
 import { below, PHONE } from "../layout";
 import { useAction } from "../useAction";
 import { useMediaQuery } from "../useMediaQuery";
-import { useRefocus } from "../useRefocus";
+import { kept, neighbour, useRefocus } from "../useRefocus";
 import { errorMessage, useLoad } from "../useLoad";
 
 /**
@@ -120,7 +121,7 @@ export default function SettingsPage() {
               ) : undefined
             }
           />
-          <div className="flex flex-col gap-3">
+          <div className={CARD_COLUMN}>
             {/* Choosing or changing the store failed. Here in its card, not at
                 the foot of the page, where on a phone it lands out of sight. */}
             {action.error && <Alert variant="destructive" className="max-w-none">{action.error}</Alert>}
@@ -284,9 +285,8 @@ function LabelsPanel() {
   async function remove(label: LabelUsage) {
     if (!window.confirm(`Delete “${label.name}”? It is on ${meals(label.meals)}.`)) return;
     if (await action.run(() => api.deleteLabel(label.id))) {
-      const at = labels?.indexOf(label) ?? -1;
-      const neighbour = labels?.[at + 1] ?? labels?.[at - 1];
-      refocus(() => (neighbour ? renameButtons.current.get(neighbour.id) : emptyNote.current));
+      const ids = (labels ?? []).map((l) => l.id);
+      refocus(neighbour(ids, ids.indexOf(label.id), renameButtons, () => emptyNote.current));
       reload();
     }
   }
@@ -294,7 +294,7 @@ function LabelsPanel() {
   return (
     <Card as="section">
       <CardHeader title="Labels" />
-      <div className="flex flex-col gap-3">
+      <div className={CARD_COLUMN}>
         <p className="m-0 text-sm text-muted-foreground">
           Markers you put on planned meals, such as who a meal is for. Make one from a
           meal&rsquo;s ⋯ menu in the planner.
@@ -358,10 +358,7 @@ function LabelsPanel() {
                     <span className="min-w-0 flex-1 text-sm font-medium wrap-anywhere">{l.name}</span>
                     <span className="text-sm text-muted-foreground">{meals(l.meals)}</span>
                     <Button
-                      ref={(el) => {
-                        if (el) renameButtons.current.set(l.id, el);
-                        else renameButtons.current.delete(l.id);
-                      }}
+                      ref={kept(renameButtons, l.id)}
                       variant="outline"
                       size={phone ? "icon" : "sm"}
                       aria-label={`Rename ${l.name}`}
@@ -549,7 +546,7 @@ function CartPanel() {
           ) : undefined
         }
       />
-      <div className="flex flex-col gap-3">
+      <div className={CARD_COLUMN}>
         {error && (
           <LoadFailure
             what="the Kroger cart"

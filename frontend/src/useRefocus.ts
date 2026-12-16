@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { type MutableRefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
-type Target = () => HTMLElement | null | undefined;
+/** Where a request sends focus, looked up when it fires. */
+export type Target = () => HTMLElement | null | undefined;
 
 /** A waiting request: where focus goes, and whether moving it may scroll the page. */
 interface Request {
@@ -80,4 +81,34 @@ export function useRefocus(): (target: Target) => void {
   return useCallback((target: Target) => {
     pending.current = { target, preventScroll: byPointer.current };
   }, []);
+}
+
+/**
+ * A ref callback that keeps its element in `map` under `key` while it is
+ * drawn, so a request can find a row's control by the row.
+ */
+export function kept<K, E extends HTMLElement>(map: MutableRefObject<Map<K, E>>, key: K) {
+  return (el: E | null) => {
+    if (el) map.current.set(key, el);
+    else map.current.delete(key);
+  };
+}
+
+/**
+ * Where focus goes once the row at `at` in `keys` is gone: the control of
+ * the row after it, else of the one before it, else `fallback` (what stands
+ * in for the list once none is left).
+ */
+export function neighbour<K>(
+  keys: readonly K[],
+  at: number,
+  controls: { readonly current: ReadonlyMap<K, HTMLElement> },
+  fallback: Target,
+): Target {
+  const after = keys[at + 1];
+  const before = at > 0 ? keys[at - 1] : undefined;
+  return () =>
+    (after !== undefined && controls.current.get(after)) ||
+    (before !== undefined && controls.current.get(before)) ||
+    fallback();
 }
