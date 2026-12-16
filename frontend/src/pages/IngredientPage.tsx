@@ -560,8 +560,10 @@ export default function IngredientPage() {
         )}
       </header>
 
-      {/* On a phone one column: the recipes first, then what is decided about it. */}
-      <div className="grid grid-cols-[minmax(0,1fr)_--spacing(90)] items-start gap-5 phone:grid-cols-1">
+      {/* On a phone one column: the recipes first, then what is decided about
+          it. Just past a phone, the side column gives way first, so it is
+          never the wider of the two. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_min(--spacing(90),40%)] items-start gap-5 phone:grid-cols-1">
         <div className="flex min-w-0 flex-col gap-5">
           {/* What needs fixing comes first, above the recipes. */}
           {fixingProduct && (

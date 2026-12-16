@@ -332,6 +332,15 @@ describe("the ingredient page", () => {
     expect(oldClassesIn(screen.getByRole("main"))).toEqual([]);
   });
 
+  it("narrows its side column on a window just past a phone's, so the recipes keep the wider one", async () => {
+    mockBackend({ "GET /api/ingredients/:key": cumin });
+    renderApp("/ingredients/cumin");
+
+    // The main column, then the grid that holds it beside the side column.
+    const grid = (await screen.findByRole("region", { name: "Used in" })).parentElement!.parentElement!;
+    expect(grid).toHaveClass("grid-cols-[minmax(0,1fr)_min(--spacing(90),40%)]");
+  });
+
   it("leaves no browser margins on the page, with every card showing", async () => {
     mockBackend({ "GET /api/ingredients/:key": everyCard });
     renderApp({ pathname: "/ingredients/cumin", state: merged });
