@@ -349,6 +349,14 @@ describe("Needs a look, by recipe", () => {
 });
 
 describe("the Ingredients page", () => {
+  it("narrows the staples' column on a window just past a phone's, so what needs a look keeps the wider one", async () => {
+    mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
+    renderApp("/ingredients");
+
+    const grid = (await screen.findByRole("complementary")).parentElement!;
+    expect(grid).toHaveClass("grid-cols-[minmax(0,1fr)_min(--spacing(80),40%)]");
+  });
+
   it("takes a row of its own for the search on a phone", async () => {
     mockBackend({ "GET /api/ingredients": ingredientList(staple("rice")) });
     renderApp("/ingredients");

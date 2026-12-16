@@ -314,8 +314,9 @@ export default function IngredientsPage() {
         {data && !searching && (
           <>
             {/* On a phone one column: what needs a look, what might be the
-                same, then the staples. */}
-            <div className="grid grid-cols-[minmax(0,1fr)_--spacing(80)] items-start gap-5 phone:grid-cols-1">
+                same, then the staples. Just past a phone, the staples' column
+                gives way first, so it is never the wider of the two. */}
+            <div className="grid grid-cols-[minmax(0,1fr)_min(--spacing(80),40%)] items-start gap-5 phone:grid-cols-1">
               <div className="flex min-w-0 flex-col gap-5">
                 <Card as="section" aria-label="Needs a look">
                   <SectionHeading
