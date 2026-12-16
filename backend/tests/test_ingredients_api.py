@@ -584,3 +584,84 @@ async def test_preview_shows_the_cooked_foods_that_need_a_choice(client):
     assert preview["food"]["from_side"]["hand_picked"] is True
     assert preview["food"]["to_side"] == {"food": None, "hand_picked": True, "skipped": True}
     assert preview["food"]["keeps"] is None
+
+
+WEEK = {"start": "2026-12-14", "end": "2026-12-20"}
+
+
+async def plan_recipe(client, recipe_id: int, plan_date: str) -> dict:
+    resp = await client.post(
+        "/api/meal-plan",
+        json={"plan_date": plan_date, "meal": "dinner", "recipe_id": recipe_id},
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+async def planned_for_week(client) -> dict[str, list[str]]:
+    resp = await client.get("/api/ingredients", params=WEEK)
+    assert resp.status_code == 200, resp.text
+    return {i["key"]: i["planned_recipes"] for i in resp.json()["ingredients"]}
+
+
+async def test_planned_recipes_names_this_weeks_meals_using_it(client):
+    bowls = await recipe(
+        client, "Burger Bowls", [("burger seasoning", 1, "tbsp"), ("onion", 1, None)]
+    )
+    await recipe(client, "Salsa", [("onion", 1, None), ("cilantro", 1, "bunch")])
+    await plan_recipe(client, bowls, "2026-12-15")
+
+    planned = await planned_for_week(client)
+
+    assert planned["burger-seasoning"] == ["Burger Bowls"]
+    assert planned["onion"] == ["Burger Bowls"]
+    assert planned["cilantro"] == []
+
+
+async def test_planned_recipes_lists_a_recipe_once(client):
+    bowls = await recipe(client, "Burger Bowls", [("onion", 1, None)])
+    await plan_recipe(client, bowls, "2026-12-15")
+    await plan_recipe(client, bowls, "2026-12-17")
+
+    assert (await planned_for_week(client))["onion"] == ["Burger Bowls"]
+
+
+async def test_planned_recipes_follows_merges(client):
+    stew = await recipe(client, "Stew", [("ground cumin", 1, "tsp")])
+    await recipe(client, "Chili", [("cumin", 1, "tsp")])
+    async with session_factory() as session:
+        session.add(IngredientMerge(from_key="ground-cumin", to_key="cumin"))
+        await session.commit()
+    await plan_recipe(client, stew, "2026-12-16")
+
+    assert (await planned_for_week(client))["cumin"] == ["Stew"]
+
+
+async def test_planned_recipes_empty_without_a_range(client):
+    bowls = await recipe(client, "Burger Bowls", [("onion", 1, None)])
+    await plan_recipe(client, bowls, "2026-12-15")
+
+    assert all(i["planned_recipes"] == [] for i in (await listing(client)).values())
+
+
+async def test_planned_recipes_range_must_be_whole(client):
+    alone = await client.get("/api/ingredients", params={"start": "2026-12-14"})
+    backwards = await client.get(
+        "/api/ingredients", params={"start": "2026-12-20", "end": "2026-12-14"}
+    )
+
+    assert alone.status_code == 422
+    assert backwards.status_code == 422
+    assert backwards.json()["detail"] == "end must be on or after start"
+
+
+async def test_planned_recipes_counts_a_repeat(client):
+    oats = await recipe(client, "Oats", [("onion", 1, None)])
+    entry = await plan_recipe(client, oats, "2026-12-01")  # a Tuesday
+    resp = await client.post(
+        f"/api/meal-plan/{entry['entry_id']}/repeat",
+        json={"weekdays": [1], "today": "2026-11-30"},
+    )
+    assert resp.status_code == 201, resp.text
+
+    assert (await planned_for_week(client))["onion"] == ["Oats"]

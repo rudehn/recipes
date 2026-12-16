@@ -360,6 +360,8 @@ export interface IngredientSummary {
   problems: IngredientProblem[];
   /** The owner's advice about it, shown on every line that is it. */
   note?: string | null;
+  /** Titles of the recipes planned in the asked range that use it; empty without a range. */
+  planned_recipes: string[];
 }
 
 /** A recipe line that stands for the ingredient, as the recipe writes it. */
@@ -1246,7 +1248,8 @@ export const api = {
     request<void>(`/api/pantry/${id}`, { method: "DELETE" }),
 
   /** Every ingredient seen whole. Never searches Kroger. */
-  listIngredients: () => request<IngredientList>("/api/ingredients"),
+  listIngredients: (range?: { start: string; end: string }) =>
+    request<IngredientList>(`/api/ingredients${queryString(range ?? {})}`),
   previewMerge: (from_key: string, to_key: string) =>
     request<MergePreview>("/api/ingredients/merges/preview", {
       method: "POST",

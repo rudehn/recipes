@@ -5,6 +5,8 @@ already makes it - pantry, product match, food match. Written here are the
 two things that belong to the ingredient itself: its note, and merges.
 """
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,8 +28,17 @@ router = APIRouter(prefix="/ingredients", tags=["ingredients"])
 
 
 @router.get("", response_model=IngredientList)
-async def list_ingredients(session: AsyncSession = Depends(get_session)):
-    return await ingredients.list_ingredients(session)
+async def list_ingredients(
+    start: date | None = None,
+    end: date | None = None,
+    session: AsyncSession = Depends(get_session),
+):
+    """With a date range, each ingredient also names the recipes planned in it."""
+    if (start is None) != (end is None):
+        raise HTTPException(status_code=422, detail="start and end go together")
+    if start is not None and end is not None and end < start:
+        raise HTTPException(status_code=422, detail="end must be on or after start")
+    return await ingredients.list_ingredients(session, start, end)
 
 
 def _refused(exc: merges.MergeRefused) -> HTTPException:

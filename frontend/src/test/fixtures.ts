@@ -315,6 +315,7 @@ export function ingredientSummary(overrides: Partial<IngredientSummary> = {}): I
     product: null,
     food: { status: "default", food: null },
     problems: [],
+    planned_recipes: [],
     ...overrides,
   };
 }

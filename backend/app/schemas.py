@@ -1177,6 +1177,9 @@ class IngredientSummary(BaseModel):
     problems: list[IngredientProblem] = []
     # The owner's advice about it, shown on every line that is it.
     note: str | None = None
+    # Titles of the recipes planned in the asked range that use it; empty
+    # when no range was asked.
+    planned_recipes: list[str] = []
 
 
 class IngredientLine(BaseModel):
