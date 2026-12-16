@@ -666,6 +666,20 @@ describe("IngredientPage", () => {
     expect(within(priced).getByText("$3.09").closest("s")).not.toBeNull();
   });
 
+  it("Priced as reads a promo of nothing as no offer", async () => {
+    mockBackend({
+      "GET /api/ingredients/:key": {
+        ...cumin,
+        product: { status: "picked", product: itemPrice({ size: "1 gal", regular: 3.09, promo: 0 }) },
+      },
+    });
+    renderApp("/ingredients/cumin");
+    const priced = await screen.findByRole("region", { name: "Priced as" });
+
+    expect(within(priced).getByText(/\$3\.09/).closest("s")).toBeNull();
+    expect(within(priced).queryByText(/with offer/)).not.toBeInTheDocument();
+  });
+
   it("names a long ingredient in the page's heading", async () => {
     const name = "extra virgin cold pressed unfiltered organic olive oil blend";
     expect(name).toHaveLength(60);

@@ -40,6 +40,22 @@ describe("ProductSearch inline", () => {
     expect(await screen.findByText("5 lb · $2.59")).toBeInTheDocument();
   });
 
+  it("reads an offer as Priced as does: the shelf price struck beside it", async () => {
+    mockBackend({
+      "GET /api/pricing/alternatives": [
+        itemPrice({ product_id: "1", description: "Kroger 2% Milk", size: "1 gal", regular: 3.09, promo: 1.49, aisle: "" }),
+        itemPrice({ product_id: "2", description: "Other Milk", size: "1 gal", regular: 3.29, promo: 0, aisle: "" }),
+      ],
+    });
+    renderInRouter(<ProductSearch line={{ key: "milk", product: null }} onPick={vi.fn()} layout="inline" />);
+
+    expect(await screen.findByText("$1.49 with offer")).toBeInTheDocument();
+    expect(screen.getByText("$3.09").closest("s")).not.toBeNull();
+    // A promo of nothing is no offer.
+    expect(screen.getByText("1 gal · $3.29")).toBeInTheDocument();
+    expect(screen.getAllByText(/with offer/)).toHaveLength(1);
+  });
+
   it("shows the product in force as in use rather than offering it again", async () => {
     const current = itemPrice({ product_id: "0004", description: "Kikkoman Soy Sauce" });
     mockBackend({

@@ -21,7 +21,6 @@ import {
   type IngredientFoodEntry,
   type IngredientLine,
   type IngredientProblem,
-  type ItemPrice,
   type MergedName,
   type ProductStatus,
   type Reread,
@@ -31,6 +30,7 @@ import { LineFixer } from "../components/LineFixer";
 import { LoadFailure } from "../components/LoadError";
 import { MergeDialog, type Merged } from "../components/MergeDialog";
 import { FoodPickerModal, FoodSearch } from "../components/Nutrition";
+import { Price } from "../components/Price";
 import { ProductPickerModal, ProductSearch } from "../components/ProductPicker";
 import { SectionHeading } from "../components/SectionHeading";
 import { SuggestionRow } from "../components/SuggestionRow";
@@ -43,8 +43,6 @@ import { type Action, useAction } from "../useAction";
 import { dialogPresence, useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { kept, neighbour, useRefocus } from "../useRefocus";
-
-const money = (n: number) => `$${n.toFixed(2)}`;
 
 /**
  * A row of a card's buttons, wrapping together when they do not fit: a small
@@ -69,20 +67,6 @@ function unpricedText(status: ProductStatus): string {
   // A product was chosen, but Kroger could not be asked about it.
   if (status === "picked" || status === "auto") return `${said}; its price could not be fetched.`;
   return `${said}.`;
-}
-
-/** A product's price: the shelf price struck through beside an offer, when there is one. */
-function Price({ product }: { product: ItemPrice }) {
-  if (product.promo === null || product.promo >= product.regular) return <>{money(product.regular)}</>;
-  return (
-    <>
-      <s>
-        <span className="sr-only">was </span>
-        {money(product.regular)}
-      </s>{" "}
-      <span className="text-success-text">{money(product.promo)} with offer</span>
-    </>
-  );
 }
 
 /**

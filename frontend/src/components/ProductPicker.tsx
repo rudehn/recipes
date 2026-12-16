@@ -8,6 +8,7 @@ import { CARD_LIST } from "../cardList";
 import { useDebounced } from "../useDebounced";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
+import { Price } from "./Price";
 import { ProductImage } from "./ProductImage";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -161,10 +162,11 @@ export function ProductSearch({
                   <span className="text-sm font-medium text-foreground wrap-anywhere">
                     {option.description}
                   </span>
+                  {/* The price as Priced as reads it, so an offer looks the same in both. */}
                   <span className="text-sm text-muted-foreground">
-                    {[option.size, money(option.promo ?? option.regular), option.aisle]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {option.size && <>{option.size} · </>}
+                    <Price product={option} />
+                    {option.aisle && <> · {option.aisle}</>}
                   </span>
                 </span>
                 {option.product_id === line.product?.product_id ? (
