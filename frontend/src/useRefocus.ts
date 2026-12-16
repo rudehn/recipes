@@ -10,6 +10,44 @@ interface Request {
 }
 
 /**
+ * Whether the last press anywhere in the app was a pointer's (a finger, a
+ * mouse, a pen) rather than a key's. Kept once for the whole app, so a hook
+ * that mounts after a tap opened its page knows it was a tap.
+ *
+ * A click says which it was by its `detail`: a real tap or click counts 1 or
+ * more, while a key's click, a screen reader's (browse-mode Enter, VO-Space)
+ * and Voice Control's count 0, with no pointerdown before them. A click a
+ * control sends on from a tap (Base UI's Switch clicks its hidden checkbox,
+ * with a detail of 0) is part of that tap, so a detail-0 click during a
+ * pointer's click, before the next task, does not count. Capture, so the
+ * press is known before any handler that asks for focus runs.
+ */
+let byPointer = false;
+let pointerClicking = false;
+if (typeof document !== "undefined") {
+  const pointer = (by: boolean) => () => {
+    byPointer = by;
+  };
+  document.addEventListener("pointerdown", pointer(true), true);
+  document.addEventListener("keydown", pointer(false), true);
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (event.detail > 0) {
+        byPointer = true;
+        pointerClicking = true;
+        setTimeout(() => {
+          pointerClicking = false;
+        });
+      } else if (!pointerClicking) {
+        byPointer = false;
+      }
+    },
+    true,
+  );
+}
+
+/**
  * Puts keyboard focus back where an action left it. An action that unmounts
  * the control holding focus (a deleted row, a closed form, a button replaced
  * by what it did) would drop focus to the page; calling the returned function
@@ -25,9 +63,10 @@ interface Request {
  * no focusin), when its target already has focus, and when the component
  * unmounts; otherwise it would fire on some later, unrelated change.
  *
- * A request made after a keyboard press scrolls its target into view, since
- * following the control is the point. One made after a tap or a click moves
- * focus without scrolling: the view stays where the person is, though focus
+ * A request made after a keyboard press, or a click with no pointer behind
+ * it (assistive technology), scrolls its target into view, since following
+ * the control is the point. One made after a tap or a click moves focus
+ * without scrolling: the view stays where the person is, though focus
  * is there for the next Tab and for assistive technology.
  *
  * The target must be drawn by a render of the component that owns the hook,
@@ -38,8 +77,6 @@ interface Request {
  */
 export function useRefocus(): (target: Target) => void {
   const pending = useRef<Request | null>(null);
-  // Whether the last press was a pointer's (a finger, a mouse, a pen) rather than a key.
-  const byPointer = useRef(false);
 
   useLayoutEffect(() => {
     if (!pending.current) return;
@@ -59,27 +96,18 @@ export function useRefocus(): (target: Target) => void {
     const drop = () => {
       pending.current = null;
     };
-    const onPointer = () => {
-      byPointer.current = true;
-      drop();
-    };
-    const onKey = () => {
-      byPointer.current = false;
-    };
-    // Capture, so the press is known before any handler that asks for focus runs.
+    // Capture, so a press drops a request before any handler can make a new one.
     document.addEventListener("focusin", drop);
-    document.addEventListener("pointerdown", onPointer, true);
-    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", drop, true);
     return () => {
       document.removeEventListener("focusin", drop);
-      document.removeEventListener("pointerdown", onPointer, true);
-      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", drop, true);
       drop();
     };
   }, []);
 
   return useCallback((target: Target) => {
-    pending.current = { target, preventScroll: byPointer.current };
+    pending.current = { target, preventScroll: byPointer };
   }, []);
 }
 

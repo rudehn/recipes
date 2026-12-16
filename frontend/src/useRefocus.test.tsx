@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef, forwardRef, useImperativeHandle, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -161,6 +161,37 @@ describe("useRefocus", () => {
 
     expect(button("c")).toHaveFocus();
     expect(focus).toHaveBeenLastCalledWith({ preventScroll: false });
+  });
+
+  it("scrolls the target into view after a click with no pointer, even after a tap", async () => {
+    // A screen reader's browse-mode Enter, VoiceOver's VO-Space and Voice
+    // Control click with a detail of 0 and no pointerdown; their users must
+    // not have focus moved off screen.
+    renderHarness();
+    await userEvent.click(button("a"));
+    act(() => button("Remove b").focus());
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    // In a task of its own, as a screen reader's click is.
+    await new Promise((resolve) => setTimeout(resolve));
+    fireEvent.click(button("Remove b"), { detail: 0 });
+
+    expect(button("c")).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: false });
+  });
+
+  it("knows a tap made before it mounted, as after a tap that opened its page", async () => {
+    await userEvent.click(document.body);
+    const harness = renderHarness();
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+    act(() => {
+      harness.ask("c");
+      harness.draw(["a", "b", "c"]);
+    });
+
+    expect(button("c")).toHaveFocus();
+    expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
   });
 
   it("drops the request when a pointer press puts focus on the page", async () => {
