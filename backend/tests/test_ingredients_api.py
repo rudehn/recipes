@@ -637,6 +637,25 @@ async def test_planned_recipes_follows_merges(client):
     assert (await planned_for_week(client))["cumin"] == ["Stew"]
 
 
+async def test_planned_recipes_leaves_out_meals_outside_the_range(client):
+    bowls = await recipe(client, "Burger Bowls", [("onion", 1, None)])
+    salsa = await recipe(client, "Salsa", [("onion", 1, None)])
+    await plan_recipe(client, bowls, "2026-12-13")  # the Sunday before
+    await plan_recipe(client, salsa, "2026-12-21")  # the Monday after
+
+    assert (await planned_for_week(client))["onion"] == []
+
+
+async def test_planned_recipes_empty_on_an_ingredients_page(client):
+    bowls = await recipe(client, "Burger Bowls", [("onion", 1, None)])
+    await plan_recipe(client, bowls, "2026-12-15")
+
+    resp = await client.get("/api/ingredients/onion")
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["planned_recipes"] == []
+
+
 async def test_planned_recipes_empty_without_a_range(client):
     bowls = await recipe(client, "Burger Bowls", [("onion", 1, None)])
     await plan_recipe(client, bowls, "2026-12-15")
