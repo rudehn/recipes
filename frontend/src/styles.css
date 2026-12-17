@@ -96,7 +96,6 @@
   /* ---------- Overlays ---------- */
   /* The sticky topbar, translucent over whatever scrolls beneath it. */
   --legacy-bg-blur: color-mix(in srgb, var(--legacy-bg) 92%, transparent);
-  --legacy-placeholder-fill: linear-gradient(135deg, #f3e7d3, #ecd9c3);
 
   /* ---------- Elevation ---------- */
   /* One warm shadow colour, four weights of it. */
@@ -158,7 +157,6 @@
   --legacy-weight-semibold: 600;
   --legacy-weight-bold: 700;
 
-  --legacy-leading-tight: 1.15;
   --legacy-leading-snug: 1.3;
   --legacy-leading-normal: 1.55;
 
@@ -270,8 +268,6 @@
     --legacy-note: #e8b53a;
     --legacy-note-ink: #241a00;
     --legacy-note-line: #e8b53a;
-
-    --legacy-placeholder-fill: linear-gradient(135deg, #2f2820, #3a3122);
 
     /* Black and far stronger: a 6% warm brown is invisible on this ground. */
     --legacy-shadow-rgb: 0 0 0;
@@ -623,24 +619,12 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
 /* Pushes whatever follows it to the trailing edge of a flex row. */
 .spacer { flex: 1; }
 
-/* ---------- Lists, the web search's photo, and chips ---------- */
+/* ---------- Lists and chips ---------- */
 
 .list-status {
   color: var(--legacy-muted);
   padding: var(--legacy-space-32) 0;
   text-align: center;
-}
-
-/* The web search's stand-in for a result with no photo, until that page
-   moves to Tailwind; RecipePhoto draws its own. */
-.photo-placeholder {
-  aspect-ratio: 4 / 3;
-  display: grid;
-  place-items: center;
-  /* Decorative glyph sizes sit outside the type scale on purpose: this is an
-     illustration standing in for a photo, not text. */
-  font-size: 2.6rem;
-  background: var(--legacy-placeholder-fill);
 }
 
 .chips {
@@ -748,15 +732,6 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
   gap: var(--legacy-space-32);
   margin-bottom: var(--legacy-space-32);
   align-items: start;
-}
-
-.detail-hero .photo,
-.detail-hero .photo-placeholder {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  border-radius: var(--legacy-radius-md);
-  box-shadow: var(--legacy-shadow);
 }
 
 /*
@@ -1542,10 +1517,6 @@ button.cook-duration:hover {
   gap: var(--legacy-space-12);
   align-items: center;
 }
-
-/* Inside a form the column's gap spaces these. After a recipe's panels, on
-   the search page, nothing did, and the buttons sat against the card. */
-.detail-cols + .form-actions { margin-top: var(--legacy-space-24); }
 
 /* ---------- Install hint ---------- */
 
@@ -3903,162 +3874,6 @@ body.has-install-hint .page {
   color: var(--legacy-muted);
 }
 
-/* ---------- Recipe search: comparing candidate recipes ---------- */
-
-.result-tabs-header {
-  margin-bottom: var(--legacy-space-20);
-  border-bottom: 1px solid var(--legacy-line);
-}
-
-.result-tabs-header .count {
-  display: block;
-  margin-bottom: var(--legacy-space-8);
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-sm);
-}
-
-/* Fades mark tabs scrolled out of view, so a long strip does not just look
-   like it was clipped. Each side appears only when there is more there; see
-   useScrollEdges. */
-.result-tabs-wrap {
-  position: relative;
-}
-
-.result-tabs-wrap::before,
-.result-tabs-wrap::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: var(--legacy-space-10);
-  width: 40px;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity var(--legacy-transition);
-  z-index: var(--legacy-z-raised);
-}
-
-.result-tabs-wrap::before {
-  left: 0;
-  background: linear-gradient(to right, var(--legacy-bg), transparent);
-}
-
-.result-tabs-wrap::after {
-  right: 0;
-  background: linear-gradient(to left, var(--legacy-bg), transparent);
-}
-
-.result-tabs-wrap.fade-left::before,
-.result-tabs-wrap.fade-right::after {
-  opacity: 1;
-}
-
-/* Horizontal strip: on a phone this scrolls rather than wrapping into a wall
-   of tabs that pushes the recipe itself off screen. */
-.result-tabs {
-  display: flex;
-  gap: var(--legacy-space-8);
-  overflow-x: auto;
-  padding-bottom: var(--legacy-space-10);
-  scrollbar-width: thin;
-  scroll-behavior: smooth;
-}
-
-.result-tab {
-  flex: 0 0 auto;
-  max-width: 210px;
-  text-align: left;
-  padding: var(--legacy-space-10) var(--legacy-space-12);
-  border-radius: var(--legacy-radius-sm);
-  border: 1px solid var(--legacy-line);
-  background: var(--legacy-surface);
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-2);
-  transition: background var(--legacy-transition), border-color var(--legacy-transition);
-}
-
-.result-tab:hover { background: var(--legacy-surface-2); }
-
-.result-tab .site {
-  font-size: var(--legacy-text-2xs);
-  text-transform: uppercase;
-  letter-spacing: var(--legacy-tracking-caps);
-  color: var(--legacy-muted);
-}
-
-.result-tab .name {
-  font-size: var(--legacy-text-md);
-  line-height: var(--legacy-leading-snug);
-  /* Long titles truncate so every tab stays the same height. */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-/* A result already saved says so on its tab, so it can be passed over without
-   being opened. On a line of its own and pinned to the foot of the tab, since
-   beside the site name it fitted for two sites of six, and a strip of tabs
-   whose marks sat at different heights read as untidy rather than as news.
-   The padding is the least room it keeps under a two-line name. */
-.result-tab .saved {
-  display: flex;
-  margin-top: auto;
-  padding-top: var(--legacy-space-6);
-}
-
-.result-tab.active {
-  background: var(--legacy-accent-soft);
-  border-color: var(--legacy-accent);
-}
-
-.result-tab.active .site { color: var(--legacy-accent-ink); }
-
-.preview-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-12);
-  flex-wrap: wrap;
-  padding: var(--legacy-space-12) var(--legacy-space-16);
-  margin-bottom: var(--legacy-space-24);
-  border-radius: var(--legacy-radius-md);
-  background: var(--legacy-surface);
-  border: 1px dashed var(--legacy-line);
-  color: var(--legacy-ink-soft);
-  font-size: var(--legacy-text-md);
-}
-
-/* The credit's link, and not the button beside it that is also an <a>. */
-.preview-banner a:not(.active\:translate-y-px) {
-  color: var(--legacy-accent-ink);
-  text-decoration: underline;
-}
-
-.compare-row {
-  display: flex;
-  gap: var(--legacy-space-24);
-  flex-wrap: wrap;
-  margin-top: var(--legacy-space-16);
-}
-
-.compare-stat {
-  display: flex;
-  flex-direction: column;
-}
-
-.compare-stat .value {
-  font-family: var(--legacy-font-display);
-  font-size: var(--legacy-text-2xl);
-  line-height: var(--legacy-leading-tight);
-}
-
-.compare-stat .label {
-  font-size: var(--legacy-text-xs);
-  text-transform: uppercase;
-  letter-spacing: var(--legacy-tracking-caps);
-  color: var(--legacy-muted);
-}
-
 /*
  * Anything driven by a fingertip.
  *
@@ -4275,12 +4090,6 @@ body.has-install-hint .page {
   .detail-hero { gap: var(--legacy-space-16); margin-bottom: var(--legacy-space-24); }
 
   .detail-cols { gap: var(--legacy-space-16); }
-
-  /* A 4:3 photo the width of the screen pushed the recipe off the bottom of
-     it: the first screen of a recipe page held no recipe. Wider and shorter
-     leaves room for the thing it illustrates. */
-  .detail-hero .photo,
-  .detail-hero .photo-placeholder { aspect-ratio: 16 / 9; }
 
   .steps li { gap: var(--legacy-space-12); }
 
@@ -4528,15 +4337,6 @@ body.has-install-hint .page {
   .form-actions :is(button, a) { flex: 1; }
 
   /* ------------------------------------------------------------ misc --- */
-
-  .compare-row { gap: var(--legacy-space-20); }
-
-  .preview-banner .spacer { display: none; }
-
-  /* Wrapped under the credit, a button sized to its label sat stranded at
-     the left; full width, it reads as the banner's answer, the way the
-     search and import buttons do above it. */
-  .preview-banner > :is(button, a) { flex: 1 0 100%; }
 
   .cart-head button { flex: 1; }
 

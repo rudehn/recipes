@@ -13,11 +13,13 @@ import { RecipeSearchBox } from "./RecipeSearchBox";
 const PICKER_LIMIT = 20;
 
 /** A description as the paragraphs it was written in. See description.ts. */
-export function DescriptionParagraphs({ text }: { text: string }) {
+export function DescriptionParagraphs({ text, className }: { text: string; className?: string }) {
   return (
     <>
       {descriptionParagraphs(text).map((paragraph, i) => (
-        <p key={i}>{paragraph}</p>
+        <p key={i} className={className}>
+          {paragraph}
+        </p>
       ))}
     </>
   );

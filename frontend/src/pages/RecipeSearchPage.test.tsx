@@ -37,8 +37,8 @@ async function search(user: ReturnType<typeof renderApp>["user"], query: string)
 
 /** The compare stat shown under a heading, e.g. "steps" -> "2". */
 function stat(label: string): string {
-  const tile = screen.getByText(label).closest(".compare-stat")!;
-  return tile.querySelector(".value")!.textContent ?? "";
+  const tile = screen.getByText(label).parentElement!;
+  return tile.textContent!.replace(label, "");
 }
 
 describe("RecipeSearchPage", () => {
@@ -112,13 +112,9 @@ describe("RecipeSearchPage", () => {
     await search(user, "banana bread");
 
     const tabs = await screen.findAllByRole("tab");
-    expect(tabs.map((t) => t.querySelector(".site")!.textContent)).toEqual([
-      "Budget Bytes",
-      "cooking.nytimes.com",
-    ]);
-    expect(tabs.map((t) => t.querySelector(".name")!.textContent)).toEqual([
-      budgetBytes.title,
-      nyt.title,
+    expect(tabs.map((t) => t.textContent)).toEqual([
+      `Budget Bytes${budgetBytes.title}`,
+      `cooking.nytimes.com${nyt.title}`,
     ]);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("2 recipes found - pick one to compare")).toBeInTheDocument();
@@ -167,7 +163,7 @@ describe("RecipeSearchPage", () => {
     await screen.findAllByRole("tab");
 
     const flour = screen.getByText("flour").closest("li")!;
-    expect(flour.querySelector(".qty")!.textContent).toBe("1½ cups");
+    expect(within(flour).getByText("1½ cups")).toBeInTheDocument();
     const steps = screen.getAllByRole("listitem").filter((li) => li.closest("ol"));
     expect(steps.map((li) => li.textContent)).toEqual(["Mash the bananas", "Bake for an hour"]);
   });
@@ -178,7 +174,8 @@ describe("RecipeSearchPage", () => {
     await search(user, "banana bread");
     await screen.findAllByRole("tab");
 
-    const banner = screen.getByText("Preview").closest<HTMLElement>(".preview-banner")!;
+    const banner = screen.getByRole("group", { name: "This result" });
+    expect(within(banner).getByText("Preview")).toBeInTheDocument();
     expect(banner).toHaveTextContent("Not saved yet.");
     expect(within(banner).getByRole("link", { name: "Budget Bytes" })).toHaveAttribute(
       "href",
@@ -195,7 +192,8 @@ describe("RecipeSearchPage", () => {
       await search(user, "banana bread");
       await screen.findAllByRole("tab");
 
-      const banner = screen.getByText("Already in your box").closest<HTMLElement>(".preview-banner")!;
+      const banner = screen.getByRole("group", { name: "This result" });
+      expect(within(banner).getByText("Already in your box")).toBeInTheDocument();
       expect(banner).not.toHaveTextContent("Not saved yet.");
       expect(within(banner).getByRole("link", { name: "Open saved recipe" })).toHaveAttribute(
         "href",
