@@ -208,6 +208,16 @@ export default function RecipesPage() {
     message: "",
     failedId: null,
   });
+  // A failure is about the list it was pressed in. A new search or sort is
+  // another list, where the line would sit on a card that may not even be the
+  // one pressed in the reader's mind, so it goes. Keyed on what is asked for,
+  // not the search object, which changes when an ingredient's name arrives.
+  const listKey = JSON.stringify([toFilters(applied), sort]);
+  const [statusKey, setStatusKey] = useState(listKey);
+  if (statusKey !== listKey) {
+    setStatusKey(listKey);
+    setWeekStatus({ message: "", failedId: null });
+  }
   const picks = useMemo(() => {
     const byRecipe = new Map((loadedPicks ?? []).map((p) => [p.recipe.id, p]));
     for (const [id, pick] of changed) {

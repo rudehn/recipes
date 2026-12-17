@@ -1305,6 +1305,27 @@ describe("RecipesPage", () => {
       expect(addButton("Weeknight chicken curry")).toHaveAttribute("aria-pressed", "false");
     });
 
+    it("drops a failed add's line once the search or the sort changes", async () => {
+      const backend = weekBackend({ "POST /api/meal-plan/picks": new HttpError(500, "Down") });
+      const { user } = renderApp("/recipes");
+      await screen.findByText("Weeknight chicken curry");
+      const problem = "Couldn't change this week. Try again.";
+
+      await user.click(addButton("Weeknight chicken curry"));
+      expect(await within(card("Weeknight chicken curry")).findByText(problem)).toBeInTheDocument();
+      await chooseSort(user, "Recently cooked");
+      await waitFor(() => expect(lastListRequest(backend).searchParams.get("sort")).toBe("cooked"));
+      await screen.findByText("Weeknight chicken curry");
+      expect(screen.queryByText(problem)).toBeNull();
+
+      await user.click(addButton("Weeknight chicken curry"));
+      expect(await within(card("Weeknight chicken curry")).findByText(problem)).toBeInTheDocument();
+      await pickTag(user, "quick");
+      await waitFor(() => expect(lastListRequest(backend).searchParams.getAll("tag")).toEqual(["quick"]));
+      await screen.findByText("Weeknight chicken curry");
+      expect(screen.queryByText(problem)).toBeNull();
+    });
+
     it("still lists the recipes when the picks fail to load", async () => {
       weekBackend({ "GET /api/meal-plan/picks": new HttpError(500, "Down") });
       renderApp("/recipes");
