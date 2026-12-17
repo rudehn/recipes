@@ -1269,11 +1269,11 @@ describe("RecipesPage", () => {
     });
 
     it("makes one request for two fast clicks", async () => {
+      // Answered by hand, so the second click surely lands while the first is in flight.
+      let answer: (pick: unknown) => void = () => {};
       const backend = weekBackend({
-        "POST /api/meal-plan/picks": () =>
-          new Promise((resolve) =>
-            setTimeout(() => resolve({ id: 9, week_start: WEEK, recipe: curry, suggested: false }), 20),
-          ),
+        "POST /api/meal-plan/picks": () => new Promise((resolve) => (answer = resolve)),
+        "DELETE /api/meal-plan/picks/:id": undefined,
       });
       const { user } = renderApp("/recipes");
       await screen.findByText("Weeknight chicken curry");
@@ -1281,9 +1281,12 @@ describe("RecipesPage", () => {
 
       await user.click(button);
       await user.click(button);
+      await waitFor(() => expect(backend.requestsTo("POST /api/meal-plan/picks")).toHaveLength(1));
+      answer({ id: 9, week_start: WEEK, recipe: curry, suggested: false });
 
       await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "true"));
       expect(backend.requestsTo("POST /api/meal-plan/picks")).toHaveLength(1);
+      expect(backend.requestsTo("DELETE /api/meal-plan/picks/:id")).toHaveLength(0);
     });
 
     it("says so and stays unpressed when adding fails", async () => {
