@@ -321,7 +321,7 @@ export function RecipeSearchBox({
               type="button"
               aria-label={`Forget ${describe(o.search)}`}
               tabIndex={-1}
-              className="ml-auto inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-secondary hover:text-foreground phone:size-11 phone:-my-2.5"
+              className="ml-auto inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-secondary hover:text-foreground pointer-coarse:size-11 pointer-coarse:-my-2.5"
               onClick={(e) => {
                 // The row's own click would take the search it forgets.
                 e.stopPropagation();
@@ -414,7 +414,7 @@ export function RecipeSearchBox({
         (tokens.length > 0 || draft !== "") && (
           <button
             type="button"
-            className="ml-auto h-6 shrink-0 cursor-pointer rounded-sm px-1.5 text-xs text-muted-foreground hover:text-foreground phone:-my-2.5 phone:min-h-11 phone:min-w-11"
+            className="ml-auto h-6 shrink-0 cursor-pointer rounded-sm px-1.5 text-xs text-muted-foreground hover:text-foreground pointer-coarse:-my-2.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             onClick={() => {
               onChange(cleared(search));
               onDraft("");

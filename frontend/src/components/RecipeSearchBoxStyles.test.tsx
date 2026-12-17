@@ -60,13 +60,15 @@ describe("the recipe search box", () => {
     expectNoBrowserMargins(document.body);
   });
 
-  it("makes Clear and a recent search's forget button fingertip-sized on a phone", async () => {
+  it("makes Clear and a recent search's forget button fingertip-sized on any touch screen", async () => {
+    // Keyed on the pointer, not the width, so a tablet held wide gets them too.
     const { user, box } = setup({ ...EMPTY_SEARCH, tags: ["dinner"] });
-    expect(screen.getByRole("button", { name: "Clear" })).toHaveClass(
-      "phone:min-h-11",
-      "phone:min-w-11",
-    );
+    const clear = screen.getByRole("button", { name: "Clear" });
+    expect(clear).toHaveClass("pointer-coarse:min-h-11", "pointer-coarse:min-w-11");
+    expect(clear.className).not.toMatch(/\bphone:/);
     await user.click(box);
-    expect(await screen.findByRole("button", { name: "Forget dinner" })).toHaveClass("phone:size-11");
+    const forget = await screen.findByRole("button", { name: "Forget dinner" });
+    expect(forget).toHaveClass("pointer-coarse:size-11");
+    expect(forget.className).not.toMatch(/\bphone:/);
   });
 });
