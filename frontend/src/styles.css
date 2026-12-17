@@ -103,7 +103,6 @@
   --legacy-shadow-rgb: 70 60 40;
   --legacy-shadow: 0 1px 2px rgb(var(--legacy-shadow-rgb) / 0.06), 0 6px 20px rgb(var(--legacy-shadow-rgb) / 0.07);
   --legacy-shadow-lift: 0 2px 4px rgb(var(--legacy-shadow-rgb) / 0.08), 0 12px 32px rgb(var(--legacy-shadow-rgb) / 0.12);
-  --legacy-shadow-knob: 0 1px 3px rgb(var(--legacy-shadow-rgb) / 0.3);
   --legacy-ring: 0 0 0 3px var(--legacy-accent-soft);
 
   /* ---------- Space ---------- */
@@ -278,7 +277,6 @@
     --legacy-shadow-rgb: 0 0 0;
     --legacy-shadow: 0 1px 2px rgb(var(--legacy-shadow-rgb) / 0.3), 0 6px 20px rgb(var(--legacy-shadow-rgb) / 0.35);
     --legacy-shadow-lift: 0 2px 4px rgb(var(--legacy-shadow-rgb) / 0.35), 0 12px 32px rgb(var(--legacy-shadow-rgb) / 0.45);
-    --legacy-shadow-knob: 0 1px 3px rgb(var(--legacy-shadow-rgb) / 0.5);
 
     /* --legacy-accent-soft is near-black here, so a ring made from it would vanish
        into the field it is meant to outline. A focus ring's whole job is
@@ -413,6 +411,14 @@ fieldset:where(.min-w-0) {
    outrank this layer, but no font family, so the serif reached it.
    tracking-tight is the class every one of those titles renders. */
 :where(h1, h2, h3).tracking-tight { font-family: inherit; }
+
+/* A popover's title, which sets its size and weight but no tracking either:
+   without this it took the serif and the old headings' tight letter-spacing.
+   text-sm with font-semibold is the pair the Popover's title always renders. */
+:where(h1, h2, h3).text-sm.font-semibold {
+  font-family: inherit;
+  letter-spacing: inherit;
+}
 
 /* A paragraph with no margins but its component's. Preflight would zero the
    browser's 1em above and below every p; without it an EmptyState's
@@ -617,33 +623,7 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
 /* Pushes whatever follows it to the trailing edge of a flex row. */
 .spacer { flex: 1; }
 
-/* ---------- Recipe grid ---------- */
-
-.recipe-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: var(--legacy-space-24);
-}
-
-/* Results already on screen while the next filter loads. Dimmed rather than
-   cleared, so typing does not strobe the page. */
-.recipe-grid.stale {
-  opacity: 0.55;
-  transition: opacity var(--legacy-transition);
-}
-
-.load-more {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--legacy-space-16);
-  margin-top: var(--legacy-space-32);
-}
-
-.load-more-count {
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-md);
-}
+/* ---------- Lists, the web search's photo, and chips ---------- */
 
 .list-status {
   color: var(--legacy-muted);
@@ -651,30 +631,8 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
   text-align: center;
 }
 
-.recipe-card {
-  background: var(--legacy-surface);
-  border-radius: var(--legacy-radius-md);
-  overflow: hidden;
-  box-shadow: var(--legacy-shadow);
-  border: 1px solid var(--legacy-line-soft);
-  transition: transform var(--legacy-transition), box-shadow var(--legacy-transition);
-  display: flex;
-  flex-direction: column;
-}
-
-.recipe-card:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--legacy-shadow-lift);
-}
-
-.recipe-card .photo {
-  aspect-ratio: 4 / 3;
-  width: 100%;
-  object-fit: cover;
-  display: block;
-  background: var(--legacy-surface-2);
-}
-
+/* The web search's stand-in for a result with no photo, until that page
+   moves to Tailwind; RecipePhoto draws its own. */
 .photo-placeholder {
   aspect-ratio: 4 / 3;
   display: grid;
@@ -685,240 +643,12 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
   background: var(--legacy-placeholder-fill);
 }
 
-/* What the sale ribbon is pinned to: the photo, or the placeholder that
-   stands in for one. */
-.photo-wrap {
-  position: relative;
-}
-
-/* "24% off" in the photo's corner. A solid fill rather than a tint, so it
-   reads the same on a pale photo, a dark one and the placeholder, and a
-   shadow lifts it off a photo that happens to share its orange. */
-.sale-ribbon {
-  position: absolute;
-  top: var(--legacy-space-8);
-  left: var(--legacy-space-8);
-  padding: var(--legacy-space-2) var(--legacy-space-8);
-  border-radius: var(--legacy-radius-pill);
-  background: var(--legacy-accent);
-  color: var(--legacy-ink-on-accent);
-  font-size: var(--legacy-text-2xs);
-  font-weight: var(--legacy-weight-bold);
-  white-space: nowrap;
-  box-shadow: var(--legacy-shadow-knob);
-}
-
-.recipe-card .body {
-  padding: var(--legacy-space-16);
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-6);
-  flex: 1;
-}
-
-/* The card clips what overflows it, so a title that is one long word would
-   lose its end: break it rather than lose it. */
-.recipe-card h3 {
-  overflow-wrap: break-word;
-}
-
-.recipe-card .desc {
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-md);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 .chips {
   display: flex;
   gap: var(--legacy-space-6);
   flex-wrap: wrap;
   margin-top: auto;
   padding-top: var(--legacy-space-6);
-}
-
-/* A recipe's tags on its card, under the title they describe - not .chips,
-   which pins itself to the bottom of the card. One line: TagChips gives a
-   tag that would wrap up to the count. */
-.card-tags {
-  position: relative;
-  display: flex;
-  gap: var(--legacy-space-4);
-  min-width: 0;
-  overflow: hidden;
-}
-
-.card-tags > * {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* A tag can be fifty characters. The first tag, which is always shown, is
-   the only one allowed to give way, ending in an ellipsis rather than
-   running off the card. The ellipsis is drawn on the name inside the Badge,
-   since a flex box draws none on its bare text. */
-.card-tags > :first-child {
-  flex-shrink: 1;
-  min-width: 0;
-}
-
-.card-tag-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Given up to the count, but still laid out at its own width so the row can
-   be measured again when the card widens. Out of the flow, so it takes no
-   room from the tags that are shown, and hidden from sight and from screen
-   readers alike - the count's title names it. */
-.card-tags > .spare {
-  position: absolute;
-  top: 0;
-  left: 0;
-  visibility: hidden;
-}
-
-/* ---------- Recipes page controls ---------- */
-
-/* The search box with the sort beside it, the quick row under both, and the
-   line saying what is listed. On a phone the sort moves down into that line
-   (see the phone block), so it is in reach with nothing picked and the box
-   keeps the screen's width.
-
-   Placed by column alone, rows left to the grid: a named row stays in the
-   grid when what fills it is absent - the quick row with nothing to offer,
-   the result line before the first answer - and keeps both of its gaps. */
-.recipes-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--legacy-space-12) var(--legacy-space-12);
-  margin-bottom: var(--legacy-space-20);
-}
-
-.recipes-controls .recipe-search { grid-column: 1; }
-
-.recipes-controls .quick-row-wrap,
-.recipes-controls .recipes-result { grid-column: 1 / -1; }
-
-/* Level with the box's first line, however many lines of tokens it grows. */
-.recipes-sort {
-  grid-column: 2;
-  align-self: start;
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-md);
-  white-space: nowrap;
-}
-
-/* As tall as the box's first line - its border, padding and input - so the
-   two read as one row of controls. A native menu ignores line-height, so
-   padding alone comes up a pixel short. */
-.recipes-sort select {
-  min-height: 46px;
-  padding: var(--legacy-space-8) var(--legacy-space-10);
-  color: var(--legacy-ink);
-  font-weight: var(--legacy-weight-semibold);
-}
-
-.recipes-result {
-  margin: 0;
-  min-width: 0;
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-md);
-}
-
-/* ---------- Quick row ---------- */
-
-/* What the All tags panel hangs from. */
-.quick-row-wrap {
-  position: relative;
-}
-
-/* One line, never scrolling: QuickRow leaves a tag that would not fit to
-   All tags, and the tail keeps its room. Spare tags are measured but out of
-   the flow, like a card's (see .card-tags). */
-.quick-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  min-width: 0;
-  overflow: hidden;
-}
-
-.quick-row .tag-pill,
-.quick-tail {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* A tag can be fifty characters. The first, always shown, is the one
-   allowed to give way, ending in an ellipsis. */
-.quick-row .quick-tag:first-child {
-  flex: 0 1 auto;
-  display: inline-flex;
-  /* Its count on the name's baseline, as in the inline chips beside it; a
-     flex line would otherwise lift the smaller type to the top. */
-  align-items: baseline;
-  min-width: 0;
-}
-
-/* Clipped rather than hidden: a box that hides its overflow takes its
-   bottom edge for a baseline, which would drop the count beside it. */
-.quick-name {
-  min-width: 0;
-  overflow: clip;
-  text-overflow: ellipsis;
-}
-
-.quick-row .quick-tag.spare {
-  position: absolute;
-  top: 0;
-  left: 0;
-  visibility: hidden;
-}
-
-/* Right after the last tag, as the row was drawn, at every width: pushed to
-   the line's far end it stood apart from the tags - three tags away on a
-   wide screen, and on a phone as far as the next tag that did not fit. */
-.quick-tail {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-}
-
-/* Holds the row's line while its tags load; see QuickRowPlaceholder. */
-.quick-placeholder { visibility: hidden; }
-
-.quick-divider {
-  align-self: stretch;
-  width: 1px;
-  margin: var(--legacy-space-4);
-  background: var(--legacy-line);
-}
-
-.quick-panel {
-  position: absolute;
-  top: calc(100% + var(--legacy-space-4));
-  left: 0;
-  right: 0;
-  z-index: var(--legacy-z-raised);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--legacy-space-8);
-  max-height: 50vh;
-  overflow-y: auto;
-  padding: var(--legacy-space-12);
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line);
-  border-radius: var(--legacy-radius-sm);
-  box-shadow: var(--legacy-shadow-lift);
 }
 
 /* ---------- Tag pills & URL import ---------- */
@@ -4382,58 +4112,6 @@ body.has-install-hint .page {
 @media (max-width: 720px) {
   /* ----------------------------------------------------------- shell --- */
 
-  /* The quick row drops its counts, and its chips their spare padding and a
-     step of type, to make room for more tags: at 375px that is two tags the
-     length of "dinner" and "blackstone" beside On sale and All tags. */
-  .quick-row .count { display: none; }
-
-  .quick-row,
-  .quick-tail { gap: var(--legacy-space-6); }
-
-  /* Narrower, but a full tap tall: each chip is a control of its own, and
-     the smaller type alone left it at 39px. */
-  .quick-row .tag-pill {
-    min-height: var(--legacy-tap);
-    padding-inline: var(--legacy-space-8);
-    font-size: var(--legacy-text-sm);
-  }
-
-  /* Its count is hidden here, so there is no baseline to share, and the name
-     sits in the middle of the taller chip like every other label. */
-  .quick-row .quick-tag:first-child { align-items: center; }
-
-  /* The box takes the whole width, and the sort sits at the end of the line
-     saying what is listed - placed after it, though it comes first in the
-     markup. */
-  .recipes-controls {
-    gap: var(--legacy-space-10) var(--legacy-space-12);
-    margin-bottom: var(--legacy-space-16);
-  }
-
-  .recipes-controls .recipe-search { grid-column: 1 / -1; }
-
-  .recipes-controls .recipes-result { grid-column: 1; }
-
-  .recipes-sort {
-    order: 1;
-    align-self: center;
-  }
-
-  /* One line beside the sort, cut short rather than wrapped into a narrow
-     column: the count leads it, and what it describes is in the box above. */
-  .recipes-result {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  /* A thumbnail's corner is small; the ribbon sits tighter in it. */
-  .sale-ribbon {
-    top: var(--legacy-space-6);
-    left: var(--legacy-space-6);
-    padding: var(--legacy-space-2) var(--legacy-space-6);
-  }
-
   /* The name comes back: with the sections along the bottom, the top bar is a
      title bar, and hiding the app's name in it was paying for room it no
      longer needs. */
@@ -4589,61 +4267,6 @@ body.has-install-hint .page {
 
   /* The price opens its product, so it needs more to hit than its text. */
   .ingredient-list .line-cost { padding-block: var(--legacy-space-6); }
-
-  /*
-   * A column of full-width 4:3 photos put about one recipe on a screen, so
-   * eight of them were six screens of scrolling. As rows they are five to a
-   * screen and the titles line up, which is what a list is for.
-   */
-  .recipe-grid {
-    grid-template-columns: 1fr;
-    gap: var(--legacy-space-10);
-  }
-
-  .recipe-card { flex-direction: row; }
-
-  /* The column beside the text, as tall as the row; the photo fills it. */
-  .recipe-card .photo-wrap {
-    display: flex;
-    width: 104px;
-    flex: none;
-  }
-
-  /* No ratio of its own: as a column beside the text the photo takes the row's
-     height and object-fit crops to it. A fixed ratio here would only fight the
-     stretch and leave a band of card colour above or below it. */
-  .recipe-card .photo,
-  .recipe-card .photo-placeholder {
-    width: 100%;
-    aspect-ratio: auto;
-    /* The placeholder glyph is sized for a card-width illustration; in a
-       thumbnail it has to come back down with it. */
-    font-size: var(--legacy-text-2xl);
-  }
-
-  .recipe-card .body {
-    padding: var(--legacy-space-10) var(--legacy-space-12);
-    gap: var(--legacy-space-4);
-    min-width: 0;
-  }
-
-  /* A display serif at 1.1rem takes three lines for a real recipe title, which
-     makes the row taller than the thumbnail standing beside it. Two lines and
-     then an ellipsis, so one long name cannot set the height of every row
-     under it - the same bargain .desc already makes. */
-  .recipe-card h3 {
-    font-size: var(--legacy-text-base);
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-
-  .recipe-card .desc { -webkit-line-clamp: 1; }
-
-  /* A row does not lift under a finger. There is no hover on a touch screen,
-     and the transform only ever fires as a jump on the way to a tap. */
-  .recipe-card:hover { transform: none; box-shadow: var(--legacy-shadow); }
 
   /* ----------------------------------------------------------- detail --- */
 

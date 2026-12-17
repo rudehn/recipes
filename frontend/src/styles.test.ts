@@ -132,76 +132,6 @@ describe("date fields", () => {
 });
 
 /**
- * The quick row under the recipe search. The tag bar it replaced scrolled
- * sideways on a phone, which left On sale and All tags reachable only by
- * swiping; the row is one line that never scrolls, and QuickRow leaves a tag
- * that would not fit to All tags. That it never scrolls, and drops its counts
- * on a phone to make room, is what a stylesheet can be held to without a
- * browser to lay it out.
- */
-describe("the quick row", () => {
-  const rule = (block: string, selector: string) => {
-    const match = new RegExp(`(?:^|[\\s}])${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`).exec(
-      block,
-    );
-    expect(match, `no ${selector} rule`).not.toBeNull();
-    return match![1];
-  };
-
-  it("is one line that never scrolls sideways", () => {
-    const row = rule(css, ".quick-row");
-    expect(row).toMatch(/overflow:\s*hidden/);
-    expect(row).not.toMatch(/flex-wrap:\s*wrap/);
-  });
-
-  it("drops its counts on a phone", () => {
-    expect(rule(mediaBlock(below(PHONE)), ".quick-row .count")).toMatch(/display:\s*none/);
-  });
-
-  it("follows its last tag at every width", () => {
-    // A tail pushed to the line's far end left a gap between it and the
-    // tags: three tags wide on a desktop, and on a phone whatever the next
-    // tag that did not fit would have taken.
-    const tails = (block: string) =>
-      [...block.matchAll(/(?:^|[\s},])\.quick-tail\s*\{([^}]*)\}/g)].map((m) => m[1]).join("");
-    expect(tails(css)).not.toMatch(/margin-left:\s*auto/);
-  });
-
-  it("gives its chips a full tap's height on a phone", () => {
-    // Standalone controls take the whole --legacy-tap; the row's smaller type had
-    // left its chips 39px tall.
-    expect(rule(mediaBlock(below(PHONE)), ".quick-row .tag-pill")).toMatch(
-      /min-height:\s*var\(--legacy-tap\)/,
-    );
-  });
-
-  it("keeps the first chip's count on its name's line", () => {
-    // A name that hides its overflow takes its bottom edge for a baseline,
-    // and the count beside it sank three pixels below every other count.
-    expect(rule(css, ".quick-name")).toMatch(/overflow:\s*clip/);
-  });
-});
-
-/**
- * The controls above the recipes. Named grid rows stayed in the grid when
- * what filled them was absent - the quick row before its tags arrive, the
- * result line before the first answer - each keeping both gaps, and the
- * recipes jumped when the row came in.
- */
-describe("the Recipes page controls", () => {
-  const rules = (selector: string) =>
-    [...css.matchAll(new RegExp(`(?:^|[\\s}])${selector.replace(/[.]/g, "\\.")}\\s*\\{([^}]*)\\}`, "g"))].map(
-      (m) => m[1],
-    );
-
-  it("place by column alone, so an absent row leaves no gap", () => {
-    const controls = rules(".recipes-controls");
-    expect(controls.length).toBeGreaterThan(0);
-    for (const rule of controls) expect(rule).not.toMatch(/grid-template-areas/);
-  });
-});
-
-/**
  * The Ingredients page's old rules, gone with the markup that used them: the
  * switchers fill a phone's row through the design system's ToggleGroup
  * `fill`, and the frame and staples are drawn in Tailwind.
@@ -213,6 +143,18 @@ describe("the Ingredients page's old rules", () => {
 
   it("has no rule left for the Ingredients frame or its staples", () => {
     expect(css).not.toMatch(/\.(ingredients-layout|ingredients-controls|ingredients-switcher|pantry-add|pantry-item|searchbar|page-note)\b/);
+  });
+});
+
+/**
+ * The Recipes page's old rules, gone with the markup that used them: the
+ * page, its cards and its filters are drawn in Tailwind.
+ */
+describe("the Recipes page's old rules", () => {
+  it("has no rule left for the old grid, cards, controls or quick row", () => {
+    expect(css).not.toMatch(
+      /\.(recipe-grid|recipe-card|recipes-controls|recipes-sort|recipes-result|load-more|sale-ribbon|photo-wrap|card-tags|card-tag-name|quick-[a-z-]+)\b/,
+    );
   });
 });
 
@@ -322,20 +264,6 @@ describe("a planned meal's title", () => {
     expect(rule).toMatch(/hyphens:\s*auto/);
     expect(rule).toMatch(/overflow-wrap:\s*break-word/);
     expect(rule).not.toMatch(/overflow-wrap:\s*anywhere/);
-  });
-});
-
-/**
- * A recipe's title on its card. The card clips what overflows it, so a title
- * that is one long word lost its end instead of wrapping. It breaks plainly,
- * with no hyphen added to the recipe's name.
- */
-describe("a recipe card's title", () => {
-  const rule = /(?:^|\n)\.recipe-card h3\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-
-  it("breaks a word that cannot fit rather than losing its end, with no hyphen", () => {
-    expect(rule).toMatch(/overflow-wrap:\s*break-word/);
-    expect(rule).not.toMatch(/hyphens/);
   });
 });
 
@@ -691,36 +619,6 @@ describe("a picker dialog", () => {
 describe("the old chip", () => {
   it("has no rule left for the old chip", () => {
     expect(css).not.toMatch(/\.(?:chip|tag-input-remove)(?![\w-])/);
-  });
-});
-
-/**
- * A card's tags keep to one line: each badge at its own width, the first one
- * cut short with an ellipsis, and the ones given up to the count laid out out
- * of sight so the row can be measured again.
- */
-describe("a card's tags", () => {
-  const body = (selector: string) => {
-    const escaped = selector.replace(/[.()>:*]/g, "\\$&");
-    const match = new RegExp(`(?:^|[\\s}])${escaped}\\s*\\{([^}]*)\\}`).exec(css);
-    expect(match, `no "${selector}" rule`).not.toBeNull();
-    return match![1];
-  };
-
-  it("lays each tag out at its own width, on one line", () => {
-    expect(body(".card-tags > *")).toMatch(/flex:\s*none/);
-    expect(body(".card-tags > *")).toMatch(/white-space:\s*nowrap/);
-  });
-
-  it("cuts the first tag short with an ellipsis rather than running off the card", () => {
-    expect(body(".card-tags > :first-child")).toMatch(/min-width:\s*0/);
-    expect(body(".card-tag-name")).toMatch(/text-overflow:\s*ellipsis/);
-  });
-
-  it("keeps the spares out of sight and out of the flow", () => {
-    const spare = body(".card-tags > .spare");
-    expect(spare).toMatch(/position:\s*absolute/);
-    expect(spare).toMatch(/visibility:\s*hidden/);
   });
 });
 

@@ -1,0 +1,154 @@
+import { Button, Checkbox, Menu, MenuItem, Popover } from "@rudehn/ui";
+import { ChevronDown } from "lucide-react";
+import { forwardRef, type ComponentPropsWithoutRef } from "react";
+
+import type { Meal, RecipeFacets, TagCount } from "../api";
+import { QUICK_MINUTES, type Search } from "../recipeSearch";
+
+const MEALS: [Meal, string][] = [
+  ["breakfast", "Breakfast"],
+  ["lunch", "Lunch"],
+  ["dinner", "Dinner"],
+  ["snack", "Snack"],
+];
+
+/**
+ * A filter's pill: a full tap tall at every width, and drawn in the accent
+ * while it is on. The on look is the outline Button's own colours swapped,
+ * so hover and the disabled look keep working from them.
+ */
+const PILL =
+  "h-11 rounded-full px-4 aria-pressed:[--button-edge:var(--primary)] " +
+  "aria-pressed:[--button-fill:var(--accent)] aria-pressed:[--button-fill-hover:var(--accent)] " +
+  "aria-pressed:[--button-ink:var(--primary-text)]";
+
+type PillProps = ComponentPropsWithoutRef<"button"> & { on: boolean };
+
+/**
+ * A Button forwarding its ref and props, so a Menu or Popover can make it
+ * their trigger and still have it say whether its filter is on.
+ */
+const Pill = forwardRef<HTMLButtonElement, PillProps>(function Pill({ on, ...props }, ref) {
+  return <Button ref={ref} variant="outline" aria-pressed={on} className={PILL} {...props} />;
+});
+
+/**
+ * Every tag, in the facets' order (most searched first), with what choosing
+ * it would leave. A chosen tag the facets no longer list, such as an old
+ * bookmark's, is kept at the end so it can still be unchosen.
+ */
+function tagList(chosen: string[], facets: TagCount[]): TagCount[] {
+  const listed = new Set(facets.map((tag) => tag.name));
+  return [...facets, ...chosen.filter((name) => !listed.has(name)).map((name) => ({ name, count: 0 }))];
+}
+
+/**
+ * The pills under the search box: a meal, the quick-to-cook limit, on sale,
+ * and tags. Each is a part of the same search the box holds, so a tag or on
+ * sale chosen here shows as a token there too, and the other way round.
+ */
+export function RecipeFilters({
+  search,
+  facets,
+  onChange,
+}: {
+  search: Search;
+  /** Null while they load or when they fail: the pills that need them wait. */
+  facets: RecipeFacets | null;
+  onChange: (update: (search: Search) => Search) => void;
+}) {
+  const meal = MEALS.find(([value]) => value === search.meal);
+  const quick = search.maxMinutes !== null;
+  const chosen = search.tags.length;
+
+  function toggleTag(name: string, on: boolean) {
+    onChange((s) => ({
+      ...s,
+      tags: on ? (s.tags.includes(name) ? s.tags : [...s.tags, name]) : s.tags.filter((t) => t !== name),
+    }));
+  }
+
+  return (
+    <div role="group" aria-label="Filters" className="flex flex-wrap items-center gap-2">
+      <Menu
+        trigger={
+          <Pill on={meal !== undefined}>
+            {meal ? meal[1] : "Meal"}
+            <ChevronDown aria-hidden="true" />
+          </Pill>
+        }
+      >
+        <MenuItem onClick={() => onChange((s) => ({ ...s, meal: null }))}>Any meal</MenuItem>
+        {MEALS.map(([value, name]) => (
+          <MenuItem key={value} onClick={() => onChange((s) => ({ ...s, meal: value }))}>
+            {name}
+          </MenuItem>
+        ))}
+      </Menu>
+
+      <Pill
+        on={quick}
+        onClick={() => onChange((s) => ({ ...s, maxMinutes: quick ? null : QUICK_MINUTES }))}
+      >
+        {QUICK_MINUTES} min or less
+      </Pill>
+
+      {/* Without sale data (pricing off, or no store) there is nothing to
+          filter by, so the pill is left out rather than finding nothing. */}
+      {facets && facets.on_sale !== null && (
+        <Pill on={search.onSale} onClick={() => onChange((s) => ({ ...s, onSale: !s.onSale }))}>
+          On sale today
+        </Pill>
+      )}
+
+      <Popover
+        title="Tags"
+        align="start"
+        className="w-72"
+        trigger={
+          <Pill on={chosen > 0}>
+            {chosen > 0 ? `Tags · ${chosen}` : "Tags"}
+            <ChevronDown aria-hidden="true" />
+          </Pill>
+        }
+      >
+        <TagChoices
+          tags={tagList(search.tags, facets?.tags ?? [])}
+          chosen={search.tags}
+          onToggle={toggleTag}
+        />
+      </Popover>
+    </div>
+  );
+}
+
+function TagChoices({
+  tags,
+  chosen,
+  onToggle,
+}: {
+  tags: TagCount[];
+  chosen: string[];
+  onToggle: (name: string, on: boolean) => void;
+}) {
+  if (tags.length === 0) {
+    return <p className="m-0 text-sm text-muted-foreground">No tags yet.</p>;
+  }
+  // A box can hold dozens of tags: the list scrolls inside the popover rather
+  // than running off the screen.
+  return (
+    <ul className="m-0 -mx-1 max-h-80 list-none overflow-y-auto p-0">
+      {tags.map(({ name, count }) => (
+        <li key={name} className="flex items-center justify-between gap-3 px-1">
+          <Checkbox
+            label={name}
+            checked={chosen.includes(name)}
+            onCheckedChange={(on) => onToggle(name, on)}
+            className="min-w-0 flex-1 wrap-anywhere"
+          />
+          <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{count}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

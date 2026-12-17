@@ -1,103 +1,11 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { RecipePhoto, RecipePickerModal, TagChips, TimeChips } from "./RecipeBits";
+import { RecipePhoto, RecipePickerModal } from "./RecipeBits";
 import { HttpError, mockBackend, type MockRequest } from "../test/backend";
 import { page, recipe, recipeSummary } from "../test/fixtures";
 import { renderInRouter } from "../test/render";
-
-describe("TimeChips", () => {
-  it("adds prep and cook into one total", async () => {
-    render(<TimeChips recipe={{ prep_minutes: 10, cook_minutes: 20, servings: 4 }} />);
-
-    // The clock is drawn, not read: the time says "30 min" aloud.
-    // The badge's label sits in its own span, so the icon is beside it in the badge.
-    const badge = screen.getByText("30 min").parentElement;
-    expect(badge?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
-    expect(screen.getByText("Serves 4")).toBeInTheDocument();
-  });
-
-  it("counts the half of the time that was stated", async () => {
-    render(<TimeChips recipe={{ prep_minutes: null, cook_minutes: 20, servings: null }} />);
-
-    expect(screen.getByText("20 min")).toBeInTheDocument();
-    expect(screen.queryByText(/Serves/)).not.toBeInTheDocument();
-  });
-
-  it("shows no chip at all when neither time is known", async () => {
-    // "0 min" would be a claim the recipe never made.
-    render(<TimeChips recipe={{ prep_minutes: null, cook_minutes: null, servings: null }} />);
-
-    expect(screen.queryByText(/min/)).not.toBeInTheDocument();
-  });
-});
-
-describe("TagChips", () => {
-  /**
-   * The tags a reader sees, by their text: the ones not given up to the
-   * count, which wait out of sight to be measured.
-   */
-  function shown(): string[] {
-    const row = document.querySelector(".card-tags")!;
-    return [...row.children]
-      .filter((badge) => !badge.classList.contains("spare"))
-      .map((badge) => badge.textContent ?? "");
-  }
-
-  /**
-   * Lay the card out as a browser would, which jsdom never does: a badge 10px
-   * a character plus 20px of padding, found by its text (a tag's name, or the
-   * "+N" count), on a line `line` wide.
-   */
-  function layout(line: number, tags: readonly string[]) {
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      const text = this.textContent ?? "";
-      const badge = this.parentElement?.classList.contains("card-tags") ?? false;
-      return badge && (tags.includes(text) || /^\+\d+$/.test(text)) ? text.length * 10 + 20 : 0;
-    });
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return this.classList.contains("card-tags") ? line : 0;
-    });
-  }
-
-  afterEach(() => vi.restoreAllMocks());
-
-  it("names the first three tags and counts the rest", () => {
-    render(<TagChips tags={["chinese", "dinner", "noodles", "spicy", "weeknight"]} />);
-
-    expect(shown()).toEqual(["chinese", "dinner", "noodles", "+2"]);
-    expect(screen.getByTitle("spicy, weeknight")).toHaveTextContent(/^\+2$/);
-  });
-
-  it("gives a chip that would wrap up to the count instead", () => {
-    // 90 + 80 + 90 and a 40px count is 300; the line is 220, which holds
-    // two chips and the count.
-    const tags = ["chinese", "dinner", "noodles", "spicy"];
-    layout(220, tags);
-    render(<TagChips tags={tags} />);
-
-    expect(shown()).toEqual(["chinese", "dinner", "+2"]);
-    expect(screen.getByTitle("noodles, spicy")).toHaveTextContent(/^\+2$/);
-  });
-
-  it("counts a tag it had no room for even when there were only three", () => {
-    const tags = ["chinese", "dinner", "noodles"];
-    layout(250, tags);
-    render(<TagChips tags={tags} />);
-
-    expect(shown()).toEqual(["chinese", "dinner", "+1"]);
-  });
-
-  it("is nothing at all for a recipe with no tags", () => {
-    const { container } = render(<TagChips tags={[]} />);
-    expect(container).toBeEmptyDOMElement();
-  });
-});
 
 describe("RecipePhoto", () => {
   it("shows the photo, labelled with the recipe title", async () => {
@@ -113,7 +21,8 @@ describe("RecipePhoto", () => {
     );
 
     expect(screen.queryByRole("img")).not.toBeInTheDocument();
-    expect(container.querySelector(".photo-placeholder")).toHaveAttribute("aria-hidden");
+    expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
+    expect(container).toHaveTextContent("🍽️");
   });
 });
 

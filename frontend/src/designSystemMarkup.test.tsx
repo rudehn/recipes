@@ -15,7 +15,6 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import {
-  Badge,
   Button,
   Card,
   CardHeader,
@@ -25,6 +24,7 @@ import {
   Fieldset,
   Input,
   PageHeader,
+  Popover,
   Textarea,
 } from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
@@ -84,31 +84,21 @@ describe("a card's header", () => {
 });
 
 /**
- * A card's tags are Badges in a row of the card's own: the row's rules reach
- * each one as a child, and TagChips measures the name inside the first.
- */
-describe("a design-system Badge", () => {
-  it("is the element given the class and title, its content its children", () => {
-    render(
-      <div className="card-tags">
-        <Badge variant="success" icon={false} className="spare" title="spicy, weeknight">
-          <span className="card-tag-name">chinese</span>
-        </Badge>
-      </div>,
-    );
-    const badge = screen.getByTitle("spicy, weeknight");
-    expect(badge).toHaveClass("spare");
-    expect(badge.parentElement).toHaveClass("card-tags");
-    // No icon ahead of the name, so the badge's label (its own span) is the first child, holding the name.
-    expect(badge.firstElementChild).toContainElement(screen.getByText("chinese"));
-    expect(screen.getByText("chinese")).toHaveClass("card-tag-name");
-  });
-});
-
-/**
  * A token's remove button is a child of the Chip given the token's class,
  * which the phone rule reaches to give it a 32px target.
  */
+describe("a popover", () => {
+  it("titles itself with the classes the old heading rule steps around", async () => {
+    render(
+      <Popover open title="Tags" trigger={<button type="button">Tags</button>}>
+        Words
+      </Popover>,
+    );
+    const title = await screen.findByRole("heading", { name: "Tags" });
+    expect(title).toHaveClass("text-sm", "font-semibold");
+  });
+});
+
 describe("a design-system Chip", () => {
   it("holds its remove button as a child of the element given the class", () => {
     render(

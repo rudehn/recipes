@@ -1,0 +1,133 @@
+/**
+ * The Recipes page drawn in Tailwind and the design system, part by part.
+ *
+ * Each state renders no class the old stylesheet still draws, and sets its
+ * own box on every paragraph and list, since preflight is off. jsdom lays
+ * nothing out, so the classes that give the board's sizes stand in for a
+ * browser's measurements here; the page was checked by eye in one too.
+ */
+
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { HttpError, mockBackend, type RouteHandler } from "../test/backend";
+import { page, recipe, recipeSummary, tagCount } from "../test/fixtures";
+import { renderApp } from "../test/render";
+import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+
+const curry = recipeSummary({
+  id: 1,
+  title: "Weeknight chicken curry",
+  serving_cost: { per_serving: 1.24, priced: 7, total_lines: 8 },
+});
+const bread = recipeSummary({ id: 2, title: "Banana bread", image_filename: "bread.jpg" });
+
+const FACETS = { tags: [tagCount("dinner", 4)], on_sale: 2, ingredients: [] };
+
+function backend(recipes: RouteHandler | object) {
+  return mockBackend({
+    "GET /api/recipes/facets": FACETS,
+    "GET /api/recipes": recipes,
+    "GET /api/recipes/suggest": { ingredients: [], tags: [], recipes: [] },
+    "GET /api/recipes/searches": [],
+  });
+}
+
+describe("the Recipes page", () => {
+  it.each<[string, RouteHandler | object, () => Promise<unknown>]>([
+    ["cards", page([curry, bread], { total: 30 }), () => screen.findByText("Showing 2 of 30")],
+    ["an empty box", page([]), () => screen.findByRole("heading", { name: "Your recipe box is empty" })],
+    [
+      "no matches",
+      (req: { searchParams: URLSearchParams }) =>
+        req.searchParams.get("meal") ? page([]) : page([curry]),
+      () => screen.findByRole("button", { name: "Any meal" }),
+    ],
+    [
+      "a failed load",
+      new HttpError(500, "Database is down"),
+      () => screen.findByRole("heading", { name: /Couldn't load/ }),
+    ],
+  ])("draws %s with no old class and no browser margins", async (name, recipes, reach) => {
+    backend(recipes);
+    renderApp(name === "no matches" ? "/recipes?meal=snack" : "/recipes");
+    await reach();
+
+    const main = screen.getByRole("main");
+    expect(oldClassesIn(main)).toEqual([]);
+    expectNoBrowserMargins(main);
+  });
+
+  it("lays the cards out in columns at least 240px wide, 20px apart", async () => {
+    backend(page([curry, bread]));
+    renderApp("/recipes");
+
+    const cards = await screen.findByRole("list", { name: "Recipes" });
+    expect(cards).toHaveClass(
+      "grid",
+      "grid-cols-[repeat(auto-fill,minmax(--spacing(60),1fr))]",
+      "gap-5",
+      "phone:grid-cols-1",
+    );
+  });
+
+  it("clamps a card's title to three lines, at 16px semibold", async () => {
+    backend(page([curry]));
+    renderApp("/recipes");
+
+    const title = await screen.findByRole("heading", { name: curry.title });
+    expect(title).toHaveClass("line-clamp-3", "text-base", "font-semibold");
+  });
+
+  it("crops a card's photo to 160px, and to a 104px column on a phone", async () => {
+    backend(page([bread]));
+    renderApp("/recipes");
+
+    const photo = await screen.findByRole("img", { name: "Banana bread" });
+    expect(photo).toHaveClass("object-cover");
+    expect(photo.parentElement).toHaveClass("h-40", "phone:w-26");
+  });
+
+  it("stretches the title's link over the whole card", async () => {
+    backend(page([curry]));
+    renderApp("/recipes");
+
+    const link = await screen.findByRole("link", { name: curry.title });
+    expect(link).toHaveClass("after:absolute", "after:inset-0");
+    expect(link.closest("article")).toHaveClass("relative");
+  });
+
+  it("draws the filters as 44px pills", async () => {
+    backend(page([curry]));
+    renderApp("/recipes");
+
+    const filters = await screen.findByRole("group", { name: "Filters" });
+    await within(filters).findByRole("button", { name: "On sale today" });
+    for (const pill of within(filters).getAllByRole("button")) {
+      expect(pill).toHaveClass("h-11", "rounded-full");
+    }
+  });
+
+  it("lets a long way out of No matches wrap on a phone rather than run off it", async () => {
+    mockBackend({
+      "GET /api/recipes/facets": FACETS,
+      "GET /api/recipes": (req: { searchParams: URLSearchParams }) =>
+        req.searchParams.getAll("tag").length > 1 ? page([]) : page([curry]),
+      "GET /api/recipes/suggest": { ingredients: [], tags: [], recipes: [] },
+      "GET /api/recipes/searches": [],
+    });
+    renderApp("/recipes?tag=dinner&tag=a-very-long-tag-name-that-goes-on-and-on-past-the-edge");
+
+    const way = await screen.findByRole("button", { name: /^Remove “dinner” to see 1/ });
+    expect(way).toHaveClass("h-auto", "whitespace-normal", "wrap-anywhere");
+  });
+
+  // RecipePhoto moved to Tailwind with the cards; the recipe's own page sizes it as it did.
+  it("keeps a recipe's own photo at 4:3, and 16:9 on a phone", async () => {
+    mockBackend({ "GET /api/recipes/:id": recipe({ id: 3, title: "Bulgogi", image_filename: "b.jpg" }) });
+    renderApp("/recipes/3");
+
+    const photo = await screen.findByRole("img", { name: "Bulgogi" });
+    expect(photo).toHaveClass("aspect-4/3", "object-cover", "rounded-xl", "phone:aspect-video");
+  });
+});

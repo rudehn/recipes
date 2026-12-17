@@ -3,6 +3,7 @@ import { SearchX } from "lucide-react";
 import { useCallback } from "react";
 
 import { api } from "../api";
+import { resultCount } from "../recipeCards";
 import { EMPTY_SEARCH, describe, toFilters, tokensOf, without } from "../recipeSearch";
 import type { Search, Token } from "../recipeSearch";
 import { useLoad } from "../useLoad";
@@ -41,9 +42,31 @@ async function firstRemoval(search: Search): Promise<{ at: number; count: number
 }
 
 /**
+ * What was searched for, in a sentence: "No dinners match on sale · “zuppa”."
+ * The meal names what is counted, as the count above the list does; with
+ * nothing else asked, it is the whole story.
+ */
+function sentence(search: Search): string {
+  const asked = [
+    describe(search),
+    search.maxMinutes !== null ? `${search.maxMinutes} min or less` : "",
+  ].filter(Boolean);
+  if (asked.length === 0 && search.meal) return `No recipes are marked for ${search.meal}.`;
+  const what = resultCount(0, search.meal).replace(/^0 /, "");
+  return `No ${what} match ${asked.join(" · ")}.`;
+}
+
+/**
+ * A way out of No matches. Its words can be a whole tag or typed phrase, so
+ * on a phone it wraps inside the screen rather than running off both sides.
+ */
+const WAY_OUT = "h-auto min-h-(--control-height) max-w-full py-2 text-center whitespace-normal wrap-anywhere";
+
+/**
  * What the Recipes page says when a search matches nothing: the search, named
- * the way the result line names it, and the one token to drop to get recipes
- * back. When no single token would, it offers to clear the lot.
+ * the way the box names it, and the one token to drop to get recipes back.
+ * When no single token would, it offers to clear the lot. The meal and time
+ * filters each have their own way out beside it.
  */
 export function NoMatches({
   search,
@@ -67,23 +90,42 @@ export function NoMatches({
   // search, and its place in the box and its count would be wrong here.
   const answered = data?.key === filtersKey;
   const removal = answered ? data.removal : null;
-  const token = removal ? tokensOf(search)[removal.at] : undefined;
+  const tokens = tokensOf(search);
+  const token = removal ? tokens[removal.at] : undefined;
 
   return (
     <EmptyState
       icon={<SearchX aria-hidden="true" />}
       title="No matches"
-      description={<>No recipes match {describe(search)}.</>}
+      description={sentence(search)}
       actions={
-        !answered ? undefined : removal && token ? (
-          <Button variant="outline" onClick={() => onChange(without(search, token))}>
-            Remove “{label(token)}” to see {removal.count}
-          </Button>
-        ) : (
-          <Button variant="outline" onClick={() => onChange(EMPTY_SEARCH)}>
-            Clear the search
-          </Button>
-        )
+        <>
+          {answered &&
+            tokens.length > 0 &&
+            (removal && token ? (
+              <Button
+                variant="outline"
+                className={WAY_OUT}
+                onClick={() => onChange(without(search, token))}
+              >
+                Remove “{label(token)}” to see {removal.count}
+              </Button>
+            ) : (
+              <Button variant="outline" className={WAY_OUT} onClick={() => onChange(EMPTY_SEARCH)}>
+                Clear the search
+              </Button>
+            ))}
+          {search.meal && (
+            <Button variant="outline" onClick={() => onChange({ ...search, meal: null })}>
+              Any meal
+            </Button>
+          )}
+          {search.maxMinutes !== null && (
+            <Button variant="outline" onClick={() => onChange({ ...search, maxMinutes: null })}>
+              Any time
+            </Button>
+          )}
+        </>
       }
     />
   );
