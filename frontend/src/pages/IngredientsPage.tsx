@@ -280,8 +280,9 @@ export default function IngredientsPage() {
               ref={search}
               className="w-90 phone:w-full"
               type="search"
-              aria-label="Search ingredients"
-              placeholder={`Search all ${all.length} ingredients`}
+              // Named for what it searches: By recipe searches its recipes.
+              aria-label={lookBy === "recipe" ? "Search recipes" : "Search ingredients"}
+              placeholder={lookBy === "recipe" ? "Search recipes" : `Search all ${all.length} ingredients`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />

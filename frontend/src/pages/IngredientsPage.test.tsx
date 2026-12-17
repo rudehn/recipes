@@ -1131,7 +1131,9 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
     lookBackend();
     const { user } = renderApp("/ingredients?view=look");
     await screen.findByRole("article", { name: "Banana bread" });
-    const box = screen.getByRole("searchbox", { name: "Search ingredients" });
+    // Named for what it searches in this grouping.
+    const box = screen.getByRole("searchbox", { name: "Search recipes" });
+    expect(box).toHaveAttribute("placeholder", "Search recipes");
 
     await user.type(box, "curry");
     const look = screen.getByRole("region", { name: "Needs a look" });
