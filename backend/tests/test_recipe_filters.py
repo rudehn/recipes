@@ -30,6 +30,19 @@ async def test_max_minutes_counts_prep_and_cook(client):
     assert sorted(await titles(client, max_minutes=30)) == ["Cook only", "Fits"]
 
 
+async def test_max_minutes_includes_a_total_of_exactly_the_limit(client):
+    await create(client, "On the dot", prep_minutes=10, cook_minutes=20)
+    await create(client, "A minute over", prep_minutes=11, cook_minutes=20)
+    assert await titles(client, max_minutes=30) == ["On the dot"]
+
+
+async def test_max_minutes_must_be_a_minute_to_a_day(client):
+    for path in ("/api/recipes", "/api/recipes/facets", "/api/recipes/suggest"):
+        for minutes in (0, 1441):
+            resp = await client.get(path, params={"max_minutes": minutes})
+            assert resp.status_code == 422, (path, minutes)
+
+
 async def test_max_minutes_leaves_out_recipes_with_no_time(client):
     await create(client, "Untimed")
     assert await titles(client, max_minutes=30) == []
