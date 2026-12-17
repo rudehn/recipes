@@ -184,22 +184,23 @@ async def _restricted(
     on_sale: bool,
     *,
     sales_wanted: bool = True,
-) -> tuple[Select, dict[int, int] | None]:
-    """Recipes matching every filter, and the sale percentages found on the way.
+) -> tuple[Select, costing.BoxPrices | None]:
+    """Recipes matching every filter, and the box's prices found on the way.
 
     The list, the facets and the suggestions all answer to this, so a count
     the page shows can never disagree with the recipes a click on it lists.
-    Sales are None when there is no sale data, and are only worked out when
-    the caller uses them or the On sale filter needs them: they cost a
-    lookup of every recipe's prices. Without sale data nothing is on sale.
+    The prices are None when there is no price data, and are only worked out
+    when the caller uses them or the On sale filter needs them: they cost a
+    lookup of every recipe's prices. Without price data nothing is on sale.
     """
-    sales = await costing.sale_percentages(session) if sales_wanted or on_sale else None
+    prices = await costing.box_prices(session) if sales_wanted or on_sale else None
+    sales = prices.sales if prices else None
     # Both restrictions apply together: on sale AND using every ingredient.
     only = intersect(
         set(sales or ()) if on_sale else None,
         await recipes_using(session, ingredients) if ingredients else None,
     )
-    return _filtered_recipes(q.strip(), _tag_filter(tags), only), sales
+    return _filtered_recipes(q.strip(), _tag_filter(tags), only), prices
 
 
 @router.get("", response_model=RecipePage)
@@ -214,8 +215,9 @@ async def list_recipes(
     per_page: int = Query(default=DEFAULT_PER_PAGE, ge=1, le=MAX_PER_PAGE),
     session: AsyncSession = Depends(get_session),
 ):
-    filtered, sales = await _restricted(session, q, tag, ingredient, on_sale)
-    sales = sales or {}
+    filtered, prices = await _restricted(session, q, tag, ingredient, on_sale)
+    sales = prices.sales if prices else {}
+    serving_costs = prices.serving_costs if prices else {}
     total = await session.scalar(select(func.count()).select_from(filtered.subquery()))
 
     order = _SORTS[sort]
@@ -253,7 +255,12 @@ async def list_recipes(
     )
     return {
         "items": [
-            RecipeSummary.model_validate(r).model_copy(update={"sale_percent": sales.get(r.id)})
+            RecipeSummary.model_validate(r).model_copy(
+                update={
+                    "sale_percent": sales.get(r.id),
+                    "serving_cost": serving_costs.get(r.id),
+                }
+            )
             for r in result.scalars().all()
         ],
         "total": total or 0,
@@ -310,7 +317,8 @@ async def facets(
 
     Declared above /{recipe_id} so that path does not swallow "facets".
     """
-    filtered, sales = await _restricted(session, q, tag, ingredient, on_sale)
+    filtered, prices = await _restricted(session, q, tag, ingredient, on_sale)
+    sales = prices.sales if prices else None
     counts = await _tag_counts(session, filtered)
     frequency = await search_history.tag_frequency(session)
     tags = sorted(counts, key=lambda name: (-frequency[name], -counts[name], name))
