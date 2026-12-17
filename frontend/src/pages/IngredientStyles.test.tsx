@@ -187,6 +187,20 @@ describe("the side column's fact cards", () => {
   });
 });
 
+describe("the line fixer", () => {
+  it("gives a line's name the whole width in a narrow card, above its amount", async () => {
+    mockBackend({ "GET /api/ingredients/:key": rice });
+    const { user } = renderApp("/ingredients/rice");
+    await user.click((await screen.findAllByRole("button", { name: "Edit line" }))[0]);
+
+    // By the room its card has, so it reads the same in the side column as on a phone.
+    const name = screen.getByRole("textbox", { name: "Name" });
+    expect(name).toHaveClass("col-span-2", "row-start-1", "@md:col-span-3", "@md:row-start-auto");
+    expect(name.parentElement).toHaveClass("grid", "grid-cols-2", "@md:grid-cols-5");
+    expect(name.closest("form")).toHaveClass("@container");
+  });
+});
+
 describe("the read-again dialog", () => {
   it("draws with no old class, and no browser margins, with changed and unchanged lines", async () => {
     mockBackend({
