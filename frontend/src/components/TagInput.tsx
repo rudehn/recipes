@@ -218,7 +218,12 @@ export function TagInput({
         {tags.map((tag) => (
           <Chip
             key={tag}
-            className="tag-input-token"
+            // The Chip's x reaches 12px past its 20px on a coarse pointer, to
+            // 44px, which wants 10px between tokens; these rows are tighter, so
+            // the reach is cut to 6px (32px) until the field moves onto the
+            // Combobox. Important, as the Chip's own reach is a utility on the
+            // button just as specific as this one.
+            className="tag-input-token [&>button]:pointer-coarse:after:-inset-1.5!"
             title={tag}
             removeLabel={`Remove ${tag}`}
             onRemove={() => {

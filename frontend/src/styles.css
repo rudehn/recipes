@@ -3907,27 +3907,6 @@ body.has-install-hint .page {
     appearance: none;
     min-width: 0;
   }
-
-  /* A token's x reaches past the token to a 32px target rather than making
-     it taller, so a field of tokens stays the height of every other field.
-     The Chip draws a 44px reach of its own on a coarse pointer, which wants
-     10px between chips and 20px between rows; the tag input's tighter rows
-     keep this smaller one on every touch screen, an iPad's too, until it
-     moves onto the Combobox, which spaces its chips for the Chip's reach.
-     The reach is an overlay on the button, 6px past its 20px on every side.
-     The button sits 2px inside the token's end (its 1px padding and the
-     border), so the overlay reaches 4px past the token: the token rows' gaps
-     (.tag-input) have to stay at least 4px, or one token's x would take taps
-     meant for the next token. */
-  .tag-input-token > button {
-    position: relative;
-  }
-
-  .tag-input-token > button::after {
-    content: "";
-    position: absolute;
-    inset: calc(var(--legacy-space-6) * -1);
-  }
 }
 
 /*

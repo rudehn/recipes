@@ -623,24 +623,12 @@ describe("the old chip", () => {
 });
 
 /**
- * A token's remove button on a touch screen is a 32px target, reaching past
- * the token rather than making it taller, so a field of tokens stays a
- * field's height. Asked of the pointer, not the width: the Chip's own 44px
- * reach is drawn on any coarse pointer, an iPad's too, and the tag input's
- * tight rows would let one token's reach take taps meant for the next.
+ * The tag input's token reach is cut in Tailwind on the token itself (see
+ * TagInputStyles.test.tsx): a rule here sits in the legacy layer, under the
+ * Chip's own utility, and never applied.
  */
 describe("a token's remove button on a touch screen", () => {
-  const rule = (block: string) => /\.tag-input-token > button::after\s*\{([^}]*)\}/.exec(block)?.[1];
-
-  it("reaches past the token to a 32px target at every width", () => {
-    const after = rule(mediaBlock(TOUCH));
-    expect(after, "the touch block has no rule for a token's remove button").toBeDefined();
-    expect(after).toMatch(/position:\s*absolute/);
-    // 20px of button and 6px past it on every side.
-    expect(after).toMatch(/inset:\s*calc\(var\(--legacy-space-6\) \* -1\)/);
-  });
-
-  it("is not left to the phone's width", () => {
-    expect(rule(mediaBlock(below(PHONE)))).toBeUndefined();
+  it("has no rule left here", () => {
+    expect(css).not.toMatch(/\.tag-input-token > button/);
   });
 });
