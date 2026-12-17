@@ -20,7 +20,7 @@ import { NoteBadge } from "../components/NoteMark";
 import { RecipeAttentionList } from "../components/RecipeAttentionList";
 import { SectionHeading } from "../components/SectionHeading";
 import { SuggestionRow } from "../components/SuggestionRow";
-import { addDays, startOfWeek, toISODate } from "../dates";
+import { thisWeek } from "../dates";
 import {
   LOOK_FILTER_LABELS,
   type LookFilter,
@@ -73,12 +73,6 @@ const STOCKED_PILLS = 10;
 
 const MERGE_EXPLAINER =
   "Merging makes them one ingredient with one product and one food. You can unmerge from the ingredient page.";
-
-/** This week, Monday to Sunday around today, as the backend's range: what "This week" badges mean. */
-function thisWeek(): { start: string; end: string } {
-  const monday = startOfWeek(new Date());
-  return { start: toISODate(monday), end: toISODate(addDays(monday, 6)) };
-}
 
 /**
  * The Ingredients tab: what needs fixing first, the staples beside it.

@@ -102,6 +102,8 @@ describe("RecipeSearchBox", () => {
       tags: ["blackstone"],
       ingredients: [{ key: "ground-beef", name: "ground beef" }],
       onSale: false,
+      meal: null,
+      maxMinutes: null,
     });
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
@@ -247,7 +249,7 @@ describe("RecipeSearchBox", () => {
 
   it("removes the last token with Backspace on an empty box", async () => {
     const { user, box, search } = setup({
-      initial: { text: "", tags: ["dinner"], ingredients: [], onSale: true },
+      initial: { ...EMPTY_SEARCH, tags: ["dinner"], onSale: true },
     });
     await user.click(box);
     await user.keyboard("{Backspace}");
@@ -265,7 +267,7 @@ describe("RecipeSearchBox", () => {
 
   it("removes a token with its ✕ and clears everything with Clear", async () => {
     const { user, box, search } = setup({
-      initial: { text: "soup", tags: ["dinner", "quick"], ingredients: [], onSale: false },
+      initial: { ...EMPTY_SEARCH, text: "soup", tags: ["dinner", "quick"] },
     });
     await user.click(screen.getByRole("button", { name: "Remove dinner" }));
     expect(search().tags).toEqual(["quick"]);

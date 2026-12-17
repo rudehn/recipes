@@ -73,6 +73,15 @@ export interface RecipeSummary {
   meals: Meal[];
   /** How far below regular price its ingredients are right now, whole percent. Null unless it is on sale. */
   sale_percent: number | null;
+  /** What a serving costs at current prices. Only on the recipe list; null when none of it is priced. */
+  serving_cost: ServingCost | null;
+}
+
+/** A recipe's cost per serving; fewer `priced` than `total_lines` makes it a floor. */
+export interface ServingCost {
+  per_serving: number;
+  priced: number;
+  total_lines: number;
 }
 
 export interface Recipe extends RecipeSummary {
@@ -112,6 +121,10 @@ export interface RecipeFilters {
   ingredients?: readonly string[];
   /** Only recipes that are on sale. */
   onSale?: boolean;
+  /** Only recipes for this slot of the Planner. */
+  meal?: Meal;
+  /** Only recipes whose prep plus cook time is at most this many minutes. */
+  maxMinutes?: number;
 }
 
 export type RecipeSort = "title" | "newest" | "cooked" | "sale";
@@ -1004,12 +1017,14 @@ function queryString(
 }
 
 /** The query params every recipe search endpoint shares. */
-function filterParams({ q, tags, ingredients, onSale }: RecipeFilters) {
+function filterParams({ q, tags, ingredients, onSale, meal, maxMinutes }: RecipeFilters) {
   return {
     q,
     tag: tags,
     ingredient: ingredients,
     on_sale: onSale ? "true" : undefined,
+    meal,
+    max_minutes: maxMinutes,
   };
 }
 

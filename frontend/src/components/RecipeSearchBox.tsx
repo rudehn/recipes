@@ -27,6 +27,9 @@ function searchOf(recent: RecentSearch): Search {
     tags: recent.tags,
     ingredients: recent.ingredients,
     onSale: recent.on_sale,
+    // A recent search remembers only what the box holds, not the meal and time.
+    meal: null,
+    maxMinutes: null,
   };
 }
 
@@ -231,7 +234,8 @@ export function RecipeSearchBox({
   function choose(option: Option) {
     switch (option.kind) {
       case "recent":
-        onChange(option.search);
+        // The meal and time chips sit outside the box, so a recent search leaves them be.
+        onChange({ ...option.search, meal: search.meal, maxMinutes: search.maxMinutes });
         break;
       case "ingredient":
         if (!search.ingredients.some((i) => i.key === option.key)) {

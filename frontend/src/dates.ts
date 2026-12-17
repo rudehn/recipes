@@ -24,6 +24,12 @@ export function addDays(d: Date, days: number): Date {
   return out;
 }
 
+/** This week, Monday to Sunday around today, as the backend's range: what "This week" badges mean. */
+export function thisWeek(today: Date = new Date()): { start: string; end: string } {
+  const monday = startOfWeek(today);
+  return { start: toISODate(monday), end: toISODate(addDays(monday, 6)) };
+}
+
 export function isToday(d: Date): boolean {
   return toISODate(d) === toISODate(new Date());
 }

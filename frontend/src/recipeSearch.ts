@@ -4,16 +4,32 @@
  * keeps them in the URL, so a search can be bookmarked and survives a reload.
  */
 
-import type { IngredientName, RecipeFilters, RecipeSort, SearchInput } from "./api";
+import type { IngredientName, Meal, RecipeFilters, RecipeSort, SearchInput } from "./api";
 
 export interface Search {
   text: string;
   tags: string[];
   ingredients: IngredientName[];
   onSale: boolean;
+  /** A slot of the Planner. A filter rather than a token: the page shows it as a chip. */
+  meal: Meal | null;
+  /** Prep plus cook, at most this many minutes. A filter, like `meal`. */
+  maxMinutes: number | null;
 }
 
-export const EMPTY_SEARCH: Search = { text: "", tags: [], ingredients: [], onSale: false };
+export const EMPTY_SEARCH: Search = {
+  text: "",
+  tags: [],
+  ingredients: [],
+  onSale: false,
+  meal: null,
+  maxMinutes: null,
+};
+
+/** The time filter the "30 min or less" chip sets. */
+export const QUICK_MINUTES = 30;
+
+const MEALS: readonly Meal[] = ["breakfast", "lunch", "dinner", "snack"];
 
 export type Token =
   | { kind: "tag"; name: string }
@@ -49,7 +65,7 @@ export function without(s: Search, t: Token): Search {
 }
 
 export function isEmpty(s: Search): boolean {
-  return tokensOf(s).length === 0;
+  return tokensOf(s).length === 0 && s.meal === null && s.maxMinutes === null;
 }
 
 /** A search in one line, the way recent searches list it. */
@@ -76,11 +92,16 @@ export function describe(s: Search): string {
  * key spelled with spaces until the facets supply the real one.
  */
 export function searchFromParams(p: URLSearchParams): Search {
+  const meal = p.get("meal");
+  const time = p.get("time") ?? "";
+  const minutes = Number(time);
   return {
     text: p.get("q") ?? "",
     tags: p.getAll("tag"),
     ingredients: p.getAll("ing").map((key) => ({ key, name: key.replaceAll("-", " ") })),
     onSale: p.get("sale") === "1",
+    meal: MEALS.find((each) => each === meal) ?? null,
+    maxMinutes: /^\d+$/.test(time) && minutes > 0 ? minutes : null,
   };
 }
 
@@ -91,11 +112,13 @@ export function sortFromParams(p: URLSearchParams): RecipeSort {
 
 /** Writes the search and sort into `p`, leaving out whatever is at its default. */
 export function writeParams(s: Search, sort: RecipeSort, p: URLSearchParams): URLSearchParams {
-  for (const key of ["q", "tag", "ing", "sale", "sort"]) p.delete(key);
+  for (const key of ["q", "tag", "ing", "sale", "meal", "time", "sort"]) p.delete(key);
   if (s.text) p.set("q", s.text);
   for (const name of s.tags) p.append("tag", name);
   for (const { key } of s.ingredients) p.append("ing", key);
   if (s.onSale) p.set("sale", "1");
+  if (s.meal) p.set("meal", s.meal);
+  if (s.maxMinutes) p.set("time", String(s.maxMinutes));
   if (sort !== DEFAULT_SORT) p.set("sort", sort);
   return p;
 }
@@ -110,6 +133,8 @@ export function toFilters(s: Search, draft = ""): RecipeFilters {
     tags: s.tags,
     ingredients: s.ingredients.map((i) => i.key),
     onSale: s.onSale,
+    meal: s.meal ?? undefined,
+    maxMinutes: s.maxMinutes ?? undefined,
   };
 }
 
