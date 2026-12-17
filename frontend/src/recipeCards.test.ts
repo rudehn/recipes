@@ -30,13 +30,19 @@ describe("timeLine", () => {
 
 describe("costLine", () => {
   it("says how many lines are priced when some are not", () => {
-    expect(costLine({ per_serving: 1.24, priced: 7, total_lines: 8 })).toBe(
+    expect(costLine({ per_serving: 1.24, priced: 7, total_lines: 8 })?.replace(/\u00a0/g, " ")).toBe(
       "$1.24 a serving, 7 of 8 priced",
     );
   });
 
+  it("keeps the count in one piece, so a narrow card breaks the line after the comma", () => {
+    expect(costLine({ per_serving: 1.24, priced: 7, total_lines: 8 })).toBe(
+      "$1.24\u00a0a\u00a0serving, 7\u00a0of\u00a08\u00a0priced",
+    );
+  });
+
   it("drops the count when every line is priced", () => {
-    expect(costLine({ per_serving: 3.92, priced: 5, total_lines: 5 })).toBe("$3.92 a serving");
+    expect(costLine({ per_serving: 3.92, priced: 5, total_lines: 5 })).toBe("$3.92\u00a0a\u00a0serving");
   });
 
   it("is null without a cost", () => {

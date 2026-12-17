@@ -20,11 +20,18 @@ export function timeLine(
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-/** A serving's price, with how much of the recipe is priced when some of it is not. */
+/** Joins words with non-breaking spaces, so they wrap as one piece. */
+const together = (...words: (string | number)[]) => words.join("\u00a0");
+
+/**
+ * A serving's price, with how much of the recipe is priced when some of it is
+ * not. Each half holds together, so a narrow card breaks the line after the
+ * comma rather than leaving "priced" or "5 priced" on a line of its own.
+ */
 export function costLine(c: ServingCost | null): string | null {
   if (!c) return null;
-  const price = `${money(c.per_serving)} a serving`;
-  return c.priced === c.total_lines ? price : `${price}, ${c.priced} of ${c.total_lines} priced`;
+  const price = together(money(c.per_serving), "a", "serving");
+  return c.priced === c.total_lines ? price : `${price}, ${together(c.priced, "of", c.total_lines, "priced")}`;
 }
 
 export type WeekMark =
