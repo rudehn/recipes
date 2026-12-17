@@ -151,6 +151,17 @@ describe("the Recipes page", () => {
     expect(within(menu).getByText("Paste a link")).toHaveClass("font-semibold");
   });
 
+  it("leads the search box with a magnifier", async () => {
+    backend(page([curry]));
+    renderApp("/recipes");
+
+    const box = await screen.findByRole("combobox", { name: "Search recipes" });
+    const field = box.closest("[role=group]") as HTMLElement;
+    const glass = field.querySelector("svg.lucide-search");
+    expect(glass).not.toBeNull();
+    expect(glass!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   // RecipePhoto moved to Tailwind with the cards; the recipe's own page sizes it as it did.
   it("keeps a recipe's own photo at 4:3, and 16:9 on a phone", async () => {
     mockBackend({ "GET /api/recipes/:id": recipe({ id: 3, title: "Bulgogi", image_filename: "b.jpg" }) });

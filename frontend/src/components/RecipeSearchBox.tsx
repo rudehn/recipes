@@ -1,6 +1,6 @@
 import { Combobox, Highlight } from "@rudehn/ui";
 import type { ComboboxGroup } from "@rudehn/ui";
-import { X } from "lucide-react";
+import { Search as Magnifier, X } from "lucide-react";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 
@@ -409,6 +409,7 @@ export function RecipeSearchBox({
         setOpen(true);
       }}
       className="min-w-0"
+      start={<Magnifier aria-hidden="true" className="size-4" />}
       end={
         (tokens.length > 0 || draft !== "") && (
           <button
