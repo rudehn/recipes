@@ -385,6 +385,15 @@ button {
   box-shadow: var(--legacy-ring);
 }
 
+/* A text field inside a frame of the component's own, as a Combobox's typing
+   sits inside the field that holds its chips. Preflight would take the
+   browser's inset border off every input; without it the typing sat in a
+   box of its own inside the field. bg-transparent, with text-control, is the
+   class such a field always renders. */
+input:where(.text-control.bg-transparent) {
+  border: 0;
+}
+
 /* A text control in the page's type. Preflight would have every control
    inherit its font; without it a design-system Textarea wrote in the
    browser's monospace. The Input's and Textarea's text-control utility sets
@@ -1805,176 +1814,6 @@ button.cook-duration:hover {
 .tag-suggestions li.active {
   background: var(--legacy-surface-2);
   color: var(--legacy-ink);
-}
-
-/* ---------- Recipe search box ---------- */
-
-/* What the dropdown hangs from. */
-.recipe-search {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-
-/* The tag input's field: tokens in line with the typing, so the search reads
-   as the field's value. The Clear control sits at the end of the last line. */
-.recipe-search-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--legacy-space-6);
-  padding: var(--legacy-space-6) var(--legacy-space-10);
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line);
-  border-radius: var(--legacy-radius-sm);
-  cursor: text;
-  transition: border-color var(--legacy-transition), box-shadow var(--legacy-transition);
-}
-
-.recipe-search-box:focus-within {
-  border-color: var(--legacy-accent);
-  box-shadow: var(--legacy-ring);
-}
-
-/* Wrapped by its least width rather than by the width a text field picks
-   for itself, so Clear stays on the typing's line instead of dropping to
-   one of its own under it. */
-.recipe-search-box input,
-.recipe-search-box input:focus {
-  flex: 1 1 120px;
-  min-width: 120px;
-  padding: var(--legacy-space-4) 0;
-  border: none;
-  background: none;
-  box-shadow: none;
-}
-
-/* A token no wider than the box, so a long one is cut short below. */
-.recipe-search-token {
-  max-width: 100%;
-}
-
-/* A long tag or sentence stays a one-line token, cut short with its x in
-   reach; the token's title has the whole of it. */
-.recipe-search-token-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.recipe-search-clear {
-  margin-left: auto;
-  padding: var(--legacy-space-2) var(--legacy-space-6);
-  border-radius: var(--legacy-radius-xs);
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-xs);
-  transition: color var(--legacy-transition);
-}
-
-.recipe-search-clear:hover { color: var(--legacy-ink); }
-
-.search-drop {
-  position: absolute;
-  top: calc(100% + var(--legacy-space-4));
-  left: 0;
-  right: 0;
-  z-index: var(--legacy-z-raised);
-  padding: var(--legacy-space-4);
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line);
-  border-radius: var(--legacy-radius-sm);
-  box-shadow: var(--legacy-shadow-lift);
-  font-size: var(--legacy-text-sm);
-}
-
-.search-drop-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  /* Eight or so rows, then it scrolls: below it is the page, and on a phone
-     the keyboard. */
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.search-drop-heading {
-  padding: var(--legacy-space-6) var(--legacy-space-8) var(--legacy-space-2);
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-2xs);
-  font-weight: var(--legacy-weight-bold);
-  letter-spacing: var(--legacy-tracking-caps);
-  text-transform: uppercase;
-}
-
-.search-drop-option {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  padding: var(--legacy-space-6) var(--legacy-space-8);
-  border-radius: var(--legacy-radius-xs);
-  color: var(--legacy-ink-soft);
-  cursor: pointer;
-}
-
-.search-drop-option:hover,
-.search-drop-option.active {
-  background: var(--legacy-surface-2);
-  color: var(--legacy-ink);
-}
-
-/* One width for every glyph - a carrot is wider than a # - so the names in
-   the Ingredient and Tag groups start in one column. */
-.search-drop-icon {
-  flex: none;
-  width: 1.25em;
-  text-align: center;
-  color: var(--legacy-muted);
-}
-
-.search-drop-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-/* The letters typed, picked out so a long list scans. */
-.search-drop mark {
-  background: none;
-  color: var(--legacy-ink);
-  font-weight: var(--legacy-weight-bold);
-}
-
-.search-drop-count,
-.search-drop-forget {
-  flex: none;
-  margin-left: auto;
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-2xs);
-}
-
-.search-drop-forget {
-  padding: var(--legacy-space-2) var(--legacy-space-6);
-  border-radius: var(--legacy-radius-pill);
-}
-
-.search-drop-forget:hover { color: var(--legacy-ink); background: var(--legacy-surface-raised); }
-
-/* The row that searches for the text as typed, which Enter also does. */
-.search-drop-text { color: var(--legacy-muted); }
-
-.search-drop-note,
-.search-drop-hint {
-  margin: 0;
-  padding: var(--legacy-space-6) var(--legacy-space-8) var(--legacy-space-2);
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-2xs);
-}
-
-.search-drop-note { font-size: var(--legacy-text-sm); padding-bottom: var(--legacy-space-6); }
-
-.search-drop-list + .search-drop-hint {
-  margin-top: var(--legacy-space-4);
-  border-top: 1px solid var(--legacy-line);
 }
 
 .form-actions {
@@ -4726,13 +4565,13 @@ body.has-install-hint .page {
      reach is an overlay on the button, 6px past its 20px on every side.
      The button sits 2px inside the token's end (its 1px padding and the
      border), so the overlay reaches 4px past the token: the token rows'
-     gaps (.tag-input, .recipe-search-box) have to stay at least 4px, or one
-     token's x would take taps meant for the next token. */
-  :is(.tag-input-token, .recipe-search-token) > button {
+     gaps (.tag-input) have to stay at least 4px, or one token's x would
+     take taps meant for the next token. */
+  .tag-input-token > button {
     position: relative;
   }
 
-  :is(.tag-input-token, .recipe-search-token) > button::after {
+  .tag-input-token > button::after {
     content: "";
     position: absolute;
     inset: calc(var(--legacy-space-6) * -1);
@@ -4742,18 +4581,6 @@ body.has-install-hint .page {
     display: flex;
     align-items: center;
     min-height: var(--legacy-tap);
-  }
-
-  /* Rows and the buttons in them are fingertip-sized. */
-  .search-drop-option {
-    min-height: var(--legacy-tap);
-  }
-
-  .search-drop-forget,
-  .recipe-search-clear {
-    min-width: var(--legacy-tap);
-    min-height: var(--legacy-tap);
-    margin-block: calc(var(--legacy-space-12) * -1);
   }
 
   /* --------------------------------------------------------- recipes --- */

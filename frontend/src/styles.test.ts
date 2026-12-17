@@ -199,12 +199,6 @@ describe("the Recipes page controls", () => {
     expect(controls.length).toBeGreaterThan(0);
     for (const rule of controls) expect(rule).not.toMatch(/grid-template-areas/);
   });
-
-  it("wrap the search's typing by its least width, keeping Clear on its line", () => {
-    // A text field's own width is about twenty characters; wrapped by that,
-    // Clear dropped to a line of its own under a phone's tokens.
-    expect(rules(".recipe-search-box input:focus")[0]).toMatch(/flex:\s*1 1 120px/);
-  });
 });
 
 /**
@@ -737,7 +731,7 @@ describe("a card's tags", () => {
 describe("a token's remove button on a phone", () => {
   it("reaches past the token to a 32px target", () => {
     const phone = mediaBlock(below(PHONE));
-    const after = /:is\(\.tag-input-token, \.recipe-search-token\) > button::after\s*\{([^}]*)\}/.exec(
+    const after = /\.tag-input-token > button::after\s*\{([^}]*)\}/.exec(
       phone,
     )?.[1];
     expect(after, "the phone block has no rule for a token's remove button").toBeDefined();

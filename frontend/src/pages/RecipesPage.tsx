@@ -259,13 +259,17 @@ export default function RecipesPage() {
           how to fill it. */}
       {!emptyBox && (
         <div className="recipes-controls">
-          <RecipeSearchBox
-            search={boxSearch}
-            onChange={setSearch}
-            draft={draft}
-            onDraft={setDraft}
-            onChooseRecipe={openRecipe}
-          />
+          {/* The controls' grid places the box by this class until the page
+              moves to Tailwind. */}
+          <div className="recipe-search min-w-0">
+            <RecipeSearchBox
+              search={boxSearch}
+              onChange={setSearch}
+              draft={draft}
+              onDraft={setDraft}
+              onChooseRecipe={openRecipe}
+            />
+          </div>
           <label className="recipes-sort">
             Sort
             <select

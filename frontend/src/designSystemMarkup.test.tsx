@@ -20,6 +20,7 @@ import {
   Card,
   CardHeader,
   Chip,
+  Combobox,
   Dialog,
   EmptyState,
   Fieldset,
@@ -112,12 +113,12 @@ describe("a design-system Badge", () => {
 describe("a design-system Chip", () => {
   it("holds its remove button as a child of the element given the class", () => {
     render(
-      <Chip className="recipe-search-token" removeLabel="Remove dinner" onRemove={() => {}}>
+      <Chip className="tag-input-token" removeLabel="Remove dinner" onRemove={() => {}}>
         <span>dinner</span>
       </Chip>,
     );
     const remove = screen.getByRole("button", { name: "Remove dinner" });
-    expect(remove.parentElement).toHaveClass("recipe-search-token");
+    expect(remove.parentElement).toHaveClass("tag-input-token");
     // 20px, which the phone rule's 6px reach makes 32.
     expect(remove).toHaveClass("size-5");
   });
@@ -197,6 +198,16 @@ describe("design-system text controls", () => {
     );
     expect(screen.getByRole("textbox", { name: "One" })).toHaveClass("text-control");
     expect(screen.getByRole("textbox", { name: "Two" })).toHaveClass("text-control");
+  });
+});
+
+describe("a design-system Combobox", () => {
+  it("draws its typing with the classes the framed-input rule keys on", () => {
+    render(<Combobox aria-label="Tags" multiple items={["dinner"]} itemToString={(t) => t} />);
+    expect(screen.getByRole("combobox", { name: "Tags" })).toHaveClass(
+      "text-control",
+      "bg-transparent",
+    );
   });
 });
 

@@ -146,7 +146,9 @@ describe("RecipePickerModal", () => {
     const { user } = renderPicker();
     await screen.findByRole("button", { name: /Weeknight chicken curry/ });
 
-    await user.type(screen.getByRole("combobox", { name: "Search recipes" }), "banana");
+    // Escape puts the suggestions away, which are all that is read while open,
+    // and leaves the picker open.
+    await user.type(screen.getByRole("combobox", { name: "Search recipes" }), "banana{Escape}");
 
     await waitFor(() =>
       expect(

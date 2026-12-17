@@ -229,6 +229,8 @@ describe("RecipesPage", () => {
     await screen.findByText("Banana bread");
 
     await user.type(searchBox(), "coconut");
+    // Done with the suggestions: while they are open they are all that is read.
+    await user.keyboard("{Escape}");
 
     await waitFor(() => expect(cardTitles()).toEqual(["Weeknight chicken curry"]));
     expect(lastListRequest(backend).searchParams.get("q")).toBe("coconut");
@@ -458,6 +460,7 @@ describe("RecipesPage", () => {
       const { user } = renderApp("/recipes");
       await screen.findByText("Banana bread");
       await user.type(searchBox(), "curry");
+      await user.keyboard("{Escape}");
       await waitFor(() => expect(cardTitles()).toEqual(["Weeknight chicken curry"]));
 
       await user.click(screen.getByRole("heading", { name: curry.title }));
@@ -689,7 +692,7 @@ describe("RecipesPage", () => {
     await user.click(screen.getByRole("button", { name: /load more/i }));
     await screen.findByText("Banana bread");
 
-    await user.type(searchBox(), "bread");
+    await user.type(searchBox(), "bread{Escape}");
 
     await waitFor(() => expect(cardTitles()).toEqual(["Banana bread"]));
     expect(lastListRequest(backend).searchParams.get("page")).toBe("1");
