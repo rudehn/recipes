@@ -3,7 +3,6 @@ import { CalendarCheck, CalendarPlus } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { api, type PlanPick, type RecipeSummary } from "../api";
-import { thisWeek } from "../dates";
 
 /**
  * Puts a recipe in this week's picks, or takes it out again.
@@ -12,18 +11,25 @@ import { thisWeek } from "../dates";
  * pressing it takes it over: it becomes the owner's pick, and the week's
  * suggestions no longer replace it. The answer goes to `onChange` (the new
  * pick, or null once removed) and the outcome in words to `onStatus`, for the
- * page's status line.
+ * page's status line, saying whether it failed.
  */
 export function AddToWeekButton({
   recipe,
+  weekStart,
   pick,
   onChange,
   onStatus,
 }: {
   recipe: RecipeSummary;
+  /**
+   * The Monday of the week the page shows, as an ISO date. The page's, not
+   * the clock's: past midnight on a Sunday the clock is in the next week, and
+   * the pick would land in a week the cards are not marking.
+   */
+  weekStart: string;
   pick: PlanPick | undefined;
   onChange: (pick: PlanPick | null) => void;
-  onStatus: (message: string) => void;
+  onStatus: (message: string, failed: boolean) => void;
 }) {
   const [busy, setBusy] = useState(false);
   // State alone is a render behind a second tap, so the guard is a ref.
@@ -38,14 +44,14 @@ export function AddToWeekButton({
       if (picked) {
         await api.removePick(pick.id);
         onChange(null);
-        onStatus(`Took ${recipe.title} off this week.`);
+        onStatus(`Took ${recipe.title} off this week.`, false);
       } else {
-        onChange(await api.addPick(thisWeek().start, recipe.id));
-        onStatus(`Added ${recipe.title} to this week.`);
+        onChange(await api.addPick(weekStart, recipe.id));
+        onStatus(`Added ${recipe.title} to this week.`, false);
       }
     } catch {
       // The button stays as it was, so it is still there for another try.
-      onStatus(`Couldn't change ${recipe.title} this week. Try again.`);
+      onStatus(`Couldn't change ${recipe.title} this week. Try again.`, true);
     } finally {
       inFlight.current = false;
       setBusy(false);

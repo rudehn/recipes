@@ -162,6 +162,31 @@ describe("the Recipes page", () => {
     expect(glass!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("shows a failed Add to this week, and leaves a success to be heard", async () => {
+    mockBackend({
+      "GET /api/recipes/facets": FACETS,
+      "GET /api/recipes": page([curry, bread]),
+      "GET /api/recipes/suggest": { ingredients: [], tags: [], recipes: [] },
+      "GET /api/recipes/searches": [],
+      "GET /api/meal-plan": [],
+      "GET /api/meal-plan/picks": [],
+      "POST /api/meal-plan/picks": (req: { body: unknown }) =>
+        (req.body as { recipe_id: number }).recipe_id === 1
+          ? new HttpError(500, "Down")
+          : { id: 9, week_start: "2026-07-27", recipe: bread, suggested: false },
+    });
+    const { user } = renderApp("/recipes");
+
+    await user.click(await screen.findByRole("button", { name: `Add ${bread.title} to this week` }));
+    const status = screen.getByRole("status", { name: "" });
+    await within(status).findByText(`Added ${bread.title} to this week.`);
+    expect(within(status).getByText(`Added ${bread.title} to this week.`)).toHaveClass("sr-only");
+
+    await user.click(screen.getByRole("button", { name: `Add ${curry.title} to this week` }));
+    const failure = await within(status).findByText(/^Couldn't change/);
+    expect(failure.closest(".sr-only")).toBeNull();
+  });
+
   // RecipePhoto moved to Tailwind with the cards; the recipe's own page sizes it as it did.
   it("keeps a recipe's own photo at 4:3, and 16:9 on a phone", async () => {
     mockBackend({ "GET /api/recipes/:id": recipe({ id: 3, title: "Bulgogi", image_filename: "b.jpg" }) });

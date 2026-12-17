@@ -1189,6 +1189,24 @@ describe("RecipesPage", () => {
       expect(addButton("Banana bread")).toHaveAttribute("aria-pressed", "true");
     });
 
+    it("adds to the week the page shows, even once the clock has moved on into the next", async () => {
+      const backend = weekBackend({
+        "POST /api/meal-plan/picks": { id: 9, week_start: WEEK, recipe: curry, suggested: false },
+      });
+      const { user } = renderApp("/recipes");
+      await screen.findByText("Weeknight chicken curry");
+      // Monday of the next week: the cards still mark the week they loaded.
+      vi.setSystemTime(new Date(2026, 7, 3, 9));
+
+      await user.click(addButton("Weeknight chicken curry"));
+
+      await waitFor(() => expect(backend.requestsTo("POST /api/meal-plan/picks")).toHaveLength(1));
+      expect(backend.requestsTo("POST /api/meal-plan/picks")[0].body).toEqual({
+        week_start: WEEK,
+        recipe_id: 1,
+      });
+    });
+
     it("makes one request for two fast clicks", async () => {
       const backend = weekBackend({
         "POST /api/meal-plan/picks": () =>
@@ -1215,6 +1233,9 @@ describe("RecipesPage", () => {
       await user.click(addButton("Weeknight chicken curry"));
 
       expect(await screen.findByText("Couldn't change Weeknight chicken curry this week. Try again.")).toBeInTheDocument();
+      expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
+        "Couldn't change Weeknight chicken curry this week. Try again.",
+      );
       expect(addButton("Weeknight chicken curry")).toHaveAttribute("aria-pressed", "false");
     });
 
