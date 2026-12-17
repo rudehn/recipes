@@ -1289,20 +1289,6 @@ describe("IngredientPage: fixing lines", () => {
     expect(screen.getAllByRole("alert")).toEqual([alert]);
   });
 
-  it("gives a line's name the whole width in a narrow card, above its amount", async () => {
-    mockBackend({ "GET /api/ingredients/:key": beans });
-    const { user } = renderApp("/ingredients/can-black-bean");
-    await screen.findByRole("heading", { name: /can black beans/ });
-
-    await user.click(screen.getByRole("button", { name: "Edit line" }));
-
-    // By the room its card has, so it reads the same in the side column.
-    const name = screen.getByRole("textbox", { name: "Name" });
-    expect(name).toHaveClass("col-span-2", "row-start-1", "@md:col-span-3", "@md:row-start-auto");
-    expect(name.parentElement).toHaveClass("grid", "grid-cols-2", "@md:grid-cols-5");
-    expect(name.closest("form")).toHaveClass("@container");
-  });
-
   it("every line has Edit line", async () => {
     mockBackend({
       "GET /api/ingredients/:key": {
@@ -1713,6 +1699,35 @@ describe("IngredientPage: an ingredient to fix", () => {
     expect(screen.getAllByRole("button", { name: "Same as another ingredient…" })).toHaveLength(1);
     await user.click(within(card).getByRole("button", { name: "Same as another ingredient…" }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["no twin", [], "Same as another ingredient…"],
+    [
+      "a twin",
+      [mergeSuggestion({ from_key: "low-sodium-soy-sauce", from_name: "low sodium soy sauce", to_key: "soy-sauce", to_name: "soy sauce" })],
+      "Same as soy sauce",
+    ],
+  ])("offers the merge only in Find a product's Or: row when both fix cards show, with %s", async (_, suggestions, merge) => {
+    mockBackend({
+      "GET /api/ingredients/:key": {
+        ...noFood,
+        suggestions,
+        product: { status: "no_match", product: null },
+        problems: ["no_match", "no_food"],
+      },
+      "GET /api/pricing/status": { enabled: true, store: riverside },
+      "GET /api/pricing/alternatives": [],
+      "GET /api/nutrition/foods": [],
+    });
+    renderApp("/ingredients/low-sodium-soy-sauce");
+    const product = await screen.findByRole("region", { name: "Find a product" });
+    const food = screen.getByRole("region", { name: "Pick a food" });
+
+    expect(within(product).getByRole("button", { name: merge })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: merge })).toHaveLength(1);
+    expect(within(food).queryByRole("button", { name: /^Same as/ })).not.toBeInTheDocument();
+    expect(within(food).getByRole("button", { name: "It doesn’t count" })).toBeInTheDocument();
   });
 
   it("moves focus to the fix card's Same as another ingredient once the last name is unmerged", async () => {

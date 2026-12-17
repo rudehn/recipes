@@ -435,13 +435,14 @@ export default function IngredientPage() {
   // price it: the twin may already have a product.
   const twin = data.suggestions.find((s) => s.from_key === data.key || s.to_key === data.key);
   const twinName = twin && (twin.from_key === data.key ? twin.to_name : twin.from_name);
-  // With no twin, a fix card's Or: offers the open merge itself, so the
-  // foot's would say it twice; the first card's takes the foot's place as
-  // where focus falls back to.
+  // The merge is offered in the first fix card's Or: row only, so two cards
+  // do not ask it twice. With no twin it is the open merge itself, so the
+  // foot's would say it again: it takes the foot's place as where focus
+  // falls back to.
   const sameAsInFix = !twin && (fixingProduct || foodToFix !== null);
-  const sameAsOr = (first: boolean) => (
+  const sameAsOr = (
     <Button
-      ref={first && sameAsInFix ? sameAs : undefined}
+      ref={sameAsInFix ? sameAs : undefined}
       variant="outline"
       onClick={() => openMerge(twin ? [twin.from_key, twin.to_key] : "pick")}
     >
@@ -693,7 +694,7 @@ export default function IngredientPage() {
                 />
                 <div className={OR_ROW}>
                   <span className="text-sm text-muted-foreground">Or:</span>
-                  {sameAsOr(true)}
+                  {sameAsOr}
                   <Button
                     variant="ghost"
                     onClick={() => change("store", () => api.setMatch(data.key, null), nextFix("product"))}
@@ -722,7 +723,7 @@ export default function IngredientPage() {
                 />
                 <div className={OR_ROW}>
                   <span className="text-sm text-muted-foreground">Or:</span>
-                  {sameAsOr(!fixingProduct)}
+                  {!fixingProduct && sameAsOr}
                   <Button
                     variant="ghost"
                     onClick={() => change("pickFood", () => api.chooseFood(foodToFix.key, null), nextFix("food"))}
