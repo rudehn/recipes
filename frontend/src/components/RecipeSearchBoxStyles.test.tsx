@@ -2,7 +2,8 @@
  * The recipe search box drawn by the design system's Combobox and Tailwind.
  *
  * Nothing it renders, in the field or in the dropdown, is still drawn by the
- * old stylesheet, and the layout the old rules gave it is pinned here.
+ * old stylesheet. A token's truncation and its x's touch target are the
+ * design system Chip's own; the box's own controls are sized here.
  */
 
 import { render, screen } from "@testing-library/react";
@@ -57,29 +58,6 @@ describe("the recipe search box", () => {
     await screen.findByText("Ingredient");
     expect(oldClassesIn(screen.getByRole("listbox"))).toEqual([]);
     expectNoBrowserMargins(document.body);
-  });
-
-  it("wraps the typing by its least width, keeping Clear on its line", () => {
-    // A text field's own width is about twenty characters; wrapped by that,
-    // Clear dropped to a line of its own under a phone's tokens.
-    const { field } = setup({ ...EMPTY_SEARCH, tags: ["dinner"] });
-    expect(field).toHaveClass("[&_input]:basis-30");
-  });
-
-  it("cuts a long token short rather than letting it run past the field", () => {
-    const { field } = setup({ ...EMPTY_SEARCH, text: "a sentence far too long for one token" });
-    expect(field).toHaveClass("min-w-0", "[&_span:has(>button)]:max-w-full");
-    expect(screen.getByTitle("“a sentence far too long for one token”")).toHaveClass("truncate");
-  });
-
-  it("gives a token's x a 32px reach on a phone without making the token taller", () => {
-    // 20px of button and 6px past it on every side.
-    const { field } = setup({ ...EMPTY_SEARCH, tags: ["dinner"] });
-    expect(field).toHaveClass(
-      "phone:[&_span>button]:relative",
-      "phone:[&_span>button]:after:absolute",
-      "phone:[&_span>button]:after:-inset-1.5",
-    );
   });
 
   it("makes Clear and a recent search's forget button fingertip-sized on a phone", async () => {

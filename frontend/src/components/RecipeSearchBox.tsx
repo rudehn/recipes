@@ -76,24 +76,18 @@ function entryKey(e: Entry): string {
   return e.kind === "token" ? tokenKey(e.token) : optionKey(e.option);
 }
 
-/**
- * A token's text names its chip's remove button. A row's text names its group
- * as well, and the Combobox picks a row whose text is exactly what Enter was
- * pressed on: no typing is ever "Tag chinese", so Enter always makes the text
- * token, as the typing reads.
- */
+/** A token's text names its chip's remove button; a row's is what it shows. */
 function entryText(e: Entry): string {
   if (e.kind === "token") return tokenLabel(e.token);
   const o = e.option;
   switch (o.kind) {
     case "recent":
-      return `Recent search ${describe(o.search)}`;
+      return describe(o.search);
     case "ingredient":
-      return `Ingredient ${o.name}`;
     case "tag":
-      return `Tag ${o.name}`;
+      return o.name;
     case "recipe":
-      return `Recipe ${o.title}`;
+      return o.title;
     case "text":
       return "Search for the typing";
   }
@@ -232,8 +226,8 @@ export function RecipeSearchBox({
         items: found.ingredients.map((i) => option({ kind: "ingredient", ...i })),
       });
     }
-    // A group of its own with no label, so it is never read as an ingredient.
-    groups.push({ label: "", items: [option({ kind: "text" })] });
+    // A group of its own with no label, set apart, so it is never read as an ingredient.
+    groups.push({ items: [option({ kind: "text" })] });
   }
 
   /** Something was chosen: the typing is spent and the dropdown put away. */
@@ -297,6 +291,9 @@ export function RecipeSearchBox({
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    // The arrow keys are the keyboard's way to ask for the list, after a
+    // quiet focus as much as after a click.
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") quietFocus.current = false;
     // The keyboard's way to the visible x: forgets the recent search moved to.
     const row = highlighted.current;
     if (e.key !== "Delete" || row?.kind !== "option" || row.option.kind !== "recent") return;
@@ -308,9 +305,9 @@ export function RecipeSearchBox({
     if (entry.kind === "token") return null;
     const o = entry.option;
     const text = suggested?.text ?? typed;
-    // As wide as the field, then held to the row: the row sizes its content
-    // to fit, so this is how a count or the forget button reaches its end.
-    const row = "flex w-(--anchor-width) max-w-full items-center gap-2";
+    // The Combobox gives a row's content the row's width, so a count or the
+    // forget button reaches its end.
+    const row = "flex items-center gap-2";
     const count = (n: number) => (
       <span className="ml-auto shrink-0 text-xs text-muted-foreground">{recipeCount(n)}</span>
     );
@@ -364,6 +361,7 @@ export function RecipeSearchBox({
       ref={input}
       multiple
       aria-label="Search recipes"
+      listLabel="Suggestions"
       placeholder={placeholder}
       items={groups}
       // The server has already matched the typing.
@@ -373,20 +371,19 @@ export function RecipeSearchBox({
       itemToString={entryText}
       itemKey={entryKey}
       renderItem={renderItem}
+      // The Chip cuts a long token short; its title has the whole of it.
       chipLabel={(e) =>
         e.kind === "token" && (
-          <span className="min-w-0 truncate" title={tokenLabel(e.token)}>
+          <span title={tokenLabel(e.token)}>
             {e.token.kind === "ingredient" ? `🥕 ${e.token.name}` : tokenLabel(e.token)}
           </span>
         )
       }
       inputValue={draft}
+      // The typing is half the search, filtering the page as it is typed, so
+      // it stays when the list closes, until it is erased or taken.
+      keepInputOnClose
       onInputValueChange={(text) => {
-        // Base UI empties a multiple combobox's typing whenever its list
-        // closes, so the next open starts fresh. Here the typing is half the
-        // search, filtering the page as it is typed, so it stays until it is
-        // erased or taken: an emptying the field does not show yet is a close.
-        if (text === "" && input.current?.value !== "") return;
         if (text !== "") quietFocus.current = false;
         onDraft(text);
       }}
@@ -396,6 +393,9 @@ export function RecipeSearchBox({
         highlighted.current = entry;
       }}
       onCreate={takeText}
+      // Enter searches for the typing as typed, even when it names a tag or a
+      // recipe exactly: a suggestion is only taken when moved to or tapped.
+      createOnExactMatch
       emptyMessage={typed === "" && recents?.length === 0 ? EMPTY_NOTE : null}
       autoCorrect="off"
       spellCheck={false}
@@ -408,16 +408,7 @@ export function RecipeSearchBox({
         quietFocus.current = false;
         setOpen(true);
       }}
-      // The typing wraps by its least width rather than by the width a text
-      // field picks for itself, so Clear stays on its line. A token is no
-      // wider than the box, so a long one is cut short; on a phone its x
-      // reaches 6px past itself to a 32px target rather than making the token
-      // taller, so the field stays a field's height.
-      className={[
-        "min-w-0 [&_input]:basis-30 [&_span:has(>button)]:max-w-full",
-        "phone:[&_span>button]:relative phone:[&_span>button]:after:absolute",
-        "phone:[&_span>button]:after:-inset-1.5",
-      ].join(" ")}
+      className="min-w-0"
       end={
         (tokens.length > 0 || draft !== "") && (
           <button

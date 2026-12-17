@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -33,7 +33,13 @@ function setup({
   initial = EMPTY_SEARCH,
   recent = RECENT,
   suggestions = CHI,
-}: { initial?: Search; recent?: RecentSearch[]; suggestions?: SearchSuggestions } = {}) {
+  quietFocus,
+}: {
+  initial?: Search;
+  recent?: RecentSearch[];
+  suggestions?: SearchSuggestions;
+  quietFocus?: boolean;
+} = {}) {
   const backend = mockBackend({
     "GET /api/recipes/searches": () => recent,
     "DELETE /api/recipes/searches": () => undefined,
@@ -52,6 +58,7 @@ function setup({
         draft={draft}
         onDraft={setDraft}
         onChooseRecipe={onChooseRecipe}
+        quietFocus={quietFocus}
       />
     );
   }
@@ -95,6 +102,37 @@ describe("RecipeSearchBox", () => {
     expect(await screen.findByText("Recent searches")).toBeInTheDocument();
     expect(options()).toEqual(["↺dinner · on sale", "↺blackstone · 🥕 ground beef"]);
     expect(backend.requestsTo("GET /api/recipes/searches")[0].searchParams.get("limit")).toBe("5");
+  });
+
+  it("quiet focus, then ArrowDown, shows Recent searches", async () => {
+    // A dialog opened to search gives the box its first focus: nothing opens
+    // over the dialog until the reader asks, and the keyboard can ask.
+    const { user, box } = setup({ quietFocus: true });
+    act(() => box.focus());
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    await user.keyboard("{ArrowDown}");
+
+    expect(await screen.findByText("Recent searches")).toBeInTheDocument();
+  });
+
+  it("leaves an Escape straight after a quiet focus to the dialog", async () => {
+    const { user, box } = setup({ quietFocus: true });
+    const dialogHeard = vi.fn();
+    const listen = (e: KeyboardEvent) => e.key === "Escape" && dialogHeard();
+    document.addEventListener("keydown", listen);
+    act(() => box.focus());
+
+    await user.keyboard("{Escape}");
+
+    document.removeEventListener("keydown", listen);
+    expect(dialogHeard).toHaveBeenCalledTimes(1);
+  });
+
+  it("names its list Suggestions", async () => {
+    const { user, box } = setup();
+    await user.click(box);
+    expect(await screen.findByRole("listbox", { name: "Suggestions" })).toBeInTheDocument();
   });
 
   it("says where searches come from when there is no history", async () => {

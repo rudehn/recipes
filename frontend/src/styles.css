@@ -385,15 +385,6 @@ button {
   box-shadow: var(--legacy-ring);
 }
 
-/* A text field inside a frame of the component's own, as a Combobox's typing
-   sits inside the field that holds its chips. Preflight would take the
-   browser's inset border off every input; without it the typing sat in a
-   box of its own inside the field. bg-transparent, with text-control, is the
-   class such a field always renders. */
-input:where(.text-control.bg-transparent) {
-  border: 0;
-}
-
 /* A text control in the page's type. Preflight would have every control
    inherit its font; without it a design-system Textarea wrote in the
    browser's monospace. The Input's and Textarea's text-control utility sets
@@ -4561,12 +4552,15 @@ body.has-install-hint .page {
 
   /* A token's x reaches past the token to a 32px target rather than making
      it taller, so a field of tokens stays the height of every other field.
-     The Chip sizes its button in utilities, which outrank this sheet, so the
-     reach is an overlay on the button, 6px past its 20px on every side.
-     The button sits 2px inside the token's end (its 1px padding and the
-     border), so the overlay reaches 4px past the token: the token rows'
-     gaps (.tag-input) have to stay at least 4px, or one token's x would
-     take taps meant for the next token. */
+     The Chip draws a 44px reach of its own on a coarse pointer, which wants
+     10px between chips and 20px between rows; the tag input's tighter rows
+     keep this smaller one on a phone until it moves onto the Combobox,
+     which spaces its chips for the Chip's reach. The reach is an overlay on
+     the button, 6px past its 20px on every side. The button sits 2px inside
+     the token's end (its 1px padding and the border), so the overlay
+     reaches 4px past the token: the token rows' gaps (.tag-input) have to
+     stay at least 4px, or one token's x would take taps meant for the next
+     token. */
   .tag-input-token > button {
     position: relative;
   }

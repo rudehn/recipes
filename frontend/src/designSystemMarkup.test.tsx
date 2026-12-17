@@ -20,7 +20,6 @@ import {
   Card,
   CardHeader,
   Chip,
-  Combobox,
   Dialog,
   EmptyState,
   Fieldset,
@@ -201,16 +200,6 @@ describe("design-system text controls", () => {
   });
 });
 
-describe("a design-system Combobox", () => {
-  it("draws its typing with the classes the framed-input rule keys on", () => {
-    render(<Combobox aria-label="Tags" multiple items={["dinner"]} itemToString={(t) => t} />);
-    expect(screen.getByRole("combobox", { name: "Tags" })).toHaveClass(
-      "text-control",
-      "bg-transparent",
-    );
-  });
-});
-
 describe("a design-system fieldset", () => {
   it("carries the class the fieldset rule keys on", () => {
     render(
@@ -251,9 +240,14 @@ describe("an empty state", () => {
 /**
  * A button that cannot be pressed has to look it, or an empty import box's
  * "Import" reads as ready to go. One waiting on something else keeps its focus,
- * so it can still say why, and is drawn the same.
+ * so it can still say why, and is drawn the same. Since @rudehn/ui 0.7.1 the
+ * faded look is drawn in colour (fill and edge at half strength, the label
+ * halfway to the page) rather than by opacity, which faded the focus ring too.
  */
 describe("a disabled button", () => {
+  const halfFill = "bg-[color:color-mix(in_srgb,var(--button-fill)_50%,transparent)]";
+  const halfInk = "text-[color:color-mix(in_srgb,var(--button-ink)_50%,var(--background))]";
+
   it("is drawn faded, disabled or aria-disabled", () => {
     render(
       <>
@@ -262,10 +256,14 @@ describe("a disabled button", () => {
       </>,
     );
     expect(screen.getByRole("button", { name: "Off" })).toHaveClass(
-      "disabled:opacity-50",
+      `disabled:${halfFill}`,
+      `disabled:${halfInk}`,
       "disabled:pointer-events-none",
     );
-    expect(screen.getByRole("button", { name: "Waiting" })).toHaveClass("aria-disabled:opacity-50");
+    expect(screen.getByRole("button", { name: "Waiting" })).toHaveClass(
+      `aria-disabled:${halfFill}`,
+      `aria-disabled:${halfInk}`,
+    );
   });
 
   it("neither lights up nor presses in", () => {
@@ -275,7 +273,7 @@ describe("a disabled button", () => {
       </Button>,
     );
     expect(screen.getByRole("button", { name: "Waiting" })).toHaveClass(
-      "aria-disabled:hover:bg-card",
+      `aria-disabled:hover:${halfFill}`,
       "aria-disabled:active:translate-y-0",
     );
   });
