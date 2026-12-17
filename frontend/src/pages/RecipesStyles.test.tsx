@@ -122,6 +122,25 @@ describe("the Recipes page", () => {
     expect(way).toHaveClass("h-auto", "whitespace-normal", "wrap-anywhere");
   });
 
+  it("mutes a tag nothing would be left for, unless it is chosen", async () => {
+    mockBackend({
+      "GET /api/recipes/facets": { ...FACETS, tags: [tagCount("dinner", 4), tagCount("baking", 0)] },
+      "GET /api/recipes": page([curry]),
+      "GET /api/recipes/suggest": { ingredients: [], tags: [], recipes: [] },
+      "GET /api/recipes/searches": [],
+    });
+    const { user } = renderApp("/recipes");
+
+    await user.click(await screen.findByRole("button", { name: "Tags" }));
+    const tags = await screen.findByRole("dialog", { name: "Tags" });
+    expect(within(tags).getByRole("checkbox", { name: "baking" }).closest("label")).toHaveClass(
+      "text-muted-foreground",
+    );
+    expect(within(tags).getByRole("checkbox", { name: "dinner" }).closest("label")).not.toHaveClass(
+      "text-muted-foreground",
+    );
+  });
+
   // RecipePhoto moved to Tailwind with the cards; the recipe's own page sizes it as it did.
   it("keeps a recipe's own photo at 4:3, and 16:9 on a phone", async () => {
     mockBackend({ "GET /api/recipes/:id": recipe({ id: 3, title: "Bulgogi", image_filename: "b.jpg" }) });

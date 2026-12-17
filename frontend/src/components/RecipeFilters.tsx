@@ -167,7 +167,8 @@ function TagChoices({
                   label={name}
                   checked={on}
                   onCheckedChange={(next) => onToggle(name, next)}
-                  className="min-w-0 flex-1 wrap-anywhere"
+                  // Still choosable, but quiet: choosing it would leave nothing.
+                  className={cn("min-w-0 flex-1 wrap-anywhere", count === 0 && !on && "text-muted-foreground")}
                 />
                 {!failed && <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{count}</span>}
               </li>
