@@ -170,7 +170,7 @@ export default function RecipesPage() {
 
   // Asked with the list's own search, so each count is what picking that
   // tag would leave.
-  const { data: facets } = useLoad(
+  const { data: facets, error: facetsError } = useLoad(
     useCallback(() => api.recipeFacets(toFilters(applied)), [applied]),
   );
 
@@ -328,8 +328,14 @@ export default function RecipesPage() {
             {!phone && sortControl}
           </div>
           {!blank && (
-            <div className="flex flex-wrap items-center gap-3">
-              <RecipeFilters search={search} facets={facets} onChange={setSearch} />
+            // As tall as a pill while the pills wait, so their arrival moves nothing below.
+            <div className="flex min-h-11 flex-wrap items-center gap-3">
+              {/* The pills wait for the facets' first answer, or their failure,
+                  and arrive together: On sale today, shown only with sale data,
+                  would otherwise land late and push Tags along under the pointer. */}
+              {(facets !== null || facetsError !== null) && (
+                <RecipeFilters search={search} facets={facets} onChange={setSearch} />
+              )}
               {!phone && count}
             </div>
           )}

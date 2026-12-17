@@ -547,6 +547,36 @@ describe("RecipesPage", () => {
       expect(lastListRequest(backend).searchParams.get("max_minutes")).toBe("30");
     });
 
+    it("shows the pills together once the facets answer, so On sale today never pushes Tags along", async () => {
+      let answer: (facets: unknown) => void = () => {};
+      recipesBackend(page([curry]), () => new Promise((resolve) => (answer = resolve)));
+      renderApp("/recipes");
+      await screen.findByText("Weeknight chicken curry");
+
+      expect(screen.queryByRole("group", { name: "Filters" })).toBeNull();
+      answer({ ...FACETS, on_sale: 1 });
+
+      const pills = await screen.findByRole("group", { name: "Filters" });
+      expect(within(pills).getAllByRole("button").map((pill) => pill.textContent)).toEqual([
+        "Meal",
+        "30 min or less",
+        "On sale today",
+        "Tags",
+      ]);
+    });
+
+    it("says the tags could not be loaded, rather than that there are none, and keeps the chosen ones", async () => {
+      recipesBackend(page([curry]), new HttpError(500, "No facets for you"));
+      const { user } = renderApp("/recipes?tag=dinner");
+      await screen.findByText("Weeknight chicken curry");
+
+      await user.click(filter("Tags · 1"));
+      const tags = await screen.findByRole("dialog", { name: "Tags" });
+      expect(within(tags).getByText("Couldn't load the tags.")).toBeInTheDocument();
+      expect(within(tags).queryByText("No tags yet.")).toBeNull();
+      expect(within(tags).getByRole("checkbox", { name: "dinner" })).toBeChecked();
+    });
+
     it("still lists recipes when the facets fail to load", async () => {
       recipesBackend(page([curry]), new HttpError(500, "No facets for you"));
       renderApp("/recipes");

@@ -56,7 +56,11 @@ export function RecipeFilters({
   onChange,
 }: {
   search: Search;
-  /** Null while they load or when they fail: the pills that need them wait. */
+  /**
+   * Null when they failed to load: the pills that need them are left out, and
+   * the Tags list says so. The page shows the pills only once the facets have
+   * answered, so On sale today does not arrive late and push Tags along.
+   */
   facets: RecipeFacets | null;
   onChange: (update: (search: Search) => Search) => void;
 }) {
@@ -126,6 +130,7 @@ export function RecipeFilters({
         <TagChoices
           tags={tagList(search.tags, facets?.tags ?? [])}
           chosen={search.tags}
+          failed={facets === null}
           onToggle={toggleTag}
         />
       </Popover>
@@ -136,30 +141,40 @@ export function RecipeFilters({
 function TagChoices({
   tags,
   chosen,
+  failed,
   onToggle,
 }: {
   tags: TagCount[];
   chosen: string[];
+  /** The facets did not load: the tags are unknown, not absent. */
+  failed: boolean;
   onToggle: (name: string, on: boolean) => void;
 }) {
-  if (tags.length === 0) {
-    return <p className="m-0 text-sm text-muted-foreground">No tags yet.</p>;
-  }
-  // A box can hold dozens of tags: the list scrolls inside the popover rather
-  // than running off the screen.
+  const note = failed ? "Couldn't load the tags." : tags.length === 0 ? "No tags yet." : null;
   return (
-    <ul className="m-0 -mx-1 max-h-80 list-none overflow-y-auto p-0">
-      {tags.map(({ name, count }) => (
-        <li key={name} className="flex items-center justify-between gap-3 px-1">
-          <Checkbox
-            label={name}
-            checked={chosen.includes(name)}
-            onCheckedChange={(on) => onToggle(name, on)}
-            className="min-w-0 flex-1 wrap-anywhere"
-          />
-          <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{count}</span>
-        </li>
-      ))}
-    </ul>
+    <>
+      {note && <p className="m-0 text-sm text-muted-foreground">{note}</p>}
+      {/* A box can hold dozens of tags: the list scrolls inside the popover
+          rather than running off the screen. Without the facets it still
+          holds the chosen tags, so they can be unchosen. */}
+      {tags.length > 0 && (
+        <ul className={cn("m-0 -mx-1 max-h-80 list-none overflow-y-auto p-0", note && "mt-2")}>
+          {tags.map(({ name, count }) => {
+            const on = chosen.includes(name);
+            return (
+              <li key={name} className="flex items-center justify-between gap-3 px-1">
+                <Checkbox
+                  label={name}
+                  checked={on}
+                  onCheckedChange={(next) => onToggle(name, next)}
+                  className="min-w-0 flex-1 wrap-anywhere"
+                />
+                {!failed && <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{count}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
   );
 }
