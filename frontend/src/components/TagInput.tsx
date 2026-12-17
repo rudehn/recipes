@@ -222,7 +222,10 @@ export function TagInput({
             // 44px, which wants 10px between tokens; these rows are tighter, so
             // the reach is cut to 6px (32px) until the field moves onto the
             // Combobox. Important, as the Chip's own reach is a utility on the
-            // button just as specific as this one.
+            // button just as specific as this one. The button sits 2px inside
+            // the token's end (its padding and border), so the reach runs 4px
+            // past the token: the token rows' gaps (.tag-input) have to stay at
+            // least 4px, or one token's x would take taps meant for the next.
             className="tag-input-token [&>button]:pointer-coarse:after:-inset-1.5!"
             title={tag}
             removeLabel={`Remove ${tag}`}
