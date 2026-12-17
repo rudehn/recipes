@@ -69,6 +69,14 @@ export function without(s: Search, t: Token): Search {
   }
 }
 
+/**
+ * The search with every token gone. The meal and time are filters with pills
+ * of their own, outside the box, so emptying the box leaves them on.
+ */
+export function cleared(s: Search): Search {
+  return { ...EMPTY_SEARCH, meal: s.meal, maxMinutes: s.maxMinutes };
+}
+
 export function isEmpty(s: Search): boolean {
   return tokensOf(s).length === 0 && s.meal === null && s.maxMinutes === null;
 }

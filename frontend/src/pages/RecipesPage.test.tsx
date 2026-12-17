@@ -563,6 +563,28 @@ describe("RecipesPage", () => {
       expect(lastListRequest(backend).searchParams.get("max_minutes")).toBe("30");
     });
 
+    it("keeps the meal and time when the box's Clear empties it", async () => {
+      const backend = recipesBackend(page([curry]));
+      const { user } = renderApp("/recipes?tag=quick&q=curry");
+      await screen.findByText("Weeknight chicken curry");
+      await user.click(filter("Meal"));
+      await user.click(await screen.findByRole("menuitemradio", { name: "Dinner" }));
+      await user.click(filter("30 min or less"));
+      await waitFor(() => expect(lastListRequest(backend).searchParams.get("max_minutes")).toBe("30"));
+
+      await user.click(screen.getByRole("button", { name: "Clear" }));
+
+      await waitFor(() => expect(lastListRequest(backend).searchParams.getAll("tag")).toEqual([]));
+      const request = lastListRequest(backend);
+      expect(request.searchParams.get("q")).toBe(null);
+      expect(request.searchParams.get("meal")).toBe("dinner");
+      expect(request.searchParams.get("max_minutes")).toBe("30");
+      // Clear leaves the box focused with its list open, which hides the page behind it.
+      await user.keyboard("{Escape}");
+      expect(filter("Dinner")).toHaveAttribute("aria-pressed", "true");
+      expect(filter("30 min or less")).toHaveAttribute("aria-pressed", "true");
+    });
+
     it("shows the pills together once the facets answer, so On sale today never pushes Tags along", async () => {
       let answer: (facets: unknown) => void = () => {};
       recipesBackend(page([curry]), () => new Promise((resolve) => (answer = resolve)));
@@ -886,6 +908,29 @@ describe("RecipesPage", () => {
       const request = lastListRequest(backend);
       expect(request.searchParams.get("q")).toBe(null);
       expect(request.searchParams.getAll("tag")).toEqual([]);
+    });
+
+    it("keeps the meal and time when Clear the search drops the rest", async () => {
+      const backend = recipesBackend((req) =>
+        req.searchParams.get("q") || req.searchParams.get("tag") ? page([]) : page([curry]),
+      );
+      const { user } = renderApp("/recipes?q=zuppa&tag=dinner");
+      await screen.findByText("No matches");
+      await user.click(filter("Meal"));
+      await user.click(await screen.findByRole("menuitemradio", { name: "Dinner" }));
+      await user.click(filter("30 min or less"));
+      await waitFor(() => expect(lastListRequest(backend).searchParams.get("max_minutes")).toBe("30"));
+
+      await user.click(await screen.findByRole("button", { name: "Clear the search" }));
+
+      await waitFor(() => expect(cardTitles()).toEqual(["Weeknight chicken curry"]));
+      const request = lastListRequest(backend);
+      expect(request.searchParams.get("q")).toBe(null);
+      expect(request.searchParams.getAll("tag")).toEqual([]);
+      expect(request.searchParams.get("meal")).toBe("dinner");
+      expect(request.searchParams.get("max_minutes")).toBe("30");
+      expect(filter("Dinner")).toHaveAttribute("aria-pressed", "true");
+      expect(filter("30 min or less")).toHaveAttribute("aria-pressed", "true");
     });
 
     it("offers Any meal and Any time when those filters are on", async () => {

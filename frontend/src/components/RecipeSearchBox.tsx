@@ -6,7 +6,7 @@ import type { KeyboardEvent, ReactNode, Ref } from "react";
 
 import { api } from "../api";
 import type { RecentSearch, SearchSuggestions } from "../api";
-import { EMPTY_SEARCH, describe, toFilters, tokensOf, without } from "../recipeSearch";
+import { cleared, describe, toFilters, tokensOf, without } from "../recipeSearch";
 import type { Search, Token } from "../recipeSearch";
 import { useDebounced } from "../useDebounced";
 
@@ -416,7 +416,7 @@ export function RecipeSearchBox({
             type="button"
             className="ml-auto h-6 shrink-0 cursor-pointer rounded-sm px-1.5 text-xs text-muted-foreground hover:text-foreground phone:-my-2.5 phone:min-h-11 phone:min-w-11"
             onClick={() => {
-              onChange(EMPTY_SEARCH);
+              onChange(cleared(search));
               onDraft("");
               input.current?.focus();
             }}

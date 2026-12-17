@@ -2,6 +2,7 @@ import { describe as suite, expect, it } from "vitest";
 
 import {
   EMPTY_SEARCH,
+  cleared,
   describe,
   isEmpty,
   searchFromParams,
@@ -156,6 +157,14 @@ suite("recipeSearch", () => {
     expect(tokensOf(s)).toEqual([]);
     expect(toInput(s)).not.toHaveProperty("meal");
     expect(toInput(s)).not.toHaveProperty("maxMinutes");
+  });
+
+  it("clears every token but keeps the meal and the time", () => {
+    expect(cleared({ ...full, meal: "dinner", maxMinutes: 30 })).toEqual({
+      ...EMPTY_SEARCH,
+      meal: "dinner",
+      maxMinutes: 30,
+    });
   });
 
   it("is not empty with only a meal set", () => {

@@ -4,7 +4,7 @@ import { useCallback } from "react";
 
 import { api } from "../api";
 import { resultCount } from "../recipeCards";
-import { EMPTY_SEARCH, describe, toFilters, tokensOf, without } from "../recipeSearch";
+import { cleared, describe, toFilters, tokensOf, without } from "../recipeSearch";
 import type { Search, Token } from "../recipeSearch";
 import { useLoad } from "../useLoad";
 
@@ -111,7 +111,7 @@ export function NoMatches({
                 Remove “{label(token)}” to see {removal.count}
               </Button>
             ) : (
-              <Button variant="outline" className={WAY_OUT} onClick={() => onChange(EMPTY_SEARCH)}>
+              <Button variant="outline" className={WAY_OUT} onClick={() => onChange(cleared(search))}>
                 Clear the search
               </Button>
             ))}
