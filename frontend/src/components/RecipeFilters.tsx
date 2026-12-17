@@ -1,9 +1,12 @@
-import { Button, Checkbox, Menu, MenuItem, Popover } from "@rudehn/ui";
+import { Button, Checkbox, Menu, MenuRadioGroup, MenuRadioItem, Popover, cn } from "@rudehn/ui";
 import { ChevronDown } from "lucide-react";
 import { forwardRef, type ComponentPropsWithoutRef } from "react";
 
 import type { Meal, RecipeFacets, TagCount } from "../api";
 import { QUICK_MINUTES, type Search } from "../recipeSearch";
+
+/** The Meal menu's value for no meal chosen. */
+const ANY_MEAL = "any";
 
 const MEALS: [Meal, string][] = [
   ["breakfast", "Breakfast"],
@@ -78,12 +81,20 @@ export function RecipeFilters({
           </Pill>
         }
       >
-        <MenuItem onClick={() => onChange((s) => ({ ...s, meal: null }))}>Any meal</MenuItem>
-        {MEALS.map(([value, name]) => (
-          <MenuItem key={value} onClick={() => onChange((s) => ({ ...s, meal: value }))}>
-            {name}
-          </MenuItem>
-        ))}
+        {/* Checked, so the menu says which meal is on as the pill does. */}
+        <MenuRadioGroup
+          value={search.meal ?? ANY_MEAL}
+          onValueChange={(value: Meal | typeof ANY_MEAL) =>
+            onChange((s) => ({ ...s, meal: value === ANY_MEAL ? null : value }))
+          }
+        >
+          <MenuRadioItem value={ANY_MEAL}>Any meal</MenuRadioItem>
+          {MEALS.map(([value, name]) => (
+            <MenuRadioItem key={value} value={value}>
+              {name}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
       </Menu>
 
       <Pill

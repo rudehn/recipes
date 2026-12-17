@@ -403,9 +403,10 @@ describe("RecipesPage", () => {
 
       await user.click(filter("Meal"));
       expect(
-        (await screen.findAllByRole("menuitem")).map((item) => item.textContent),
+        (await screen.findAllByRole("menuitemradio")).map((item) => item.textContent),
       ).toEqual(["Any meal", "Breakfast", "Lunch", "Dinner", "Snack"]);
-      await user.click(screen.getByRole("menuitem", { name: "Dinner" }));
+      expect(screen.getByRole("menuitemradio", { name: "Any meal" })).toBeChecked();
+      await user.click(screen.getByRole("menuitemradio", { name: "Dinner" }));
 
       await waitFor(() => expect(cardTitles()).toEqual(["Weeknight chicken curry"]));
       expect(lastListRequest(backend).searchParams.get("meal")).toBe("dinner");
@@ -413,7 +414,10 @@ describe("RecipesPage", () => {
       expect(resultLine()).toBe("40 dinners");
 
       await user.click(filter("Dinner"));
-      await user.click(await screen.findByRole("menuitem", { name: "Any meal" }));
+      // The menu says which meal is on, as the pill does.
+      expect(await screen.findByRole("menuitemradio", { name: "Dinner" })).toBeChecked();
+      expect(screen.getByRole("menuitemradio", { name: "Any meal" })).not.toBeChecked();
+      await user.click(screen.getByRole("menuitemradio", { name: "Any meal" }));
       await waitFor(() => expect(cardTitles()).toEqual(["Weeknight chicken curry", "Banana bread"]));
       expect(filter("Meal")).toHaveAttribute("aria-pressed", "false");
     });
@@ -522,7 +526,7 @@ describe("RecipesPage", () => {
       await screen.findByText("Weeknight chicken curry");
 
       await first.user.click(filter("Meal"));
-      await first.user.click(await screen.findByRole("menuitem", { name: "Dinner" }));
+      await first.user.click(await screen.findByRole("menuitemradio", { name: "Dinner" }));
       await first.user.click(filter("30 min or less"));
 
       await waitFor(() => expect(location().get("time")).toBe("30"));
