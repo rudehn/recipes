@@ -456,6 +456,22 @@ describe("RecipesPage", () => {
       expect(filter("30 min or less")).toHaveAttribute("aria-pressed", "false");
     });
 
+    it("names a bookmark's own time on the pill, and lets it go for the quick 30 after", async () => {
+      const backend = recipesBackend(page([curry]));
+      const { user } = renderApp("/recipes?time=45");
+      await screen.findByText("Weeknight chicken curry");
+      expect(lastListRequest(backend).searchParams.get("max_minutes")).toBe("45");
+      expect(filter("45 min or less")).toHaveAttribute("aria-pressed", "true");
+
+      await user.click(filter("45 min or less"));
+      await waitFor(() => expect(lastListRequest(backend).searchParams.get("max_minutes")).toBe(null));
+      expect(filter("30 min or less")).toHaveAttribute("aria-pressed", "false");
+
+      await user.click(filter("30 min or less"));
+      await waitFor(() => expect(lastListRequest(backend).searchParams.get("max_minutes")).toBe("30"));
+      expect(filter("30 min or less")).toHaveAttribute("aria-pressed", "true");
+    });
+
     it("toggles On sale today, the same search as the box's on sale token", async () => {
       const backend = recipesBackend(
         (req) => (req.searchParams.get("on_sale") === "true" ? page([curry]) : page([curry, bread])),

@@ -101,11 +101,13 @@ export function RecipeFilters({
         </MenuRadioGroup>
       </Menu>
 
+      {/* Named for the limit that is on, which a bookmark can set to other
+          than the quick 30, so the pill never claims a filter that is not. */}
       <Pill
         on={quick}
         onClick={() => onChange((s) => ({ ...s, maxMinutes: quick ? null : QUICK_MINUTES }))}
       >
-        {QUICK_MINUTES} min or less
+        {search.maxMinutes ?? QUICK_MINUTES} min or less
       </Pill>
 
       {/* Without sale data (pricing off, or no store) there is nothing to
