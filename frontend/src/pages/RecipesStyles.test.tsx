@@ -158,6 +158,8 @@ describe("the Recipes page", () => {
     const menu = await screen.findByRole("menu");
     expect(menu).toHaveClass("w-70");
     expect(within(menu).getByText("Paste a link")).toHaveClass("font-semibold");
+    // The board's rows: 12px in from the edge, 12px to the text, 56px tall.
+    expect(within(menu).getByRole("menuitem", { name: /^Paste a link/ })).toHaveClass("px-3", "gap-3", "py-2.5");
   });
 
   it("leads the search box with a magnifier", async () => {

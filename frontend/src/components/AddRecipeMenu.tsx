@@ -43,7 +43,8 @@ export function AddRecipeMenu() {
           key={way.title}
           icon={way.icon}
           render={<Link to={way.to} />}
-          className="items-start py-2 [&>svg]:mt-0.5"
+          // The board's rows, roomier than a plain item's: 12px in, 12px to the text.
+          className="items-start gap-3 px-3 py-2.5 [&>svg]:mt-0.5"
         >
           <span className="flex min-w-0 flex-col">
             <span className="font-semibold">{way.title}</span>
