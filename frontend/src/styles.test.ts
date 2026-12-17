@@ -623,18 +623,24 @@ describe("the old chip", () => {
 });
 
 /**
- * A token's remove button on a phone is a 32px target, reaching past the token
- * rather than making it taller, so a field of tokens stays a field's height.
+ * A token's remove button on a touch screen is a 32px target, reaching past
+ * the token rather than making it taller, so a field of tokens stays a
+ * field's height. Asked of the pointer, not the width: the Chip's own 44px
+ * reach is drawn on any coarse pointer, an iPad's too, and the tag input's
+ * tight rows would let one token's reach take taps meant for the next.
  */
-describe("a token's remove button on a phone", () => {
-  it("reaches past the token to a 32px target", () => {
-    const phone = mediaBlock(below(PHONE));
-    const after = /\.tag-input-token > button::after\s*\{([^}]*)\}/.exec(
-      phone,
-    )?.[1];
-    expect(after, "the phone block has no rule for a token's remove button").toBeDefined();
+describe("a token's remove button on a touch screen", () => {
+  const rule = (block: string) => /\.tag-input-token > button::after\s*\{([^}]*)\}/.exec(block)?.[1];
+
+  it("reaches past the token to a 32px target at every width", () => {
+    const after = rule(mediaBlock(TOUCH));
+    expect(after, "the touch block has no rule for a token's remove button").toBeDefined();
     expect(after).toMatch(/position:\s*absolute/);
     // 20px of button and 6px past it on every side.
     expect(after).toMatch(/inset:\s*calc\(var\(--legacy-space-6\) \* -1\)/);
+  });
+
+  it("is not left to the phone's width", () => {
+    expect(rule(mediaBlock(below(PHONE)))).toBeUndefined();
   });
 });
