@@ -138,11 +138,16 @@ suite("recipeSearch", () => {
   });
 
   it("reads a bad meal or time as null", () => {
-    for (const q of ["meal=brunch&time=abc", "time=0", "time=-5", "time=2.5"]) {
+    // Over a day, the server refuses the list outright, so the page must not ask.
+    for (const q of ["meal=brunch&time=abc", "time=0", "time=-5", "time=2.5", "time=1441"]) {
       const s = searchFromParams(new URLSearchParams(q));
       expect(s.meal).toBeNull();
       expect(s.maxMinutes).toBeNull();
     }
+  });
+
+  it("reads a time of up to a day", () => {
+    expect(searchFromParams(new URLSearchParams("time=1440")).maxMinutes).toBe(1440);
   });
 
   it("passes the meal and the time to the filters, not the tokens or history", () => {

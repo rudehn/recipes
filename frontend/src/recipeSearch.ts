@@ -1,7 +1,9 @@
 /**
  * The Recipes page's search as data: tags, ingredients, an on-sale flag and at
- * most one piece of text. The page shows these as tokens in the search box and
- * keeps them in the URL, so a search can be bookmarked and survives a reload.
+ * most one piece of text, with a meal and a time limit beside them. The page
+ * shows the first four as tokens in the search box and the meal and time as
+ * filter pills under it, and keeps them all in the URL, so a search can be
+ * bookmarked and survives a reload.
  */
 
 import type { IngredientName, Meal, RecipeFilters, RecipeSort, SearchInput } from "./api";
@@ -28,6 +30,9 @@ export const EMPTY_SEARCH: Search = {
 
 /** The time filter the "30 min or less" chip sets. */
 export const QUICK_MINUTES = 30;
+
+/** A day: the longest time the server takes as a filter. */
+const MOST_MINUTES = 1440;
 
 const MEALS: readonly Meal[] = ["breakfast", "lunch", "dinner", "snack"];
 
@@ -101,7 +106,9 @@ export function searchFromParams(p: URLSearchParams): Search {
     ingredients: p.getAll("ing").map((key) => ({ key, name: key.replaceAll("-", " ") })),
     onSale: p.get("sale") === "1",
     meal: MEALS.find((each) => each === meal) ?? null,
-    maxMinutes: /^\d+$/.test(time) && minutes > 0 ? minutes : null,
+    // A time the server would refuse is no filter at all, so a hand-edited
+    // link still lists recipes rather than failing the page.
+    maxMinutes: /^\d+$/.test(time) && minutes > 0 && minutes <= MOST_MINUTES ? minutes : null,
   };
 }
 
