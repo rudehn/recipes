@@ -88,7 +88,7 @@ export function RecipeFilters({
         {/* Checked, so the menu says which meal is on as the pill does. */}
         <MenuRadioGroup
           value={search.meal ?? ANY_MEAL}
-          onValueChange={(value: Meal | typeof ANY_MEAL) =>
+          onValueChange={(value) =>
             onChange((s) => ({ ...s, meal: value === ANY_MEAL ? null : value }))
           }
         >
