@@ -1236,6 +1236,11 @@ describe("RecipesPage", () => {
       expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
         "Couldn't change Weeknight chicken curry this week. Try again.",
       );
+      // Shown on the card pressed, where the eye is, however far down the page.
+      expect(
+        within(card("Weeknight chicken curry")).getByText("Couldn't change this week. Try again."),
+      ).toBeInTheDocument();
+      expect(within(card("Banana bread")).queryByText(/Couldn't/)).toBeNull();
       expect(addButton("Weeknight chicken curry")).toHaveAttribute("aria-pressed", "false");
     });
 

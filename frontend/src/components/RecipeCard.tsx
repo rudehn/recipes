@@ -37,11 +37,17 @@ const LINE = "m-0 text-sm text-pretty text-muted-foreground";
 export function RecipeCard({
   recipe,
   mark,
+  problem,
   onOpen,
   action,
 }: {
   recipe: RecipeSummary;
   mark?: WeekMark;
+  /**
+   * What went wrong with the card's action, shown on the card: a failure
+   * announced only at the page's top is lost to someone pressing far below it.
+   */
+  problem?: string;
   /** Called as the recipe is opened, before the app goes to it. */
   onOpen: () => void;
   action?: ReactNode;
@@ -71,6 +77,7 @@ export function RecipeCard({
         </h2>
         {time && <p className={LINE}>{time}</p>}
         {cost && <p className={LINE}>{cost}</p>}
+        {problem && <p className="m-0 text-sm text-pretty text-destructive-text">{problem}</p>}
         {mark && (
           <Badge variant="info" icon={false} className="mt-1.5 self-start">
             {markLabel(mark)}

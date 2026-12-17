@@ -1,4 +1,4 @@
-import { Alert, Button, EmptyState, Select, cn } from "@rudehn/ui";
+import { Button, EmptyState, Select, cn } from "@rudehn/ui";
 import { CookingPot } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -202,7 +202,12 @@ export default function RecipesPage() {
   const { data: loadedPicks } = useLoad(useCallback(() => api.listPicks(week.start), [week]));
   // The picks as the page has changed them since they loaded.
   const [changed, setChanged] = useState<Map<number, PlanPick | null>>(new Map());
-  const [weekStatus, setWeekStatus] = useState({ message: "", failed: false });
+  // The last Add to this week's outcome in words, and the recipe whose press
+  // failed, if it did.
+  const [weekStatus, setWeekStatus] = useState<{ message: string; failedId: number | null }>({
+    message: "",
+    failedId: null,
+  });
   const picks = useMemo(() => {
     const byRecipe = new Map((loadedPicks ?? []).map((p) => [p.recipe.id, p]));
     for (const [id, pick] of changed) {
@@ -348,20 +353,11 @@ export default function RecipesPage() {
         </div>
       )}
 
-      {/* A change is heard, not seen: the card's mark and the button's look
-          show it. A failure is shown too, since nothing else on the page
-          would say the press came to nothing. */}
-      <div role="status">
-        {weekStatus.failed ? (
-          // role none: the status line around it already speaks for it, and
-          // an alert inside it would be a second live region saying it again.
-          <Alert variant="destructive" role="none" className="mb-5 max-w-none">
-            {weekStatus.message}
-          </Alert>
-        ) : (
-          weekStatus.message && <p className="sr-only m-0">{weekStatus.message}</p>
-        )}
-      </div>
+      {/* Heard, not seen: the card's mark and the button's look show a
+          change, and a failure is shown on the card pressed. */}
+      <p role="status" className="sr-only m-0">
+        {weekStatus.message}
+      </p>
 
       {error && (
         <LoadFailure
@@ -399,6 +395,7 @@ export default function RecipesPage() {
               <RecipeCard
                 recipe={r}
                 mark={marks.get(r.id)}
+                problem={weekStatus.failedId === r.id ? "Couldn't change this week. Try again." : undefined}
                 onOpen={() => remember(answered)}
                 action={
                   <AddToWeekButton
@@ -406,7 +403,7 @@ export default function RecipesPage() {
                     weekStart={week.start}
                     pick={picks.get(r.id)}
                     onChange={(pick) => setChanged((c) => new Map(c).set(r.id, pick))}
-                    onStatus={(message, failed) => setWeekStatus({ message, failed })}
+                    onStatus={(message, failed) => setWeekStatus({ message, failedId: failed ? r.id : null })}
                   />
                 }
               />

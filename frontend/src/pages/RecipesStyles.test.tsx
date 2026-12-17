@@ -173,7 +173,7 @@ describe("the Recipes page", () => {
     expect(glass!.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("shows a failed Add to this week, and leaves a success to be heard", async () => {
+  it("shows a failed Add to this week on its card, and leaves a success to be heard", async () => {
     mockBackend({
       "GET /api/recipes/facets": FACETS,
       "GET /api/recipes": page([curry, bread]),
@@ -194,8 +194,12 @@ describe("the Recipes page", () => {
     expect(within(status).getByText(`Added ${bread.title} to this week.`)).toHaveClass("sr-only");
 
     await user.click(screen.getByRole("button", { name: `Add ${curry.title} to this week` }));
-    const failure = await within(status).findByText(/^Couldn't change/);
+    await within(status).findByText(/^Couldn't change/);
+    const failure = within(screen.getByRole("heading", { name: curry.title }).closest("article")!).getByText(
+      "Couldn't change this week. Try again.",
+    );
     expect(failure.closest(".sr-only")).toBeNull();
+    expect(failure).toHaveClass("text-destructive-text");
   });
 
   // RecipePhoto moved to Tailwind with the cards; the recipe's own page sizes it as it did.
