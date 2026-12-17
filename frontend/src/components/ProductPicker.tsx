@@ -8,7 +8,7 @@ import { useDebounced } from "../useDebounced";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { InlineResults } from "./InlineResults";
-import { Price } from "./Price";
+import { Price, offerPrice } from "./Price";
 import { ProductImage } from "./ProductImage";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -221,7 +221,7 @@ export function ProductSearch({
                 {option.description}
                 {option.size && ` · ${option.size}`}
               </span>
-              <span className="per">{money(option.promo ?? option.regular)}</span>
+              <span className="per">{money(offerPrice(option) ?? option.regular)}</span>
             </button>
           );
         })}

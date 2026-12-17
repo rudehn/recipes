@@ -125,3 +125,19 @@ describe("ProductSearch inline", () => {
     );
   });
 });
+
+describe("ProductSearch in the dialog", () => {
+  it("prices a promo of nothing at the shelf price, and an offer at the offer", async () => {
+    mockBackend({
+      "GET /api/pricing/alternatives": [
+        itemPrice({ product_id: "1", description: "Kroger 2% Milk", regular: 3.09, promo: 1.49 }),
+        itemPrice({ product_id: "2", description: "Other Milk", regular: 3.29, promo: 0 }),
+      ],
+    });
+    renderInRouter(<ProductSearch line={{ key: "milk", product: null }} onPick={vi.fn()} layout="dialog" />);
+
+    expect(await screen.findByRole("button", { name: /Other Milk/ })).toHaveTextContent("$3.29");
+    expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Kroger 2% Milk/ })).toHaveTextContent("$1.49");
+  });
+});
