@@ -17,8 +17,12 @@ function markLabel(mark: WeekMark): string {
   }
 }
 
-/** A recipe's line under its title: muted, and as long as it needs to be. */
-const LINE = "m-0 text-sm text-muted-foreground";
+/**
+ * A recipe's line under its title: muted, and as long as it needs to be.
+ * Wrapped pretty, so a phone's narrow column never leaves "priced" alone on a
+ * line of its own.
+ */
+const LINE = "m-0 text-sm text-pretty text-muted-foreground";
 
 /**
  * One recipe in the Recipes grid: its photo, its title, how long it takes and
@@ -56,7 +60,7 @@ export function RecipeCard({
         {/* Its own family and tracking: the old heading rule would set the
             display serif. Words break where they can, and only a word too
             long for the card is split. */}
-        <h2 className="m-0 mb-0.5 line-clamp-3 font-sans text-base font-semibold tracking-normal break-words text-foreground">
+        <h2 className="m-0 mb-0.5 line-clamp-3 font-sans text-base font-semibold tracking-normal text-pretty break-words text-foreground">
           <Link
             to={`/recipes/${recipe.id}`}
             onClick={onOpen}

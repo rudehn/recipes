@@ -79,6 +79,15 @@ describe("the Recipes page", () => {
     expect(title).toHaveClass("line-clamp-3", "text-base", "font-semibold");
   });
 
+  it("keeps a card's lines from leaving one word alone on the last line", async () => {
+    backend(page([curry]));
+    renderApp("/recipes");
+
+    const line = await screen.findByText("$1.24 a serving, 7 of 8 priced");
+    expect(line).toHaveClass("text-pretty");
+    expect(screen.getByRole("heading", { name: curry.title })).toHaveClass("text-pretty");
+  });
+
   it("crops a card's photo to 160px, and to a 104px column on a phone", async () => {
     backend(page([bread]));
     renderApp("/recipes");
