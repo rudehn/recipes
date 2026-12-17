@@ -847,6 +847,47 @@ describe("RecipeFormPage: reading a pasted recipe", () => {
     await user.paste(text);
   }
 
+  it("opens on the text import, ready to paste, when the Add recipe menu chose it", async () => {
+    formBackend({});
+    renderApp("/recipes/new?import=text");
+
+    expect(screen.getByRole("button", { name: "From text" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByLabelText("Recipe text")).toHaveFocus();
+  });
+
+  it("opens on the link import, ready to paste, when the Add recipe menu chose it", async () => {
+    formBackend({});
+    renderApp("/recipes/new?import=link");
+
+    expect(screen.getByRole("button", { name: "From a link" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByLabelText("Recipe link")).toHaveFocus();
+  });
+
+  it("opens at the title with no import chosen", async () => {
+    formBackend({});
+    renderApp("/recipes/new");
+
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+  });
+
+  it("reads the import it opens on only once", async () => {
+    // Switching away is the cook's choice; the URL that opened the page does
+    // not take it back.
+    formBackend({});
+    const { user } = renderApp("/recipes/new?import=text");
+
+    await user.click(screen.getByRole("button", { name: "From a link" }));
+
+    expect(screen.queryByLabelText("Recipe text")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Recipe link")).toBeInTheDocument();
+  });
+
   it("imports from a link until text is asked for", async () => {
     formBackend({});
     const { user } = renderApp("/recipes/new");

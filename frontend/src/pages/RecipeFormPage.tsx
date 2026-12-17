@@ -90,6 +90,12 @@ function isWebLink(text: string): boolean {
 
 type ImportMode = "link" | "text";
 
+/** The import the Add recipe menu asked for, if it asked: `?import=link` or `?import=text`. */
+function askedImport(search: string): ImportMode | null {
+  const asked = new URLSearchParams(search).get("import");
+  return asked === "link" || asked === "text" ? asked : null;
+}
+
 const IMPORT_MODES: ToggleGroupOption<ImportMode>[] = [
   { value: "link", label: "From a link" },
   { value: "text", label: "From text" },
@@ -158,7 +164,10 @@ export default function RecipeFormPage() {
   const errorBanner = useRef<HTMLDivElement>(null);
   // Counts saves, so a second refusal for the same reason is shown again.
   const [attempts, setAttempts] = useState(0);
-  const [importMode, setImportMode] = useState<ImportMode>("link");
+  // Read once, as the page opens: the menu chose where to start, and the
+  // switcher is the cook's from then on.
+  const [asked] = useState(() => askedImport(location.search));
+  const [importMode, setImportMode] = useState<ImportMode>(asked ?? "link");
   const [importUrl, setImportUrl] = useState("");
   // Kept after reading, so the text can be put right and read again.
   const [importText, setImportText] = useState("");
@@ -402,6 +411,7 @@ export default function RecipeFormPage() {
                 <Input
                   type="url"
                   aria-label="Recipe link"
+                  autoFocus={asked === "link"}
                   placeholder="Paste a recipe URL to import, e.g. https://www.budgetbytes.com/…"
                   value={importUrl}
                   onChange={(e) => setImportUrl(e.target.value)}
@@ -430,6 +440,7 @@ export default function RecipeFormPage() {
               <textarea
                 className="import-text"
                 aria-label="Recipe text"
+                autoFocus={asked === "text"}
                 placeholder="Paste a recipe: a note, a text file, an AI chat"
                 // Grows with what is pasted, up to half a phone's screen;
                 // past that the box scrolls, and can be drawn taller.
@@ -472,7 +483,8 @@ export default function RecipeFormPage() {
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Weeknight chicken curry"
-            autoFocus={!isEdit}
+            // Ready for a recipe typed in, unless an import was asked for.
+            autoFocus={!isEdit && asked === null}
           />
         </Field>
 
