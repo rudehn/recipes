@@ -141,6 +141,16 @@ describe("the Recipes page", () => {
     );
   });
 
+  it("draws the Add recipe menu at the board's width, with semibold titles", async () => {
+    backend(page([curry]));
+    const { user } = renderApp("/recipes");
+
+    await user.click(await screen.findByRole("button", { name: "Add recipe" }));
+    const menu = await screen.findByRole("menu");
+    expect(menu).toHaveClass("w-70");
+    expect(within(menu).getByText("Paste a link")).toHaveClass("font-semibold");
+  });
+
   // RecipePhoto moved to Tailwind with the cards; the recipe's own page sizes it as it did.
   it("keeps a recipe's own photo at 4:3, and 16:9 on a phone", async () => {
     mockBackend({ "GET /api/recipes/:id": recipe({ id: 3, title: "Bulgogi", image_filename: "b.jpg" }) });

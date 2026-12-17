@@ -210,6 +210,22 @@ describe("RecipesPage", () => {
       ]);
     });
 
+    it("makes each way a link, so it can open in a new tab", async () => {
+      recipesBackend(page([curry]));
+      const { user } = renderApp("/recipes");
+      await screen.findByText("Weeknight chicken curry");
+
+      await user.click(screen.getByRole("button", { name: "Add recipe" }));
+
+      const menu = await screen.findByRole("menu");
+      expect(within(menu).getAllByRole("menuitem").map((item) => item.getAttribute("href"))).toEqual([
+        "/recipes/new?import=link",
+        "/recipes/search",
+        "/recipes/new?import=text",
+        "/recipes/new",
+      ]);
+    });
+
     it.each([
       ["Paste a link", "Recipe link"],
       ["Paste text", "Recipe text"],

@@ -1,6 +1,6 @@
-import { Button, Menu, MenuItem } from "@rudehn/ui";
+import { Button, Menu, MenuLinkItem } from "@rudehn/ui";
 import { ChevronDown, FileText, Globe, Link as LinkIcon, PenLine, type LucideIcon } from "lucide-react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 interface Way {
   title: string;
@@ -21,13 +21,15 @@ const ADD_WAYS: readonly Way[] = [
   { title: "Start blank", description: "Type it in yourself", icon: PenLine, to: "/recipes/new" },
 ];
 
-/** The Recipes page's one primary button, opening the ways to add a recipe. */
+/**
+ * The Recipes page's one primary button, opening the ways to add a recipe.
+ * Each way is a link, so it opens in a new tab like any other.
+ */
 export function AddRecipeMenu() {
-  const navigate = useNavigate();
   return (
     <Menu
       align="end"
-      className="w-64"
+      className="w-70"
       trigger={
         <Button variant="primary">
           Add recipe
@@ -37,17 +39,17 @@ export function AddRecipeMenu() {
     >
       {ADD_WAYS.map((way) => (
         // The icon sits on the title's line, not between the two lines.
-        <MenuItem
+        <MenuLinkItem
           key={way.title}
           icon={way.icon}
+          render={<Link to={way.to} />}
           className="items-start py-2 [&>svg]:mt-0.5"
-          onClick={() => navigate(way.to)}
         >
           <span className="flex min-w-0 flex-col">
-            <span className="font-medium">{way.title}</span>
+            <span className="font-semibold">{way.title}</span>
             <span className="text-xs text-muted-foreground">{way.description}</span>
           </span>
-        </MenuItem>
+        </MenuLinkItem>
       ))}
     </Menu>
   );
