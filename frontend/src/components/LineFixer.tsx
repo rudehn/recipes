@@ -79,7 +79,7 @@ export function LineFixer({
 
   return (
     <form
-      className="flex flex-col gap-2"
+      className="@container flex flex-col gap-2"
       onSubmit={save}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
@@ -94,10 +94,11 @@ export function LineFixer({
           {error}
         </Alert>
       )}
-      {/* The recipe form's row, in the space one line had; on a phone the
-          name takes the top row, since in three fifths of the width it read
-          "black beans, drained a", and the name is what a fix checks. */}
-      <div className="grid grid-cols-5 gap-2 phone:grid-cols-2">
+      {/* The recipe form's row, in the space one line had; in a narrow card
+          (a phone's, or the side column's) the name takes the top row, since
+          in three fifths of the width it read "black beans, drained a", and
+          the name is what a fix checks. */}
+      <div className="grid grid-cols-2 gap-2 @md:grid-cols-5">
         <Input
           ref={firstFieldRef}
           aria-label="Quantity"
@@ -107,7 +108,7 @@ export function LineFixer({
         />
         <Input aria-label="Unit" placeholder="Unit" value={unit} onChange={(e) => setUnit(e.target.value)} />
         <Input
-          className="col-span-3 phone:col-span-2 phone:row-start-1"
+          className="col-span-2 row-start-1 @md:col-span-3 @md:row-start-auto"
           aria-label="Name"
           value={name}
           onChange={(e) => setName(e.target.value)}

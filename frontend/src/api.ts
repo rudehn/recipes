@@ -313,7 +313,11 @@ export type ProductStatus =
   "picked" | "auto" | "not_priced" | "no_match" | "unseen";
 /** Its code default, a person's pick, a person saying it does not count, or none. */
 export type FoodStatus = "default" | "picked" | "skipped" | "none";
-/** What the Needs a look view groups an ingredient under. */
+/**
+ * What is wrong with an ingredient: a badge on its row in All ingredients,
+ * and a Show filter in Needs a look. "merge" alone is a Might be the same
+ * pair, not counted there as needing a look.
+ */
 export type IngredientProblem = "merge" | "no_match" | "no_food" | "fix_line";
 export type MergeReason = "describing" | "counting" | "synonym" | "spacing";
 
@@ -360,6 +364,8 @@ export interface IngredientSummary {
   problems: IngredientProblem[];
   /** The owner's advice about it, shown on every line that is it. */
   note?: string | null;
+  /** Titles of the recipes planned in the asked range that use it; empty without a range. */
+  planned_recipes: string[];
 }
 
 /** A recipe line that stands for the ingredient, as the recipe writes it. */
@@ -1246,7 +1252,8 @@ export const api = {
     request<void>(`/api/pantry/${id}`, { method: "DELETE" }),
 
   /** Every ingredient seen whole. Never searches Kroger. */
-  listIngredients: () => request<IngredientList>("/api/ingredients"),
+  listIngredients: (range?: { start: string; end: string }) =>
+    request<IngredientList>(`/api/ingredients${queryString(range ?? {})}`),
   previewMerge: (from_key: string, to_key: string) =>
     request<MergePreview>("/api/ingredients/merges/preview", {
       method: "POST",

@@ -16,6 +16,7 @@ product match, food match), so there is no second way to change one thing.
 import logging
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,7 +35,7 @@ from ..schemas import (
     MergedName,
     MergeSuggestion,
 )
-from . import merge_suggestions, notes
+from . import merge_suggestions, notes, plan
 from . import settings as settings_service
 from .canonical import best_display
 from .identity import Identity
@@ -243,6 +244,7 @@ def _summary(
     seen: _Seen,
     standing: dict[str, IngredientProduct] | None,
     suggested: set[str],
+    planned: dict[str, list[str]],
 ) -> IngredientSummary:
     staple = seen.staples.get(key)
     product = standing.get(key) if standing is not None else None
@@ -269,6 +271,7 @@ def _summary(
         food=_standing_food(_foods(key, seen)),
         problems=problems,
         note=seen.notes.get(key),
+        planned_recipes=planned.get(key, []),
     )
 
 
@@ -311,21 +314,43 @@ async def _suggestions(session: AsyncSession, seen: _Seen) -> list[MergeSuggesti
     return found
 
 
+async def _planned(
+    session: AsyncSession, seen: _Seen, start: date | None, end: date | None
+) -> dict[str, list[str]]:
+    """Each ingredient's planned recipes, by key, in the order first planned.
+
+    Read through the plan so repeats count, and keyed through the identity so
+    a line that says a merged name lands on the ingredient it merged into.
+    """
+    if start is None or end is None:
+        return {}
+    titles: dict[str, list[str]] = defaultdict(list)
+    for meal in await plan.planned_meals(session, start, end):
+        for ing in meal.recipe.ingredients:
+            key = seen.identity.key(ing.name)
+            if key and meal.recipe.title not in titles[key]:
+                titles[key].append(meal.recipe.title)
+    return dict(titles)
+
+
 async def _overview(
-    session: AsyncSession,
+    session: AsyncSession, start: date | None = None, end: date | None = None
 ) -> tuple[_Seen, list[IngredientSummary], list[MergeSuggestion]]:
     seen = await _see(session)
     keys = seen.keys
     standing = await _products(session, keys)
     suggestions = await _suggestions(session, seen)
     suggested = {s.from_key for s in suggestions} | {s.to_key for s in suggestions}
-    summaries = [_summary(key, seen, standing, suggested) for key in keys]
+    planned = await _planned(session, seen, start, end)
+    summaries = [_summary(key, seen, standing, suggested, planned) for key in keys]
     summaries.sort(key=lambda s: s.name.casefold())
     return seen, summaries, suggestions
 
 
-async def list_ingredients(session: AsyncSession) -> IngredientList:
-    _, summaries, suggestions = await _overview(session)
+async def list_ingredients(
+    session: AsyncSession, start: date | None = None, end: date | None = None
+) -> IngredientList:
+    _, summaries, suggestions = await _overview(session, start, end)
     return IngredientList(ingredients=summaries, suggestions=suggestions)
 
 

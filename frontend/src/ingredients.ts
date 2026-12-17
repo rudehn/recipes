@@ -56,16 +56,72 @@ export const PROBLEM_LABELS: Record<IngredientProblem, string> = {
   fix_line: "line to fix",
 };
 
-/**
- * The Needs a look groups an ingredient can fall under, in the order they are
- * worked through. Suggested merges come first and are listed from the
- * suggestions themselves, not from here.
- */
-export const PROBLEM_GROUPS: readonly (readonly [IngredientProblem, string])[] = [
-  ["no_match", "No product at your store"],
-  ["no_food", "No food for nutrition"],
-  ["fix_line", "Recipe lines to fix"],
-];
+export type LookFilter = "all" | "no_match" | "no_food" | "fix_line";
+
+export const LOOK_FILTER_LABELS: Record<LookFilter, string> = {
+  all: "All",
+  no_match: "No Kroger product",
+  no_food: "No nutrition food",
+  fix_line: "Line to fix",
+};
+
+/** Whether anything about an ingredient needs a look, merges aside. */
+export const needsLook = (item: IngredientSummary) => item.problems.some((p) => p !== "merge");
+
+/** How many ingredients each Needs a look filter would show. */
+export function lookCounts(items: IngredientSummary[]): Record<LookFilter, number> {
+  const counts: Record<LookFilter, number> = { all: 0, no_match: 0, no_food: 0, fix_line: 0 };
+  for (const item of items) {
+    if (needsLook(item)) counts.all++;
+    for (const p of ["no_match", "no_food", "fix_line"] as const) {
+      if (item.problems.includes(p)) counts[p]++;
+    }
+  }
+  return counts;
+}
+
+/** This week's ingredients first, then the most used, then by name: what to fix before it costs a meal. */
+export function byLookOrder(a: IngredientSummary, b: IngredientSummary): number {
+  const planned = Number(b.planned_recipes.length > 0) - Number(a.planned_recipes.length > 0);
+  const byName = a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+  return planned || b.recipe_count - a.recipe_count || byName;
+}
+
+/** What is wrong with a Needs a look row, in a sentence; a missing food says whose calories it costs. */
+export function problemLine(item: IngredientSummary): string {
+  const noMatch = item.problems.includes("no_match");
+  const noFood = item.problems.includes("no_food");
+  const fixLine = item.problems.includes("fix_line");
+
+  let line: string;
+  if (noMatch && noFood) {
+    line = "No Kroger product and no nutrition food";
+  } else if (noMatch) {
+    line = "Kroger has no product for it at this store";
+  } else if (noFood) {
+    const planned = item.planned_recipes;
+    const who =
+      planned.length === 1
+        ? `${planned[0]} has`
+        : planned.length > 1
+          ? `${planned.length} of this week's meals have`
+          : `${recipeCount(item.recipe_count)} ${item.recipe_count === 1 ? "has" : "have"}`;
+    line = `No nutrition food, so ${who} no calories`;
+  } else {
+    return "A recipe line needs fixing";
+  }
+  return fixLine ? `${line}, and a recipe line needs fixing` : line;
+}
+
+/** The button on a Needs a look row: the first thing to do about it. */
+export function fixAction(item: IngredientSummary): string {
+  const noMatch = item.problems.includes("no_match");
+  const noFood = item.problems.includes("no_food");
+  if (noMatch && noFood) return "Fix both";
+  if (noMatch) return "Find a product";
+  if (noFood) return "Pick a food";
+  return "Fix the line";
+}
 
 /** Whether a search finds an ingredient, by its name or any merged into it. */
 export function matchesSearch(item: IngredientSummary, query: string): boolean {

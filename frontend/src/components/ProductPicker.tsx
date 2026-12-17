@@ -1,12 +1,15 @@
-import { Dialog, Input } from "@rudehn/ui";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { Badge, Button, Dialog, Input } from "@rudehn/ui";
+import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { Link } from "react-router-dom";
 
 import { api, type CostLine } from "../api";
+import { offerPrice } from "../price";
 import { useDebounced } from "../useDebounced";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
+import { InlineResults } from "./InlineResults";
+import { Price } from "./Price";
 import { ProductImage } from "./ProductImage";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -46,9 +49,67 @@ export function ProductPickerModal({
   /** Where the ingredient's own page is; absent where there is none, as for a pasted line. */
   ingredientKey?: string;
 }) {
+  const searchBox = useRef<HTMLInputElement>(null);
+
+  return (
+    <Dialog
+      title={`Product for “${line.name}”`}
+      {...dialogPresence({ open, onOpenChangeComplete })}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+      initialFocus={searchBox}
+    >
+      <ProductSearch line={line} onPick={onPick} layout="dialog" inputRef={searchBox}>
+        {offerNone && (
+          <button type="button" className="modal-food skip" onClick={() => onPick(null)}>
+            Don&rsquo;t price this
+          </button>
+        )}
+        {line.hand_picked && (
+          <button type="button" className="modal-food skip" onClick={onForget}>
+            Back to the automatic pick
+          </button>
+        )}
+        {ingredientKey && (
+          <Link className="modal-food skip" to={`/ingredients/${ingredientKey}`}>
+            Open {line.name}&rsquo;s page
+          </Link>
+        )}
+      </ProductSearch>
+    </Dialog>
+  );
+}
+
+/**
+ * The search for a product, without a dialog around it.
+ *
+ * Opens searched for the ingredient's own name and holds the query, the
+ * debounce and the load itself, so the dialog and an ingredient's page choose
+ * the same way. `"dialog"` is the legacy modal body; `"inline"` is for a page.
+ */
+export function ProductSearch({
+  line,
+  onPick,
+  layout,
+  inputRef,
+  children,
+}: {
+  line: Pick<CostLine, "key" | "product">;
+  onPick: (productId: string) => void;
+  layout: "dialog" | "inline";
+  /** For a dialog's `initialFocus`. */
+  inputRef?: Ref<HTMLInputElement>;
+  /** Dialog layout only: rows that follow the products in the same list. */
+  children?: ReactNode;
+}) {
   const own = line.key.split("-").join(" ");
   const [query, setQuery] = useState(own);
-  const search = useDebounced(query.trim());
+  // Set by the inline Search button so a submit does not wait out the debounce;
+  // typing again hands the search back to it.
+  const [submitted, setSubmitted] = useState<string | null>(null);
+  const debounced = useDebounced(query.trim());
+  const search = submitted ?? debounced;
   const { data, error, loading } = useLoad(
     useCallback(
       () => api.matchAlternatives(line.key, search && search !== own ? search : undefined),
@@ -65,20 +126,80 @@ export function ProductPickerModal({
     return [current, ...found];
   }, [data, line.product]);
 
-  const searchBox = useRef<HTMLInputElement>(null);
+  const empty = error ?? (loading ? "Looking…" : "Nothing at this store matches that.");
+
+  if (layout === "inline") {
+    return (
+      <div className="flex flex-col gap-3">
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSubmitted(query.trim());
+          }}
+        >
+          <Input
+            ref={inputRef}
+            aria-label="Search products"
+            placeholder="Search this store…"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setSubmitted(null);
+            }}
+          />
+          <Button type="submit" variant="secondary">
+            Search
+          </Button>
+        </form>
+        {options.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">{empty}</p>
+        ) : (
+          <InlineResults
+            search={search}
+            // The product in force first, so it is among the few shown.
+            items={[
+              ...options.filter((o) => o.product_id === line.product?.product_id),
+              ...options.filter((o) => o.product_id !== line.product?.product_id),
+            ]}
+            row={(option) => (
+              <li key={option.product_id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
+                <ProductImage src={option.image} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm font-medium text-foreground wrap-anywhere">
+                    {option.description}
+                  </span>
+                  {/* The price as Priced as reads it, so an offer looks the same in both. */}
+                  <span className="text-sm text-muted-foreground">
+                    {option.size && <>{option.size} · </>}
+                    <Price product={option} />
+                    {option.aisle && <> · {option.aisle}</>}
+                  </span>
+                </span>
+                {option.product_id === line.product?.product_id ? (
+                  <Badge variant="success">In use</Badge>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    aria-label={`Use ${option.description}`}
+                    onClick={() => onPick(option.product_id)}
+                  >
+                    Use this
+                  </Button>
+                )}
+              </li>
+            )}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
-    <Dialog
-      title={`Product for “${line.name}”`}
-      {...dialogPresence({ open, onOpenChangeComplete })}
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-      initialFocus={searchBox}
-    >
+    <>
       <div className="modal-search bg-popover">
         <Input
-          ref={searchBox}
+          ref={inputRef}
           aria-label="Search products"
           placeholder="Search this store…"
           value={query}
@@ -101,31 +222,13 @@ export function ProductPickerModal({
                 {option.description}
                 {option.size && ` · ${option.size}`}
               </span>
-              <span className="per">{money(option.promo ?? option.regular)}</span>
+              <span className="per">{money(offerPrice(option) ?? option.regular)}</span>
             </button>
           );
         })}
-        {options.length === 0 && (
-          <p className="modal-note">
-            {error ?? (loading ? "Looking…" : "Nothing at this store matches that.")}
-          </p>
-        )}
-        {offerNone && (
-          <button type="button" className="modal-food skip" onClick={() => onPick(null)}>
-            Don&rsquo;t price this
-          </button>
-        )}
-        {line.hand_picked && (
-          <button type="button" className="modal-food skip" onClick={onForget}>
-            Back to the automatic pick
-          </button>
-        )}
-        {ingredientKey && (
-          <Link className="modal-food skip" to={`/ingredients/${ingredientKey}`}>
-            Open {line.name}&rsquo;s page
-          </Link>
-        )}
+        {options.length === 0 && <p className="modal-note">{empty}</p>}
+        {children}
       </div>
-    </Dialog>
+    </>
   );
 }
