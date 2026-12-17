@@ -1,14 +1,7 @@
 import type { ItemPrice } from "../api";
+import { offerPrice } from "../price";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
-
-/**
- * A product's offer price, or null when it has none. A promo of nothing, or
- * of no less than the shelf price, is no offer, whatever the store sent.
- */
-export function offerPrice({ regular, promo }: Pick<ItemPrice, "regular" | "promo">): number | null {
-  return promo !== null && promo > 0 && promo < regular ? promo : null;
-}
 
 /** A product's price: the shelf price struck through beside an offer, when there is one. */
 export function Price({ product }: { product: Pick<ItemPrice, "regular" | "promo"> }) {

@@ -4,11 +4,12 @@ import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from
 import { Link } from "react-router-dom";
 
 import { api, type CostLine } from "../api";
+import { offerPrice } from "../price";
 import { useDebounced } from "../useDebounced";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { InlineResults } from "./InlineResults";
-import { Price, offerPrice } from "./Price";
+import { Price } from "./Price";
 import { ProductImage } from "./ProductImage";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
