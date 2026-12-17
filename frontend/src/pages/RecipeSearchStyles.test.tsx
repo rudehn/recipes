@@ -1,11 +1,10 @@
 /**
  * The recipe search page drawn in Tailwind and the design system.
  *
- * Every state renders no class the old stylesheet still draws but the shared
- * header's gap, which every page with a design-system header still takes from
- * it, and sets its
- * own box on every paragraph and list, since preflight is off. jsdom lays
- * nothing out, so the classes that give the page its sizes stand in for a
+ * Every state renders no class the old stylesheet still draws, except the header's: every
+ * page with a design-system header still takes its gap from `page-header`.
+ * Every paragraph and list sets its own box, since preflight is off.
+ * jsdom lays nothing out, so the classes that give the page its sizes stand in for a
  * browser's measurements here; the page was checked by eye in one too.
  */
 
@@ -34,13 +33,28 @@ async function search(results: unknown) {
 }
 
 describe("the recipe search page", () => {
+  const tabs = () => screen.findAllByRole("tab");
+  const bare = recipeDraft({ ingredients: [], instructions: "" });
+
   it.each<[string, () => Promise<unknown>, () => Promise<unknown>]>([
-    ["the empty box", async () => renderApp("/recipes/search"), async () => screen.getByRole("button", { name: "Search" })],
-    ["results", () => search([banana, saved]), () => screen.findAllByRole("tab")],
-    ["a result with no photo, steps or ingredients", () => search([recipeDraft({ ingredients: [], instructions: "" })]), () => screen.findAllByRole("tab")],
-    ["nothing found", () => search([]), () => screen.findByRole("heading", { name: /No recipes for/ })],
-    ["a failed search", () => search(new HttpError(503, "Search is unavailable.")), () => screen.findByText("Search is unavailable.")],
-  ])("draws %s with only the header's old class and no browser margins", async (_name, start, reach) => {
+    [
+      "the empty box",
+      async () => renderApp("/recipes/search"),
+      async () => screen.getByRole("button", { name: "Search" }),
+    ],
+    ["results", () => search([banana, saved]), tabs],
+    ["a result with no photo, steps or ingredients", () => search([bare]), tabs],
+    [
+      "nothing found",
+      () => search([]),
+      () => screen.findByRole("heading", { name: /No recipes for/ }),
+    ],
+    [
+      "a failed search",
+      () => search(new HttpError(503, "Search is unavailable.")),
+      () => screen.findByText("Search is unavailable."),
+    ],
+  ])("draws %s with only the header's old class and no browser margins", async (_n, start, reach) => {
     await start();
     await reach();
 
@@ -67,9 +81,11 @@ describe("the recipe search page", () => {
   it("stacks the photo over the text, and the two panels on a phone", async () => {
     await search([banana]);
 
-    const hero = (await screen.findByRole("heading", { name: banana.title })).parentElement!.parentElement!;
+    const title = await screen.findByRole("heading", { name: banana.title });
+    const hero = title.parentElement!.parentElement!;
     expect(hero).toHaveClass("grid", "phone:grid-cols-1");
-    const panels = screen.getByRole("heading", { name: "Ingredients" }).closest("section")!.parentElement!;
+    const ingredients = screen.getByRole("heading", { name: "Ingredients" });
+    const panels = ingredients.closest("section")!.parentElement!;
     expect(panels).toHaveClass("grid", "phone:grid-cols-1");
   });
 
@@ -79,5 +95,30 @@ describe("the recipe search page", () => {
     expect(await screen.findByRole("group", { name: "This result" })).toHaveClass(
       "phone:[&>:is(button,a)]:flex-[1_0_100%]",
     );
+  });
+
+  it("gives the result a tab panel named by its tab, which Tab does not stop at", async () => {
+    await search([banana, saved]);
+
+    const [first] = await tabs();
+    const panel = screen.getByRole("tabpanel", { name: first.textContent! });
+    expect(panel).toHaveAttribute("tabindex", "-1");
+    expect(first).toHaveAttribute("aria-controls", panel.id);
+  });
+
+  it("draws the selected tab as a tinted, outlined card, with no bar under it", async () => {
+    await search([banana, saved]);
+
+    const [first, second] = await tabs();
+    expect(first).toHaveAttribute("data-active");
+    expect(first).toHaveClass("data-active:border-primary", "data-active:bg-accent");
+    expect(second).not.toHaveAttribute("data-active");
+    expect(screen.getByRole("tablist").querySelector(":scope > span")).toBeNull();
+  });
+
+  it("keeps each tab at least 44px tall", async () => {
+    await search([banana]);
+
+    expect(await screen.findByRole("tab")).toHaveClass("min-h-11");
   });
 });

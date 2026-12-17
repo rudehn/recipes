@@ -10,6 +10,7 @@ import {
   Tab,
   Tabs,
   TabsList,
+  TabsPanel,
 } from "@rudehn/ui";
 import { SearchX, Soup } from "lucide-react";
 import { useState } from "react";
@@ -76,7 +77,10 @@ function ResultActions({ savedId, onUse }: { savedId: number | null; onUse: () =
   );
 }
 
-/** The fade over one end of the tabs' strip, there only while that end has more past it. */
+/**
+ * The fade over one end of the tabs' strip, there only while that end has more past it.
+ * Its `bottom-2.5` is the strip's `pb-2.5`, so the fade stops at the cards' foot.
+ */
 function FadeEdge({ side, show }: { side: "left" | "right"; show: boolean }) {
   return (
     <div
@@ -196,13 +200,16 @@ export default function RecipeSearchPage() {
               <FadeEdge side="right" show={edges.right} />
               {/* A strip that scrolls, so on a phone the tabs do not wrap
                   into a wall that pushes the recipe off the screen. The
-                  design system's bar under the selected tab is not drawn:
-                  the selected card is tinted and outlined instead. */}
+                  design system's bar under the selected tab is left out:
+                  the selected card is tinted and outlined instead. The
+                  padding under the cards is what FadeEdge's bottom stops
+                  short by, so the fades cover the cards and not the gap. */}
               <TabsList
                 aria-label="Search results"
+                indicator={false}
                 ref={tabsRef}
                 onScroll={measure}
-                className="gap-2 overflow-x-auto border-b-0 pb-2.5 [scrollbar-width:thin] motion-safe:scroll-smooth [&>span]:hidden"
+                className="gap-2 overflow-x-auto border-b-0 pb-2.5 [scrollbar-width:thin] motion-safe:scroll-smooth"
               >
                 {drafts.map((draft, i) => (
                   <Tab
@@ -210,12 +217,12 @@ export default function RecipeSearchPage() {
                     // the type allows none only because pasted text has none.
                     key={draft.source_url ?? i}
                     value={String(i)}
-                    className="group flex h-auto max-w-52 shrink-0 flex-col items-start gap-0.5 rounded-sm border border-border bg-card px-3 py-2.5 text-left hover:bg-muted aria-selected:border-primary aria-selected:bg-accent aria-selected:text-foreground"
+                    className="group flex min-h-11 h-auto max-w-52 shrink-0 flex-col items-start gap-0.5 rounded-sm border border-border bg-card px-3 py-2.5 text-left hover:bg-muted data-active:border-primary data-active:bg-accent"
                   >
-                    <span className="text-xs tracking-wide text-muted-foreground uppercase group-aria-selected:text-primary-text">
+                    <span className="text-xs tracking-wide text-muted-foreground uppercase group-data-active:text-primary-text">
                       {draft.source_label}
                     </span>
-                    <span className="line-clamp-2 text-sm leading-snug font-normal text-foreground">
+                    <span className="line-clamp-2 text-control leading-snug font-normal text-foreground">
                       {draft.title}
                     </span>
                     {draft.saved_recipe_id !== null && (
@@ -231,9 +238,9 @@ export default function RecipeSearchPage() {
             </div>
           </div>
 
-          {/* Not a TabsPanel: that takes focus on Tab, outlining the whole
-              result, where the page's own controls are what Tab should reach. */}
-          <div>
+          {/* Out of the Tab order: the result's own links and buttons are
+              what Tab should reach, not a focus ring around all of it. */}
+          <TabsPanel value={String(active)} tabIndex={-1} className="pt-0">
             <div
               role="group"
               aria-label="This result"
@@ -337,9 +344,13 @@ export default function RecipeSearchPage() {
 
             <div className="mt-6 flex items-center gap-3 phone:[&>:is(button,a)]:flex-1">
               <ResultActions savedId={savedId} onUse={() => pickDraft(current)} />
-              {savedId === null && <span>You can edit everything before saving.</span>}
+              {savedId === null && (
+                <span className="text-sm text-muted-foreground">
+                  You can edit everything before saving.
+                </span>
+              )}
             </div>
-          </div>
+          </TabsPanel>
         </Tabs>
       )}
 
