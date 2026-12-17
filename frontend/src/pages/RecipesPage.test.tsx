@@ -1,12 +1,12 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
 import { RecipeCard } from "../components/RecipeCard";
 import { HttpError, mockBackend, type MockRequest, type RouteHandler, type Routes } from "../test/backend";
-import { page, recipe, recipeSummary, tagCount } from "../test/fixtures";
+import { page, plannedMeal, recipe, recipeSummary, tagCount } from "../test/fixtures";
 import { renderApp, renderInRouter } from "../test/render";
 
 const curry = recipeSummary({
@@ -1036,6 +1036,145 @@ describe("RecipesPage", () => {
       expect(await screen.findByText("Weeknight chicken curry")).toBeInTheDocument();
       expect(screen.queryByText(/Couldn't load/)).not.toBeInTheDocument();
       expect(backend.requestsTo("GET /api/recipes")).toHaveLength(2);
+    });
+  });
+  describe("this week", () => {
+    // A Thursday, so the week is Monday 27 July to Sunday 2 August.
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 6, 30, 12));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const WEEK = "2026-07-27";
+
+    const soup = recipeSummary({ id: 3, title: "Soup" });
+
+    function weekBackend(routes: Routes = {}) {
+      return recipesBackend(page([curry, bread, soup]), FACETS, {
+        "GET /api/meal-plan": [],
+        "GET /api/meal-plan/picks": [],
+        ...routes,
+      });
+    }
+
+    function addButton(title: string): HTMLElement {
+      return within(card(title)).getByRole("button", { name: `Add ${title} to this week` });
+    }
+
+    it("marks planned recipes, suggested picks and the owner's picks", async () => {
+      weekBackend({
+        "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-30", recipe: curry })],
+        "GET /api/meal-plan/picks": [
+          { id: 7, week_start: WEEK, recipe: bread, suggested: true },
+          { id: 8, week_start: WEEK, recipe: soup, suggested: false },
+        ],
+      });
+      renderApp("/recipes");
+
+      await screen.findByText("On the plan · today");
+      expect(within(card("Banana bread")).getByText("Suggested")).toBeInTheDocument();
+      expect(within(card("Soup")).getByText("Picked for this week")).toBeInTheDocument();
+    });
+
+    it("names the day of a planned recipe", async () => {
+      weekBackend({
+        "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-31", recipe: curry })],
+      });
+      renderApp("/recipes");
+
+      expect(await screen.findByText("On the plan · Fri")).toBeInTheDocument();
+    });
+
+    it("picks a recipe for this week's Monday, then takes it off again", async () => {
+      const backend = weekBackend({
+        "POST /api/meal-plan/picks": () => ({
+          id: 9,
+          week_start: WEEK,
+          recipe: curry,
+          suggested: false,
+        }),
+        "DELETE /api/meal-plan/picks/:id": undefined,
+      });
+      const { user } = renderApp("/recipes");
+      await screen.findByText("Weeknight chicken curry");
+      expect(addButton("Weeknight chicken curry")).toHaveAttribute("aria-pressed", "false");
+
+      await user.click(addButton("Weeknight chicken curry"));
+
+      expect(backend.requestsTo("POST /api/meal-plan/picks")[0].body).toEqual({
+        week_start: WEEK,
+        recipe_id: 1,
+      });
+      await waitFor(() => expect(addButton("Weeknight chicken curry")).toHaveAttribute("aria-pressed", "true"));
+      expect(within(card("Weeknight chicken curry")).getByText("Picked for this week")).toBeInTheDocument();
+      expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
+        "Added Weeknight chicken curry to this week.",
+      );
+
+      await user.click(addButton("Weeknight chicken curry"));
+
+      expect(backend.requestsTo("DELETE /api/meal-plan/picks/:id")[0].path).toBe("/api/meal-plan/picks/9");
+      await waitFor(() => expect(addButton("Weeknight chicken curry")).toHaveAttribute("aria-pressed", "false"));
+      expect(within(card("Weeknight chicken curry")).queryByText("Picked for this week")).toBeNull();
+      expect(screen.getByRole("status", { name: "" })).toHaveTextContent(
+        "Took Weeknight chicken curry off this week.",
+      );
+    });
+
+    it("takes over a suggested pick as the owner's", async () => {
+      weekBackend({
+        "GET /api/meal-plan/picks": [{ id: 7, week_start: WEEK, recipe: bread, suggested: true }],
+        "POST /api/meal-plan/picks": { id: 7, week_start: WEEK, recipe: bread, suggested: false },
+      });
+      const { user } = renderApp("/recipes");
+      await screen.findByText("Suggested");
+      expect(addButton("Banana bread")).toHaveAttribute("aria-pressed", "false");
+
+      await user.click(addButton("Banana bread"));
+
+      expect(await within(card("Banana bread")).findByText("Picked for this week")).toBeInTheDocument();
+      expect(addButton("Banana bread")).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("makes one request for two fast clicks", async () => {
+      const backend = weekBackend({
+        "POST /api/meal-plan/picks": () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ id: 9, week_start: WEEK, recipe: curry, suggested: false }), 20),
+          ),
+      });
+      const { user } = renderApp("/recipes");
+      await screen.findByText("Weeknight chicken curry");
+      const button = addButton("Weeknight chicken curry");
+
+      await user.click(button);
+      await user.click(button);
+
+      await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "true"));
+      expect(backend.requestsTo("POST /api/meal-plan/picks")).toHaveLength(1);
+    });
+
+    it("says so and stays unpressed when adding fails", async () => {
+      weekBackend({ "POST /api/meal-plan/picks": new HttpError(500, "Down") });
+      const { user } = renderApp("/recipes");
+      await screen.findByText("Weeknight chicken curry");
+
+      await user.click(addButton("Weeknight chicken curry"));
+
+      expect(await screen.findByText("Couldn't change Weeknight chicken curry this week. Try again.")).toBeInTheDocument();
+      expect(addButton("Weeknight chicken curry")).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("still lists the recipes when the picks fail to load", async () => {
+      weekBackend({ "GET /api/meal-plan/picks": new HttpError(500, "Down") });
+      renderApp("/recipes");
+
+      expect(await screen.findByText("Weeknight chicken curry")).toBeInTheDocument();
+      expect(screen.queryByText(/Couldn't load/)).toBeNull();
+      expect(cardTitles()).toEqual(["Weeknight chicken curry", "Banana bread", "Soup"]);
     });
   });
 });

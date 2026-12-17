@@ -7,9 +7,11 @@ import {
   api,
   type IngredientName,
   type Page,
+  type PlanPick,
   type RecipeSort,
   type RecipeSummary,
 } from "../api";
+import { AddToWeekButton } from "../components/AddToWeekButton";
 import { AddRecipeLinks, AddRecipeMenu } from "../components/AddRecipeMenu";
 import { LoadFailure } from "../components/LoadError";
 import { NoMatches } from "../components/NoMatches";
@@ -17,7 +19,8 @@ import { RecipeCard } from "../components/RecipeCard";
 import { RecipeFilters } from "../components/RecipeFilters";
 import { RecipeSearchBox } from "../components/RecipeSearchBox";
 import { below, PHONE } from "../layout";
-import { resultCount } from "../recipeCards";
+import { thisWeek, toISODate } from "../dates";
+import { resultCount, weekMarks } from "../recipeCards";
 import {
   isEmpty,
   searchFromParams,
@@ -189,6 +192,29 @@ export default function RecipesPage() {
     }, [applied, sort]),
   );
   const saved = useSavedCount(listing);
+
+  // This week's planned meals and picks, for the cards' marks and buttons.
+  // Asked once beside the list, and never failing it: without them the cards
+  // simply go without marks.
+  const [today] = useState(() => new Date());
+  const week = useMemo(() => thisWeek(today), [today]);
+  const { data: meals } = useLoad(useCallback(() => api.listMealPlan(week.start, week.end), [week]));
+  const { data: loadedPicks } = useLoad(useCallback(() => api.listPicks(week.start), [week]));
+  // The picks as the page has changed them since they loaded.
+  const [changed, setChanged] = useState<Map<number, PlanPick | null>>(new Map());
+  const [weekStatus, setWeekStatus] = useState("");
+  const picks = useMemo(() => {
+    const byRecipe = new Map((loadedPicks ?? []).map((p) => [p.recipe.id, p]));
+    for (const [id, pick] of changed) {
+      if (pick) byRecipe.set(id, pick);
+      else byRecipe.delete(id);
+    }
+    return byRecipe;
+  }, [loadedPicks, changed]);
+  const marks = useMemo(
+    () => weekMarks(meals ?? [], [...picks.values()], toISODate(today)),
+    [meals, picks, today],
+  );
   const [loadingMore, setLoadingMore] = useState(false);
 
   // Sales are unknown with pricing off or no store, and there is nothing then
@@ -316,6 +342,11 @@ export default function RecipesPage() {
         </div>
       )}
 
+      {/* Heard, not seen: the card's mark and the button's look show the change. */}
+      <p role="status" className="sr-only m-0">
+        {weekStatus}
+      </p>
+
       {error && (
         <LoadFailure
           what="your recipes"
@@ -349,7 +380,19 @@ export default function RecipesPage() {
         >
           {listing.items.map((r) => (
             <li key={r.id} className="grid">
-              <RecipeCard recipe={r} onOpen={() => remember(answered)} />
+              <RecipeCard
+                recipe={r}
+                mark={marks.get(r.id)}
+                onOpen={() => remember(answered)}
+                action={
+                  <AddToWeekButton
+                    recipe={r}
+                    pick={picks.get(r.id)}
+                    onChange={(pick) => setChanged((c) => new Map(c).set(r.id, pick))}
+                    onStatus={setWeekStatus}
+                  />
+                }
+              />
             </li>
           ))}
         </ul>
