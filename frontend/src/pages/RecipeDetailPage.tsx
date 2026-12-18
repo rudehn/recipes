@@ -158,13 +158,16 @@ export default function RecipeDetailPage() {
   // A reader who scrolls while the page waits has taken the page over: the row
   // is still marked and focused, but the page stays where they put it. Reset
   // for each arrival. A wheel, a finger, or a key that scrolls the page when
-  // it is not being typed into a field.
+  // it is not being typed into a field or kept by a control.
   const readerScrolled = useRef(false);
   useEffect(() => {
     readerScrolled.current = false;
     const tookOver = () => (readerScrolled.current = true);
     const pressed = (event: KeyboardEvent) => {
-      if (SCROLLING_KEYS.has(event.key) && !typingIn(event.target)) tookOver();
+      // A control that keeps the key for itself (a menu's arrows, Space on a
+      // toggle) prevents the browser's scroll, so the page did not move.
+      if (event.defaultPrevented || !SCROLLING_KEYS.has(event.key)) return;
+      if (!typingIn(event.target)) tookOver();
     };
     window.addEventListener("wheel", tookOver, { passive: true });
     window.addEventListener("touchmove", tookOver, { passive: true });

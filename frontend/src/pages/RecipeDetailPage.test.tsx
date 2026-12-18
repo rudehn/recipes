@@ -505,6 +505,21 @@ describe("RecipeDetailPage", () => {
       await waitFor(() => expect(scrollIntoView.mock.instances).toEqual([rowFor("coconut milk")]));
     });
 
+    it("still scrolls after keys a control kept for itself, which move nothing", async () => {
+      // A menu, a toggle group or a select takes the arrows and Space for its
+      // own choices, and says so by preventing the browser's scroll.
+      const { scrollIntoView, cost } = await waiting();
+      const control = document.createElement("div");
+      document.body.append(control);
+      control.addEventListener("keydown", (event) => event.preventDefault());
+
+      for (const key of ["ArrowDown", " "]) fireEvent.keyDown(control, { key });
+      cost.answer(null);
+
+      await waitFor(() => expect(scrollIntoView.mock.instances).toEqual([rowFor("coconut milk")]));
+      control.remove();
+    });
+
     it("leaves the page to a reader who dragged the scrollbar while it waited", async () => {
       const { scrollIntoView, cost } = await waiting();
 
