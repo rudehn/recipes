@@ -3,18 +3,20 @@ import { CalendarPlus, CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import { api, type CostLine, type FoodChoice, type NutritionLine } from "../api";
+import { api, type CostLine, type FoodChoice, type Meal, type NutritionLine } from "../api";
+import { AddToPlan } from "../components/detail/AddToPlan";
 import { IngredientsCard } from "../components/detail/IngredientsCard";
 import { MoreActions, RecipeActions } from "../components/detail/RecipeActions";
 import { RecipeHeader } from "../components/detail/RecipeHeader";
 import { StepsCard } from "../components/detail/StepsCard";
 import { SummaryCards } from "../components/detail/SummaryCards";
 import { FoodPickerModal, NutritionBreakdown } from "../components/Nutrition";
+import { MEAL_LABELS } from "../components/planner/plan";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { DescriptionParagraphs } from "../components/RecipeBits";
 import { toISODate } from "../dates";
 import { below, PHONE } from "../layout";
-import { planMark, planWindow } from "../recipeDetail";
+import { dayName, planMark, planWindow } from "../recipeDetail";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
 import { recipeSteps } from "../steps";
 import { useAction } from "../useAction";
@@ -103,6 +105,8 @@ export default function RecipeDetailPage() {
   // Cook-time scaling of the displayed ingredient amounts: undefined until
   // the stepper is touched, null while its field is cleared.
   const [scaledServings, setScaledServings] = useState<number | null>();
+  // What the last Add to plan did, said under the actions once the chooser has closed.
+  const [added, setAdded] = useState("");
 
   // Arriving from a grocery line: the ingredients that line stood for, so the
   // cook lands on the one they tapped instead of hunting a list of twenty.
@@ -162,7 +166,8 @@ export default function RecipeDetailPage() {
       : scaledServings != null && scaledServings !== recipe.servings
         ? `/recipes/${recipe.id}/cook?servings=${scaledServings}`
         : `/recipes/${recipe.id}/cook`;
-  const mark = plan.data && planMark(plan.data, recipe.id, toISODate(new Date()), phone);
+  const today = toISODate(new Date());
+  const mark = plan.data && planMark(plan.data, recipe.id, today, phone);
 
   /** Open the breakdown and bring it into view, from the per-serving card. */
   function explainNutrition() {
@@ -210,6 +215,11 @@ export default function RecipeDetailPage() {
     if (await action.run(() => api.deleteRecipe(recipe!.id))) navigate("/recipes");
   }
 
+  function addedToPlan(date: string, meal: Meal) {
+    setAdded(`Added to ${dayName(date)}, ${MEAL_LABELS[meal].toLowerCase()}.`);
+    plan.reload();
+  }
+
   const more = <MoreActions title={recipe.title} onDuplicate={duplicate} onDelete={remove} />;
 
   return (
@@ -229,18 +239,31 @@ export default function RecipeDetailPage() {
         }
         more={more}
         actions={
-          <RecipeActions
-            recipe={recipe}
-            cookLink={cookLink}
-            phone={phone}
-            more={more}
-            addToPlan={
-              <Button variant="secondary">
-                <CalendarPlus aria-hidden="true" />
-                Add to plan
-              </Button>
-            }
-          />
+          <>
+            <RecipeActions
+              recipe={recipe}
+              cookLink={cookLink}
+              phone={phone}
+              more={more}
+              addToPlan={
+                <AddToPlan
+                  recipe={recipe}
+                  today={today}
+                  onAdded={addedToPlan}
+                  trigger={
+                    <Button variant="secondary">
+                      <CalendarPlus aria-hidden="true" />
+                      Add to plan
+                    </Button>
+                  }
+                />
+              }
+            />
+            {/* In the page from the start, so a screen reader is listening when it fills. */}
+            <p role="status" className="m-0 mt-2 text-sm text-muted-foreground empty:mt-0">
+              {added}
+            </p>
+          </>
         }
         cards={
           <SummaryCards

@@ -64,6 +64,12 @@ export function chooserWeeks(today: string): {
   ];
 }
 
+/** "Thu Dec 17": a day as the Add to plan button and its status line name it. */
+export function dayName(date: string): string {
+  const d = fromISODate(date);
+  return `${formatDay(d)} ${formatDate(d)}`;
+}
+
 /** Dinner, unless the recipe names its meals and dinner is not one of them. */
 export function defaultMeal(meals: Meal[]): Meal {
   return meals.length > 0 && !meals.includes("dinner") ? meals[0] : "dinner";

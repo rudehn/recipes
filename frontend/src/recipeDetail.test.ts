@@ -10,6 +10,7 @@ import type {
 import {
   chooserWeeks,
   costLines,
+  dayName,
   defaultMeal,
   metaLine,
   nutritionLines,
@@ -106,6 +107,12 @@ describe("chooserWeeks", () => {
     const days = chooserWeeks("2026-12-20")[0].days;
     expect(days.filter((d) => d.past)).toHaveLength(6);
     expect(days[6]).toEqual({ date: "2026-12-20", past: false });
+  });
+});
+
+describe("dayName", () => {
+  it("names a day by its short weekday and date", () => {
+    expect(dayName("2026-12-17")).toBe("Thu Dec 17");
   });
 });
 
