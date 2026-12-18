@@ -114,9 +114,9 @@ describe("the recipe page", () => {
     const items = Array.from(parts.children).filter((el) => el.tagName === "SPAN");
     expect(items.map((item) => item.textContent)).toEqual([
       "Prep 10 min",
-      " · cook 20 min",
-      " · serves 4",
-      " · from example.com",
+      "·, cook 20 min",
+      "·, serves 4",
+      "·, from example.com",
     ]);
     for (const item of items) {
       expect(item).toHaveClass("inline-block");

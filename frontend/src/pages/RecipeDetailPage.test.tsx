@@ -51,6 +51,21 @@ function layoutRowsAt(top: number, { tabBar = 0 }: { tabBar?: number } = {}) {
   } as DOMRect);
 }
 
+/**
+ * What a screen reader reads of an element: its text without what is hidden
+ * from it, spaces run together as a reader runs them.
+ */
+function spokenText(el: Element): string {
+  let text = "";
+  for (const node of Array.from(el.childNodes)) {
+    if (node.nodeType === Node.TEXT_NODE) text += node.textContent;
+    else if (node instanceof Element && node.getAttribute("aria-hidden") !== "true") {
+      text += spokenText(node);
+    }
+  }
+  return text.replace(/\s+/g, " ");
+}
+
 /** The amount shown next to an ingredient, as a cook reads it. */
 function expectAmount(name: string, amount: string) {
   expect(within(rowFor(name)).getByText(amount)).toBeInTheDocument();
@@ -128,8 +143,9 @@ describe("RecipeDetailPage", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Weeknight chicken curry" }),
     ).toBeVisible();
-    expect(screen.getByText("Prep 10 min").closest("p")).toHaveTextContent(
-      /^Prep 10 min · cook 20 min · serves 4$/,
+    // The dots between the parts are for the eye; a screen reader hears a pause.
+    expect(spokenText(screen.getByText("Prep 10 min").closest("p")!).trim()).toBe(
+      "Prep 10 min, cook 20 min, serves 4",
     );
     expect(screen.getByRole("link", { name: "quick" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "dinner" })).toBeInTheDocument();
@@ -563,8 +579,8 @@ describe("RecipeDetailPage", () => {
       const link = await screen.findByRole("link", { name: "Budget Bytes" });
       expect(link).toHaveAttribute("href", "https://www.budgetbytes.com/chicken-curry/");
       // Part of the line under the title, as where the recipe came from.
-      expect(link.closest("p")).toHaveTextContent(
-        "Prep 10 min · cook 20 min · serves 4 · from Budget Bytes",
+      expect(spokenText(link.closest("p")!).trim()).toBe(
+        "Prep 10 min, cook 20 min, serves 4, from Budget Bytes",
       );
       // Leaving the app for someone else's site: a new tab, so the recipe is
       // still here, and nothing about this page handed to the other one.

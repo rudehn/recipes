@@ -159,8 +159,11 @@ function MetaPart({ first, children }: { first: boolean; children: ReactNode }) 
   return (
     <span className="inline-block">
       <span aria-hidden="true" className="inline-block w-4 text-center">
-        {first ? "" : " · "}
+        {first ? "" : "·"}
       </span>
+      {/* The dot is for the eye; a screen reader is given a pause instead,
+          so the parts are not read run together. */}
+      {!first && <span className="sr-only">, </span>}
       {children}
     </span>
   );
