@@ -190,6 +190,32 @@ describe("Add to plan", () => {
     expect(within(chooser).getByRole("button", { name: "Add to Thu Dec 17" })).toBeEnabled();
   });
 
+  it("says under the actions when an add fails after the chooser was closed", async () => {
+    let answer: (value: unknown) => void = () => {};
+    planBackend({ "POST /api/meal-plan": () => new Promise((resolve) => (answer = resolve)) });
+    const { user } = renderApp("/recipes/1");
+    const chooser = await openChooser(user);
+
+    await chooseMeal(user, chooser, "Lunch");
+    await user.click(within(chooser).getByRole("button", { name: "Add to Wed Dec 16" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Add to plan" })).not.toBeInTheDocument(),
+    );
+    answer(new HttpError(500, "Database is down"));
+
+    // Under the actions, where the add was asked for.
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Couldn't add it to Wed Dec 16, lunch. Try again.",
+      ),
+    );
+
+    // Opening the chooser again is the next try, so the page stops saying it.
+    await openChooser(user);
+    expect(screen.getByRole("status")).toHaveTextContent(/^$/);
+  });
+
   it("adds to a day next week", async () => {
     const backend = planBackend();
     const { user } = renderApp("/recipes/1");

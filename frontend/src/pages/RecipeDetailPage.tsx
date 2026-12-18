@@ -1,4 +1,4 @@
-import { Alert, Button, EmptyState } from "@rudehn/ui";
+import { Alert, Button, EmptyState, cn } from "@rudehn/ui";
 import { CalendarPlus, CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -51,6 +51,11 @@ function bringIntoView(row: HTMLElement, scroll: boolean) {
     row.scrollIntoView({ block: "center" });
   }
   row.focus({ preventScroll: true });
+}
+
+/** "Thu Dec 17, lunch": where an add puts the recipe. */
+function slot(date: string, meal: Meal): string {
+  return `${dayName(date)}, ${MEAL_LABELS[meal].toLowerCase()}`;
 }
 
 /** The keys a browser scrolls the page with. */
@@ -129,9 +134,10 @@ export default function RecipeDetailPage() {
   // the stepper is touched, null while its field is cleared.
   const [scaledServings, setScaledServings] = useState<number | null>();
   // What the last Add to plan did, said under the actions once the chooser has
-  // closed; cleared when it opens again, so the next add is announced afresh
-  // even when it says the same thing.
-  const [added, setAdded] = useState("");
+  // closed: added, or failed after the chooser was closed, where the chooser's
+  // own message cannot be seen. Cleared when it opens again, so the next add
+  // is announced afresh even when it says the same thing.
+  const [added, setAdded] = useState({ text: "", failed: false });
   // A copy on its way: the ref answers a second tap in the same tick, before
   // the state has drawn the menu item disabled.
   const duplicatingNow = useRef(false);
@@ -304,7 +310,7 @@ export default function RecipeDetailPage() {
   }
 
   function addedToPlan(date: string, meal: Meal) {
-    setAdded(`Added to ${dayName(date)}, ${MEAL_LABELS[meal].toLowerCase()}.`);
+    setAdded({ text: `Added to ${slot(date, meal)}.`, failed: false });
     plan.reload();
   }
 
@@ -344,8 +350,14 @@ export default function RecipeDetailPage() {
                 <AddToPlan
                   recipe={recipe}
                   today={today}
-                  onOpen={() => setAdded("")}
+                  onOpen={() => setAdded({ text: "", failed: false })}
                   onAdded={addedToPlan}
+                  onFailedClosed={(date, meal) =>
+                    setAdded({
+                      text: `Couldn't add it to ${slot(date, meal)}. Try again.`,
+                      failed: true,
+                    })
+                  }
                   trigger={
                     <Button variant="secondary">
                       <CalendarPlus aria-hidden="true" />
@@ -355,9 +367,17 @@ export default function RecipeDetailPage() {
                 />
               }
             />
-            {/* In the page from the start, so a screen reader is listening when it fills. */}
-            <p role="status" className="m-0 mt-2 text-sm text-muted-foreground empty:mt-0">
-              {added}
+            {/* In the page from the start, so a screen reader is listening
+                when it fills; beside the button, where a phone has scrolled
+                to, so a failure is seen there too. */}
+            <p
+              role="status"
+              className={cn(
+                "m-0 mt-2 text-sm empty:mt-0",
+                added.failed ? "text-destructive-text" : "text-muted-foreground",
+              )}
+            >
+              {added.text}
             </p>
           </>
         }

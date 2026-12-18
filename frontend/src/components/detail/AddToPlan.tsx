@@ -1,5 +1,5 @@
 import { Alert, Button, Field, Popover, Select, ToggleGroup } from "@rudehn/ui";
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 
 import { api, type Meal, type Recipe } from "../../api";
 import { chooserWeeks, dayName, defaultMeal } from "../../recipeDetail";
@@ -19,7 +19,8 @@ function dayOptions(today: string): { value: string; label: string }[] {
 /**
  * The Add to plan chooser: a day from today to next Sunday and a meal, then one
  * tap puts the recipe there as a one-off meal at its own servings. A failure
- * keeps the choice, so trying again is one tap too.
+ * keeps the choice, so trying again is one tap too; one that comes back after
+ * the chooser was closed is the page's to say.
  */
 export function AddToPlan({
   recipe,
@@ -27,6 +28,7 @@ export function AddToPlan({
   trigger,
   onOpen,
   onAdded,
+  onFailedClosed,
 }: {
   recipe: Pick<Recipe, "id" | "meals">;
   today: string;
@@ -34,8 +36,12 @@ export function AddToPlan({
   /** Each opening, so the page can clear what the last add said. */
   onOpen: () => void;
   onAdded: (date: string, meal: Meal) => void;
+  /** An add that failed once the chooser had closed, where its own message cannot be seen. */
+  onFailedClosed: (date: string, meal: Meal) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Read when the add answers, which may be after the chooser has closed.
+  const isOpen = useRef(false);
   const [date, setDate] = useState(today);
   const [meal, setMeal] = useState<Meal>(() => defaultMeal(recipe.meals));
   const [adding, setAdding] = useState(false);
@@ -49,6 +55,7 @@ export function AddToPlan({
       setFailed(false);
       onOpen();
     }
+    isOpen.current = next;
     setOpen(next);
   }
 
@@ -57,10 +64,12 @@ export function AddToPlan({
     setFailed(false);
     try {
       await api.addMealPlanEntry({ plan_date: date, meal, recipe_id: recipe.id, servings: null });
+      isOpen.current = false;
       setOpen(false);
       onAdded(date, meal);
     } catch {
-      setFailed(true);
+      if (isOpen.current) setFailed(true);
+      else onFailedClosed(date, meal);
     } finally {
       setAdding(false);
     }
