@@ -42,8 +42,13 @@ export function planMark(
     const dinner = mine.some((m) => m.plan_date === date && m.meal === "dinner");
     when = dinner ? "tonight" : "today";
   }
-  if (short) return `On the plan · ${when ?? formatDay(d)}`;
   const day = `${formatDay(d)} ${formatDate(d)}`;
+  if (short) {
+    // A weekday alone names one day only in the six ahead: a week on, or one
+    // gone, it would read as the next of that name.
+    const soon = date > today && date < toISODate(addDays(fromISODate(today), 7));
+    return `On the plan · ${when ?? (soon ? formatDay(d) : day)}`;
+  }
   return `On the plan · ${day}${when ? `, ${when}` : ""}`;
 }
 

@@ -91,6 +91,14 @@ describe("planMark", () => {
   it("names next Tuesday with its date", () => {
     expect(planMark([planned("2026-12-22")], 1, today, false)).toBe("On the plan · Tue Dec 22");
   });
+  it("names a day alone on a phone only in the six days ahead, where it can mean one day", () => {
+    // Next Tuesday, six days on: "Tue" can only be that one.
+    expect(planMark([planned("2026-12-22")], 1, today, true)).toBe("On the plan · Tue");
+    // A week on, "Wed" would read as today's weekday; Monday gone would read as next Monday.
+    expect(planMark([planned("2026-12-23")], 1, today, true)).toBe("On the plan · Wed Dec 23");
+    expect(planMark([planned("2026-12-28")], 1, today, true)).toBe("On the plan · Mon Dec 28");
+    expect(planMark([planned("2026-12-14")], 1, today, true)).toBe("On the plan · Mon Dec 14");
+  });
 });
 
 describe("chooserWeeks", () => {
