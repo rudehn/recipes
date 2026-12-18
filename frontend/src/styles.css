@@ -3589,9 +3589,13 @@ body.has-install-hint .page {
   }
 
   .page {
+    /* Named, so a part that runs edge to edge (the recipe page's photo and
+       cards) gives back exactly this padding, inset and all. */
+    --legacy-page-gutter-left: max(var(--legacy-space-16), env(safe-area-inset-left));
+    --legacy-page-gutter-right: max(var(--legacy-space-16), env(safe-area-inset-right));
     padding-top: var(--legacy-space-24);
-    padding-left: max(var(--legacy-space-16), env(safe-area-inset-left));
-    padding-right: max(var(--legacy-space-16), env(safe-area-inset-right));
+    padding-left: var(--legacy-page-gutter-left);
+    padding-right: var(--legacy-page-gutter-right);
     /* Clear of the tab bar, which floats over the end of the page. */
     padding-bottom: calc(var(--legacy-space-64) + var(--legacy-tabbar));
   }

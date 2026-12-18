@@ -6,6 +6,7 @@ import { metaLine } from "../../recipeDetail";
 import { BackLink } from "../BackLink";
 import { RecipePhoto } from "../RecipeBits";
 import { COMFORTABLE, EditLink } from "./RecipeActions";
+import { FULL_BLEED } from "./styles";
 
 /**
  * The top of the recipe page: the way back, the photo, and beside it the
@@ -76,7 +77,7 @@ export function RecipeHeader({
           // photo meets both edges of the screen. Never wider than its file
           // anywhere: in the column a small one keeps to the column's start,
           // in line with the way back; on a phone it is centred.
-          <div className="w-64 shrink-0 lg:w-80 phone:-mx-4 phone:w-auto">
+          <div className={cn("w-64 shrink-0 lg:w-80 phone:w-auto", FULL_BLEED)}>
             <RecipePhoto
               recipe={recipe}
               capToFile

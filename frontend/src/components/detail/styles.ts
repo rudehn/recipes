@@ -7,12 +7,23 @@
 import { cn } from "@rudehn/ui";
 
 /**
- * The ingredients and steps cards' shared edges: side by side they are cards
- * like any other, and on a phone they give back the page's padding and lose
- * their sides, so each runs edge to edge as a band of its own.
+ * On a phone, the page's side padding given back, so a part meets both edges
+ * of the screen: the page's own gutters, which grow past the notch in
+ * landscape, rather than a copy of their usual size.
  */
-export const DETAIL_CARD =
-  "min-w-0 phone:-mx-4 phone:rounded-none phone:border-x-0 phone:px-4 phone:shadow-none";
+export const FULL_BLEED =
+  "phone:-mr-(--legacy-page-gutter-right) phone:-ml-(--legacy-page-gutter-left)";
+
+/**
+ * The ingredients and steps cards' shared edges: side by side they are cards
+ * like any other, and on a phone they run edge to edge and lose their sides,
+ * each a band of its own, with the page's gutters inside instead.
+ */
+export const DETAIL_CARD = cn(
+  "min-w-0 phone:rounded-none phone:border-x-0 phone:shadow-none",
+  FULL_BLEED,
+  "phone:pr-(--legacy-page-gutter-right) phone:pl-(--legacy-page-gutter-left)",
+);
 
 /**
  * A row the app sent the reader to: an ingredient a grocery line stood for, or

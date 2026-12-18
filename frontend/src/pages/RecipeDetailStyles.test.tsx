@@ -270,7 +270,26 @@ describe("the ingredients and steps", () => {
     renderApp("/recipes/1");
 
     const card = (await screen.findByRole("heading", { name: "Ingredients" })).closest("section");
-    expect(card).toHaveClass("phone:-mx-4", "phone:rounded-none", "phone:border-x-0");
+    expect(card).toHaveClass("phone:rounded-none", "phone:border-x-0");
+    // The page's own gutters given back and kept inside, inset and all.
+    expect(card).toHaveClass(
+      "phone:-ml-(--legacy-page-gutter-left)",
+      "phone:-mr-(--legacy-page-gutter-right)",
+      "phone:pl-(--legacy-page-gutter-left)",
+      "phone:pr-(--legacy-page-gutter-right)",
+    );
+  });
+
+  it("runs the photo edge to edge on a phone, by the page's own gutters", async () => {
+    setViewportWidth(390);
+    mockBackend({ "GET /api/recipes/:id": curry2 });
+    renderApp("/recipes/1");
+
+    const photo = await screen.findByRole("img", { name: curry.title });
+    expect(photo.parentElement).toHaveClass(
+      "phone:-ml-(--legacy-page-gutter-left)",
+      "phone:-mr-(--legacy-page-gutter-right)",
+    );
   });
 });
 
