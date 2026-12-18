@@ -1,10 +1,9 @@
 import { Badge, TextLink, cn } from "@rudehn/ui";
-import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
 
 import { imageUrl, type Recipe } from "../../api";
 import { metaLine } from "../../recipeDetail";
+import { BackLink } from "../BackLink";
 import { RecipePhoto } from "../RecipeBits";
 import { COMFORTABLE, EditLink } from "./RecipeActions";
 
@@ -40,23 +39,12 @@ export function RecipeHeader({
   const meta = metaLine(recipe);
   const hasPhoto = imageUrl(recipe.image_filename) !== null;
 
-  // As tall as a control, so the arrow and its word are easy to hit. The row
-  // it is in rises by the space above its text, so the word, not the box,
-  // lines up with the top of the page.
-  const back = (
-    <TextLink
-      className="inline-flex min-h-(--control-height-comfortable) items-center gap-1.5 self-start text-sm font-medium no-underline hover:underline"
-      render={<Link to={backTo} />}
-    >
-      <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
-      Recipes
-    </TextLink>
-  );
-
   return (
     <header className="mb-8 flex flex-col gap-2 phone:mb-6">
+      {/* Raised by the space above the back link's text, so the word, not
+          its box, lines up with the top of the page. */}
       <div className={cn("-mt-3 flex items-center justify-between gap-2", COMFORTABLE)}>
-        {back}
+        <BackLink to={backTo}>Recipes</BackLink>
         {phone && (
           // Pulled out by the icon buttons' own padding, so the menu's dots
           // line up with the page's edge.
@@ -91,7 +79,7 @@ export function RecipeHeader({
                 <>
                   {/* On a phone the source has a line of its own. */}
                   {meta && (phone ? <br /> : " · ")}
-                  from{" "}
+                  {meta ? "from" : "From"}{" "}
                   {/* Someone else's site, so a new tab: the recipe stays open
                       here, and noopener noreferrer hand the other page nothing
                       of this one. */}

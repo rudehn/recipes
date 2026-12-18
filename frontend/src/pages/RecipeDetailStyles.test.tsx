@@ -5,7 +5,7 @@
  * for a browser's measurements here; the page was checked by eye in one too.
  */
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { RecipePhoto } from "../components/RecipeBits";
@@ -45,6 +45,15 @@ describe("the recipe page", () => {
 
     const photo = await screen.findByRole("img", { name: curry.title });
     expect(photo).toHaveClass("aspect-4/3", "object-cover", "phone:aspect-video");
+  });
+
+  it("sets the way back as tall as a control, in 16px type on a touch screen", async () => {
+    mockBackend({ "GET /api/recipes/:id": curry });
+    renderApp("/recipes/1");
+    await screen.findByRole("heading", { name: curry.title });
+
+    const back = within(screen.getByRole("main")).getByRole("link", { name: "Recipes" });
+    expect(back).toHaveClass("min-h-(--control-height-comfortable)", "pointer-coarse:text-base");
   });
 
   it("draws no photo and no placeholder for a recipe without one", async () => {

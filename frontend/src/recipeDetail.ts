@@ -99,7 +99,11 @@ export function costLines(
 
   let coverage: string;
   if (cost.priced >= cost.total_lines) {
-    coverage = short ? "all priced" : `all ${cost.total_lines} lines priced`;
+    coverage = short
+      ? "all priced"
+      : cost.total_lines === 1
+        ? "the 1 line priced"
+        : `all ${cost.total_lines} lines priced`;
   } else if (short) {
     coverage = `${cost.priced} of ${cost.total_lines} priced`;
   } else {

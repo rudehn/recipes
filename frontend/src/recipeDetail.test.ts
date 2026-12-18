@@ -161,6 +161,11 @@ describe("costLines", () => {
   it("says all priced", () => {
     expect(costLines(costOf([]), 6, 6, false).detail).toBe("$7.46 for 6 · all 8 lines priced");
   });
+  it("says the one line of a one-line recipe is priced", () => {
+    expect(costLines(costOf([], 1), 6, 6, false).detail).toBe("$7.46 for 6 · the 1 line priced");
+    expect(costLines(costOf([], 1), null, null, false).detail).toBe("the 1 line priced");
+    expect(costLines(costOf([], 1), 6, 6, true).detail).toBe("$7.46 for 6 · all priced");
+  });
   it("leaves out the total without servings", () => {
     expect(costLines(costOf([]), null, null, false).detail).toBe("all 8 lines priced");
     expect(costLines(costOf(["salt"]), null, 6, false).detail).toBe(

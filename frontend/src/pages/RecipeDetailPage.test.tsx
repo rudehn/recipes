@@ -377,7 +377,27 @@ describe("RecipeDetailPage", () => {
       renderApp("/recipes/1");
 
       await screen.findByRole("heading", { name: "Weeknight chicken curry" });
-      expect(screen.queryByText(/from/)).toBeNull();
+      const leaving = within(screen.getByRole("main"))
+        .queryAllByRole("link")
+        .filter((link) => link.getAttribute("target") === "_blank");
+      expect(leaving).toEqual([]);
+    });
+
+    it("starts the line with the source when there are no times or servings", async () => {
+      mockBackend({
+        "GET /api/recipes/:id": {
+          ...curry,
+          prep_minutes: null,
+          cook_minutes: null,
+          servings: null,
+          source_url: "https://www.budgetbytes.com/chicken-curry/",
+          source_label: "Budget Bytes",
+        },
+      });
+      renderApp("/recipes/1");
+
+      const link = await screen.findByRole("link", { name: "Budget Bytes" });
+      expect(link.closest("p")).toHaveTextContent(/^From Budget Bytes$/);
     });
   });
 
@@ -439,12 +459,12 @@ describe("RecipeDetailPage", () => {
         ],
       });
       const { user } = renderApp("/recipes/1");
-      await screen.findByText("$8.40 for 4 · all 1 lines priced");
+      await screen.findByText("$8.40 for 4 · the 1 line priced");
 
       await user.click(screen.getByRole("button", { name: "More servings" }));
 
       // Serves 4, now 5: a quarter more of everything.
-      expect(screen.getByText("$10.50 for 5 · all 1 lines priced")).toBeInTheDocument();
+      expect(screen.getByText("$10.50 for 5 · the 1 line priced")).toBeInTheDocument();
       expect(rowFor("chicken thighs").querySelector(".line-cost")!.textContent).toBe("$10.50");
       // Per serving is per serving whatever the batch.
       expect(screen.getByText("$2.10 a serving")).toBeInTheDocument();
