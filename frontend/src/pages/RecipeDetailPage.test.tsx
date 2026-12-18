@@ -50,8 +50,18 @@ function layoutRowsAt(top: number) {
 }
 
 /** The amount shown next to an ingredient, as a cook reads it. */
-function amountFor(name: string): string {
-  return rowFor(name).querySelector(".qty")!.textContent ?? "";
+function expectAmount(name: string, amount: string) {
+  expect(within(rowFor(name)).getByText(amount)).toBeInTheDocument();
+}
+
+/** What a priced line costs, on the button that opens its product. */
+function costFor(name: string): HTMLElement {
+  return within(rowFor(name)).getByRole("button", { name: new RegExp(`^${name}: `) });
+}
+
+/** The ingredient list, by its name. */
+function ingredientList(): HTMLElement {
+  return screen.getByRole("list", { name: "Ingredients" });
 }
 
 describe("RecipeDetailPage", () => {
@@ -117,17 +127,36 @@ describe("RecipeDetailPage", () => {
       await screen.findByRole("heading", { level: 1, name: "Weeknight chicken curry" }),
     ).toBeVisible();
     expect(screen.getByText("Prep 10 min · cook 20 min · serves 4")).toBeInTheDocument();
-    expect(screen.getByText("quick")).toBeInTheDocument();
-    expect(screen.getByText("dinner")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "quick" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "dinner" })).toBeInTheDocument();
+  });
+
+  it("links each tag to the recipes with it", async () => {
+    mockBackend({ "GET /api/recipes/:id": { ...curry, tags: ["quick", "chicken and poultry"] } });
+    renderApp("/recipes/1");
+
+    expect(await screen.findByRole("link", { name: "quick" })).toHaveAttribute(
+      "href",
+      "/recipes?tag=quick",
+    );
+    expect(screen.getByRole("link", { name: "chicken and poultry" })).toHaveAttribute(
+      "href",
+      "/recipes?tag=chicken%20and%20poultry",
+    );
   });
 
   it("shows the meals the recipe is for", async () => {
-    mockBackend({ "GET /api/recipes/:id": { ...curry, meals: ["lunch", "dinner"] } });
+    mockBackend({ "GET /api/recipes/:id": { ...curry, meals: ["dinner"] } });
     renderApp("/recipes/1");
 
-    await screen.findByRole("heading", { name: "Weeknight chicken curry" });
-    expect(screen.getByText("Lunch")).toBeInTheDocument();
-    expect(screen.getByText("Dinner")).toBeInTheDocument();
+    expect(await screen.findByText("For dinner")).toBeInTheDocument();
+  });
+
+  it("names every meal the recipe is for, in the day's order", async () => {
+    mockBackend({ "GET /api/recipes/:id": { ...curry, meals: ["lunch", "breakfast"] } });
+    renderApp("/recipes/1");
+
+    expect(await screen.findByText("For breakfast and lunch")).toBeInTheDocument();
   });
 
   it("shows a description written in paragraphs as paragraphs", async () => {
@@ -156,27 +185,30 @@ describe("RecipeDetailPage", () => {
     expect(backend.requests.map((r) => r.path)).toEqual(["/api/recipes/1"]);
   });
 
-  it("numbers the instruction lines, dropping blank ones", async () => {
+  it("numbers the steps, dropping blank lines", async () => {
     mockBackend({ "GET /api/recipes/:id": curry });
     renderApp("/recipes/1");
     await screen.findByRole("heading", { name: "Weeknight chicken curry" });
 
-    const steps = screen.getAllByRole("listitem").filter((li) => li.closest("ol"));
-    expect(steps.map((li) => li.textContent)).toEqual([
-      "Season the chicken",
-      "Simmer the sauce",
-      "Serve over rice",
-    ]);
+    expect(screen.getByRole("heading", { level: 2, name: "Steps" })).toBeInTheDocument();
+    const steps = within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
+    expect(steps).toHaveLength(3);
+    ["Season the chicken", "Simmer the sauce", "Serve over rice"].forEach((step, i) => {
+      expect(within(steps[i]).getByText(step)).toBeInTheDocument();
+      // The drawn number is decoration: the list's own numbering is what is read.
+      expect(within(steps[i]).getByText(String(i + 1))).toHaveAttribute("aria-hidden", "true");
+    });
   });
 
-  it("shows amounts as fractions, and nothing for an unquantified ingredient", async () => {
+  it("shows amounts as fractions, and a dash for an unquantified ingredient", async () => {
     mockBackend({ "GET /api/recipes/:id": curry });
     renderApp("/recipes/1");
     await screen.findByText("chicken thighs");
 
-    expect(amountFor("chicken thighs")).toBe("2 lb");
-    expect(amountFor("coconut milk")).toBe("½ cup");
-    expect(amountFor("salt")).toBe("");
+    expectAmount("chicken thighs", "2 lb");
+    expectAmount("coconut milk", "½ cup");
+    // A mark for the eye only: a screen reader reads the name alone.
+    expect(within(rowFor("salt")).getByText("-")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("scales amounts when the cook changes the serving count", async () => {
@@ -186,10 +218,24 @@ describe("RecipeDetailPage", () => {
 
     await user.click(screen.getByRole("button", { name: "More servings" }));
 
-    expect(screen.getByText("5 servings")).toBeInTheDocument();
-    expect(amountFor("chicken thighs")).toBe("2½ lb");
-    expect(amountFor("coconut milk")).toBe("⅝ cup");
-    expect(amountFor("salt")).toBe("");
+    expect(screen.getByRole("textbox", { name: "Serves" })).toHaveValue("5");
+    expectAmount("chicken thighs", "2½ lb");
+    expectAmount("coconut milk", "⅝ cup");
+    expectAmount("salt", "-");
+  });
+
+  it("says the servings beside the value on a phone", async () => {
+    setViewportWidth(390);
+    mockBackend({ "GET /api/recipes/:id": curry });
+    const { user } = renderApp("/recipes/1");
+    await screen.findByText("chicken thighs");
+
+    expect(screen.getByRole("textbox", { name: "Serves" })).toHaveValue("4");
+    expect(screen.getByText("servings")).toBeInTheDocument();
+    const fewer = screen.getByRole("button", { name: "Fewer servings" });
+    for (let i = 0; i < 3; i++) await user.click(fewer);
+
+    expect(screen.getByText("serving")).toBeInTheDocument();
   });
 
   it("scales down, and never below one serving", async () => {
@@ -200,9 +246,9 @@ describe("RecipeDetailPage", () => {
     const fewer = screen.getByRole("button", { name: "Fewer servings" });
     for (let i = 0; i < 5; i++) await user.click(fewer);
 
-    expect(screen.getByText("1 serving")).toBeInTheDocument();
-    expect(amountFor("chicken thighs")).toBe("½ lb");
-    expect(amountFor("coconut milk")).toBe("⅛ cup");
+    expect(screen.getByRole("textbox", { name: "Serves" })).toHaveValue("1");
+    expectAmount("chicken thighs", "½ lb");
+    expectAmount("coconut milk", "⅛ cup");
   });
 
   it("scaling is display-only and never saves", async () => {
@@ -222,16 +268,17 @@ describe("RecipeDetailPage", () => {
     await screen.findByText("chicken thighs");
 
     expect(screen.queryByRole("button", { name: "More servings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Serves" })).not.toBeInTheDocument();
   });
 
-  it("says so when the recipe has no ingredients or instructions", async () => {
+  it("says so when the recipe has no ingredients or steps", async () => {
     mockBackend({
       "GET /api/recipes/:id": recipe({ id: 1, ingredients: [], instructions: "  \n " }),
     });
     renderApp("/recipes/1");
 
     expect(await screen.findByText("No ingredients listed.")).toBeInTheDocument();
-    expect(screen.getByText("No instructions yet.")).toBeInTheDocument();
+    expect(screen.getByText("No steps yet.")).toBeInTheDocument();
   });
 
   it("offers a retry when the recipe could not be fetched", async () => {
@@ -267,7 +314,6 @@ describe("RecipeDetailPage", () => {
     renderApp("/recipes/1?ingredient=11");
     await screen.findByText("coconut milk");
 
-    expect(rowFor("coconut milk")).toHaveClass("highlighted");
     expect(rowFor("coconut milk")).toHaveAttribute("aria-current", "true");
     // Marked, not merely different: the rest of the list is left alone.
     expect(rowFor("chicken thighs")).not.toHaveAttribute("aria-current");
@@ -321,9 +367,9 @@ describe("RecipeDetailPage", () => {
     renderApp("/recipes/1?ingredient=12&ingredient=10");
     await screen.findByText("chicken thighs");
 
-    expect(rowFor("chicken thighs")).toHaveClass("highlighted");
-    expect(rowFor("salt")).toHaveClass("highlighted");
-    expect(rowFor("coconut milk")).not.toHaveClass("highlighted");
+    expect(rowFor("chicken thighs")).toHaveAttribute("aria-current", "true");
+    expect(rowFor("salt")).toHaveAttribute("aria-current", "true");
+    expect(rowFor("coconut milk")).not.toHaveAttribute("aria-current");
     expect(scrollIntoView.mock.instances).toEqual([rowFor("chicken thighs")]);
   });
 
@@ -334,7 +380,9 @@ describe("RecipeDetailPage", () => {
     renderApp("/recipes/1?ingredient=999");
 
     expect(await screen.findByText("chicken thighs")).toBeVisible();
-    expect(document.querySelector(".highlighted")).toBeNull();
+    for (const row of within(ingredientList()).getAllByRole("listitem")) {
+      expect(row).not.toHaveAttribute("aria-current");
+    }
   });
 
   it("links to the edit form for this recipe", async () => {
@@ -444,7 +492,7 @@ describe("RecipeDetailPage", () => {
       expect(await screen.findByText("Cost at Kroger - Riverside")).toBeInTheDocument();
       expect(screen.getByText("$2.10 a serving")).toBeInTheDocument();
       expect(screen.getByText("$8.40 for 4 · 1 of 3 lines priced")).toBeInTheDocument();
-      expect(rowFor("chicken thighs").querySelector(".line-cost")!.textContent).toBe("$8.40");
+      expect(costFor("chicken thighs").textContent).toBe("$8.40");
     });
 
     it("scales the cost with the servings stepper", async () => {
@@ -465,9 +513,97 @@ describe("RecipeDetailPage", () => {
 
       // Serves 4, now 5: a quarter more of everything.
       expect(screen.getByText("$10.50 for 5 · the 1 line priced")).toBeInTheDocument();
-      expect(rowFor("chicken thighs").querySelector(".line-cost")!.textContent).toBe("$10.50");
+      expect(costFor("chicken thighs").textContent).toBe("$10.50");
       // Per serving is per serving whatever the batch.
       expect(screen.getByText("$2.10 a serving")).toBeInTheDocument();
+    });
+
+    it("scales a line's cost with the amounts", async () => {
+      withCost({
+        store: STORE,
+        total: 8.4,
+        per_serving: 2.1,
+        priced: 1,
+        total_lines: 1,
+        lines: [
+          { ingredient_id: chicken.id, name: chicken.name, key: "chicken-thigh", cost: 8.4, whole_package: false, product: null },
+        ],
+      });
+      const { user } = renderApp("/recipes/1");
+      await screen.findByText("Cost at Kroger - Riverside");
+
+      const more = screen.getByRole("button", { name: "More servings" });
+      await user.click(more);
+      await user.click(more);
+
+      expectAmount("chicken thighs", "3 lb");
+      expect(costFor("chicken thighs").textContent).toBe("$12.60");
+    });
+
+    it("offers a product for an unpriced line, and says plainly when it cannot", async () => {
+      const coconut = curry.ingredients[1];
+      const salt = curry.ingredients[2];
+      withCost({
+        store: STORE,
+        total: 8.4,
+        per_serving: 2.1,
+        priced: 1,
+        total_lines: 3,
+        lines: [
+          { ingredient_id: chicken.id, name: chicken.name, key: "chicken-thigh", cost: 8.4, whole_package: false, product: null, hand_picked: false },
+          { ingredient_id: coconut.id, name: coconut.name, key: "coconut-milk", cost: null, whole_package: false, product: null, hand_picked: true },
+          { ingredient_id: salt.id, name: salt.name, key: "salt", cost: null, whole_package: false, product: null, hand_picked: false },
+        ],
+      });
+      renderApp("/recipes/1");
+      await screen.findByText("Cost at Kroger - Riverside");
+
+      expect(
+        within(rowFor("coconut milk")).getByRole("button", {
+          name: "coconut milk: not priced. Choose a product",
+        }),
+      ).toHaveTextContent("Not priced");
+      // No amount to price, so no product would help: words, not a button.
+      expect(within(rowFor("salt")).getByText("Not priced")).toBeInTheDocument();
+      expect(within(rowFor("salt")).queryByRole("button")).toBeNull();
+    });
+
+    it("says why an unpriced line is unpriced", async () => {
+      const coconut = curry.ingredients[1];
+      const product = {
+        product_id: "0009",
+        description: "Kroger® Coconut Milk",
+        size: "13.5 fl oz",
+        regular: 2.29,
+        promo: null,
+        aisle: "",
+        in_stock: true,
+        estimated: null,
+      };
+      withCost({
+        store: STORE,
+        total: 0,
+        per_serving: null,
+        priced: 0,
+        total_lines: 2,
+        lines: [
+          { ingredient_id: chicken.id, name: chicken.name, key: "chicken-thigh", cost: null, whole_package: false, product, hand_picked: false },
+          { ingredient_id: coconut.id, name: coconut.name, key: "coconut-milk", cost: null, whole_package: false, product: null, hand_picked: false },
+        ],
+      });
+      renderApp("/recipes/1");
+
+      expect(
+        await within(await screen.findByRole("list", { name: "Ingredients" })).findByRole(
+          "button",
+          { name: "chicken thighs: not priced. Choose a product" },
+        ),
+      ).toHaveTextContent("No price");
+      expect(
+        within(rowFor("coconut milk")).getByRole("button", {
+          name: "coconut milk: not priced. Choose a product",
+        }),
+      ).toHaveTextContent("No match");
     });
 
     it("says when a line was priced as a whole package", async () => {
@@ -484,7 +620,7 @@ describe("RecipeDetailPage", () => {
       renderApp("/recipes/1");
       await screen.findByText("Cost at Kroger - Riverside");
 
-      const cost = rowFor("chicken thighs").querySelector(".line-cost")!;
+      const cost = costFor("chicken thighs");
       expect(cost.textContent).toBe("$1.29 whole");
       expect(cost).toHaveAttribute("title", expect.stringMatching(/whole package/));
     });
@@ -507,8 +643,8 @@ describe("RecipeDetailPage", () => {
       renderApp("/recipes/1");
       await screen.findByText("Cost at Kroger - Riverside");
 
-      expect(rowFor("chicken thighs").querySelector(".line-cost")!.textContent).toBe("$1.29 whole");
-      const shared = rowFor(coconut.name).querySelector(".line-cost")!;
+      expect(costFor("chicken thighs").textContent).toBe("$1.29 whole");
+      const shared = costFor(coconut.name);
       expect(shared.textContent).toBe("same package");
       expect(shared).toHaveAttribute("title", expect.stringMatching(/chicken thighs/));
     });
@@ -539,9 +675,7 @@ describe("RecipeDetailPage", () => {
       renderApp("/recipes/1");
       await screen.findByText("Cost at Kroger - Riverside");
 
-      expect(rowFor("chicken thighs").querySelector(".issue-tag")!.textContent).toBe(
-        "out of stock today",
-      );
+      expect(within(rowFor("chicken thighs")).getByText("out of stock today")).toBeInTheDocument();
     });
 
     it("prices an unpriced ingredient from the recipe, searching in words of your own", async () => {
@@ -619,7 +753,10 @@ describe("RecipeDetailPage", () => {
 
       await screen.findByRole("heading", { name: "Weeknight chicken curry" });
       expect(screen.queryByText(/Cost/)).not.toBeInTheDocument();
-      expect(document.querySelector(".line-cost")).toBeNull();
+      for (const row of within(ingredientList()).getAllByRole("listitem")) {
+        expect(within(row).queryByRole("button")).toBeNull();
+        expect(within(row).queryByText(/\$|Not priced|No price|No match/)).toBeNull();
+      }
     });
 
     it("shows no cost card when nothing is priced", async () => {

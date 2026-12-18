@@ -1395,9 +1395,10 @@ describe("IngredientsPage: Needs a look, by recipe", () => {
       const entry = await entryFor("Banana bread");
       await user.click(within(entry).getByRole("link", { name: "paprica" }));
 
-      const row = await screen.findByText("paprica", { selector: ".nutrition-lines .name" });
-      expect(document.querySelector("#nutrition")).toHaveAttribute("open");
-      expect(row.closest("li")).toHaveClass("highlighted");
+      const breakdown = await screen.findByRole("list", { name: "Nutrition breakdown" });
+      const row = within(breakdown).getByText("paprica").closest("li")!;
+      expect(breakdown.closest("details")).toHaveAttribute("open");
+      expect(row).toHaveAttribute("aria-current", "true");
     });
   });
 });

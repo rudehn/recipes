@@ -221,21 +221,6 @@ describe("Needs a look's recipe cards", () => {
 });
 
 /**
- * A recipe's amounts and names, which jsdom lays out no more than it does
- * anything else. Laid out one row at a time, a long amount ("½ teaspoon") was
- * squeezed to the column's minimum and ran into its name - found in real
- * recipes, and only visible in a browser. What is assertable is that the rows
- * still share the list's columns, which is what keeps the amount column as
- * wide as the widest amount.
- */
-describe("the ingredient list", () => {
-  it("gives every row the list's columns, so names start after the widest amount", () => {
-    expect(css).toMatch(/\.ingredient-list\s*\{[^}]*display:\s*grid/);
-    expect(css).toMatch(/\.ingredient-list li\s*\{[^}]*grid-template-columns:\s*subgrid/);
-  });
-});
-
-/**
  * A row on the Ingredients page, in All and Needs a look, and a suggested
  * merge on both Ingredients pages: drawn in Tailwind in a card's list, so no
  * rule of the old sheet is left for them.
@@ -368,8 +353,6 @@ describe("the topbar's clearance", () => {
 
   it("is what everything kept clear of the topbar uses", () => {
     for (const selector of [
-      /\.nutrition-lines li\.highlighted\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
-      /\.nutrition-section\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
       /\.agenda-day\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
       /\.picks-collapsed \.picks-dock\s*\{[^}]*top:\s*var\(--legacy-topbar-clearance\)/,
       /\.picks-collapsed \.picks-sheet\s*\{[^}]*max-height:\s*calc\(100vh - var\(--legacy-topbar-clearance\)/,

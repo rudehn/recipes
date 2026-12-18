@@ -1,21 +1,19 @@
-import { Alert, Badge, Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { Alert, Button, EmptyState } from "@rudehn/ui";
 import { CalendarPlus, CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { api, type CostLine, type FoodChoice, type NutritionLine } from "../api";
+import { IngredientsCard } from "../components/detail/IngredientsCard";
 import { MoreActions, RecipeActions } from "../components/detail/RecipeActions";
 import { RecipeHeader } from "../components/detail/RecipeHeader";
+import { StepsCard } from "../components/detail/StepsCard";
 import { SummaryCards } from "../components/detail/SummaryCards";
 import { FoodPickerModal, NutritionBreakdown } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
-import { NoteMark } from "../components/NoteMark";
-import { MEAL_LABELS } from "../components/planner/plan";
 import { DescriptionParagraphs } from "../components/RecipeBits";
 import { toISODate } from "../dates";
-import { ISSUE_LABELS } from "../issues";
 import { below, PHONE } from "../layout";
-import { formatQuantity } from "../quantity";
 import { planMark, planWindow } from "../recipeDetail";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
 import { recipeSteps } from "../steps";
@@ -23,8 +21,6 @@ import { useAction } from "../useAction";
 import { useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { useMediaQuery } from "../useMediaQuery";
-
-const money = (n: number) => `$${n.toFixed(2)}`;
 
 /**
  * Bring a row the app sent the cook to into view, and give it focus.
@@ -104,8 +100,9 @@ export default function RecipeDetailPage() {
   const productDialog = useDialogData(pricingFor);
   const nutritionSection = useRef<HTMLDetailsElement | null>(null);
   const action = useAction();
-  // Cook-time scaling of the displayed ingredient amounts.
-  const [scaledServings, setScaledServings] = useState<number | null>(null);
+  // Cook-time scaling of the displayed ingredient amounts: undefined until
+  // the stepper is touched, null while its field is cleared.
+  const [scaledServings, setScaledServings] = useState<number | null>();
 
   // Arriving from a grocery line: the ingredients that line stood for, so the
   // cook lands on the one they tapped instead of hunting a list of twenty.
@@ -155,9 +152,8 @@ export default function RecipeDetailPage() {
   }
   if (!recipe) return null;
 
-  const costLines = new Map((cost?.lines ?? []).map((l) => [l.ingredient_id, l]));
-
   const steps = recipeSteps(recipe.instructions);
+  const shownServings = scaledServings === undefined ? recipe.servings : scaledServings;
   // Cook mode shows the amounts the stepper is showing, so a doubled recipe
   // is not cooked from the single quantities.
   const cookLink =
@@ -167,13 +163,6 @@ export default function RecipeDetailPage() {
         ? `/recipes/${recipe.id}/cook?servings=${scaledServings}`
         : `/recipes/${recipe.id}/cook`;
   const mark = plan.data && planMark(plan.data, recipe.id, toISODate(new Date()), phone);
-
-  // Undefined when the link named an ingredient this recipe no longer has,
-  // which an edit between reading the grocery list and following it can do.
-  // The recipe is still the right page, so it opens as it always would.
-  const firstMarked = recipe.ingredients.find((ing) =>
-    highlighted.has(String(ing.id)),
-  )?.id;
 
   /** Open the breakdown and bring it into view, from the per-serving card. */
   function explainNutrition() {
@@ -272,177 +261,19 @@ export default function RecipeDetailPage() {
         </div>
       )}
 
-      {(recipe.meals.length > 0 || recipe.tags.length > 0) && (
-        <div className="mb-6 flex flex-wrap gap-2">
-          {recipe.meals.map((meal) => (
-            <Badge key={meal}>{MEAL_LABELS[meal]}</Badge>
-          ))}
-          {/* Tags are not a status, so no check: green only sets them
-              apart from the meals. */}
-          {recipe.tags.map((tag) => (
-            <Badge key={tag} variant="success" icon={false}>
-              {tag}
-            </Badge>
-          ))}
-        </div>
-      )}
-
-      <div className="detail-cols">
-        <Card as="section">
-          <CardHeader
-            title="Ingredients"
-            actions={
-              recipe.servings != null ? (
-                <div className="servings-stepper">
-                  <button
-                    aria-label="Fewer servings"
-                    onClick={() =>
-                      setScaledServings(
-                        Math.max(1, (scaledServings ?? recipe.servings!) - 1),
-                      )
-                    }
-                  >
-                    −
-                  </button>
-                  <span>
-                    {scaledServings ?? recipe.servings} serving
-                    {(scaledServings ?? recipe.servings) === 1 ? "" : "s"}
-                  </span>
-                  <button
-                    aria-label="More servings"
-                    onClick={() =>
-                      setScaledServings((scaledServings ?? recipe.servings!) + 1)
-                    }
-                  >
-                    +
-                  </button>
-                </div>
-              ) : undefined
-            }
-          />
-          <ul className="ingredient-list">
-            {recipe.ingredients.map((ing) => {
-              const factor =
-                scaledServings != null && recipe.servings
-                  ? scaledServings / recipe.servings
-                  : 1;
-              const quantity = ing.quantity != null ? ing.quantity * factor : null;
-              const marked = highlighted.has(String(ing.id));
-              const costLine = costLines.get(ing.id!);
-              // A second line of a product already charged a whole package:
-              // costed in that package, so it names it rather than "$0.00".
-              const packageOf =
-                costLine?.in_package_of != null
-                  ? recipe.ingredients.find((other) => other.id === costLine.in_package_of)
-                  : undefined;
-              return (
-                <li
-                  key={ing.id}
-                  className={marked ? "highlighted" : undefined}
-                  // Only the first gets the ref: a grocery line can point at
-                  // two rows of one recipe, and scrolling to each in turn would
-                  // land on the last rather than the first.
-                  ref={marked && ing.id === firstMarked ? firstHighlighted : undefined}
-                  // Not in the tab order - nothing here is a control. It takes
-                  // focus only because the app sent the cook to this row.
-                  tabIndex={marked ? -1 : undefined}
-                  aria-current={marked ? "true" : undefined}
-                >
-                  <span className="qty">{formatQuantity(quantity, ing.unit)}</span>
-                  {/* The name, and beside it what it costs: one column of the list,
-                      so every name starts where the widest amount ends. */}
-                  <span className="ingredient">
-                    <span className="name">
-                      {/* One flex item, so the mark flows with the words: a
-                          word joiner keeps it on the line of the last one,
-                          never on a line of its own. */}
-                      <span>
-                        {ing.name}
-                        {ing.note && (
-                          <>
-                            {"\u2060"}
-                            <NoteMark note={ing.note} name={ing.name} ingredientKey={ing.key} />
-                          </>
-                        )}
-                      </span>
-                      {ing.issue && (
-                        // The reason this row will shop wrongly, where the fix
-                        // is: the Edit button is at the top of the page.
-                        <span className="issue-tag">{ISSUE_LABELS[ing.issue]}</span>
-                      )}
-                      {!ing.issue && costLine?.product && !costLine.product.in_stock && (
-                        // Only a hand pick stays on an empty shelf: an automatic
-                        // one is searched for again. Either way the row says so.
-                        <span className="issue-tag">{ISSUE_LABELS.out_of_stock}</span>
-                      )}
-                    </span>
-                    {costLine && costLine.cost !== null && (
-                      <button
-                        type="button"
-                        className="line-cost"
-                        // A whole package rather than the share used, because
-                        // the amount could not be related to the package. Said
-                        // in the row rather than folded silently into the total.
-                        title={
-                          packageOf
-                            ? `Costed in the package priced for ${packageOf.name}: one package covers both`
-                            : costLine.whole_package
-                              ? "Priced as a whole package: the amount could not be related to it"
-                              : undefined
-                        }
-                        aria-label={`${ing.name}: ${
-                          packageOf
-                            ? `in the same package as ${packageOf.name}`
-                            : money(costLine.cost * factor)
-                        }${
-                          costLine.product ? `, ${costLine.product.description}` : ""
-                        }. Choose a different product`}
-                        onClick={() => setPricingFor(costLine)}
-                      >
-                        {packageOf ? (
-                          <span className="whole">same package</span>
-                        ) : (
-                          <>
-                            {money(costLine.cost * factor)}
-                            {costLine.whole_package && <span className="whole"> whole</span>}
-                          </>
-                        )}
-                      </button>
-                    )}
-                    {costLine && costLine.cost === null && ing.quantity != null && !ing.issue && (
-                      // Nothing priced it. Without this the row would say
-                      // nothing at all, and offer nothing to fix it with.
-                      <button
-                        type="button"
-                        className="line-cost unmatched"
-                        aria-label={`${ing.name}: not priced. Choose a product`}
-                        onClick={() => setPricingFor(costLine)}
-                      >
-                        {costLine.hand_picked
-                          ? "not priced"
-                          : costLine.product
-                            ? "no price"
-                            : ISSUE_LABELS.no_match}
-                      </button>
-                    )}
-                  </span>
-                </li>
-              );
-            })}
-            {recipe.ingredients.length === 0 && (
-              <li className="empty-note">No ingredients listed.</li>
-            )}
-          </ul>
-        </Card>
-        <Card as="section">
-          <CardHeader title="Instructions" />
-          <ol className="steps">
-            {steps.map((step, i) => (
-              <li key={i}>{step}</li>
-            ))}
-          </ol>
-          {steps.length === 0 && <p className="empty-note">No instructions yet.</p>}
-        </Card>
+      {/* Side by side, equal, once both have room; stacked below that. */}
+      <div className="mb-8 grid items-start gap-5 lg:grid-cols-2 phone:mb-6 phone:gap-3">
+        <IngredientsCard
+          recipe={recipe}
+          cost={cost}
+          shownServings={shownServings}
+          onServings={setScaledServings}
+          highlighted={highlighted}
+          firstHighlightedRef={firstHighlighted}
+          onPrice={setPricingFor}
+          phone={phone}
+        />
+        <StepsCard steps={steps} tags={recipe.tags} meals={recipe.meals} />
       </div>
 
       {nutrition && (

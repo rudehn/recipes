@@ -105,6 +105,72 @@ describe("the recipe page", () => {
   });
 });
 
+describe("the ingredients and steps", () => {
+  const curry2 = {
+    ...curry,
+    tags: ["quick"],
+    ingredients: [
+      { id: 10, name: "chicken thighs", quantity: 2, unit: "lb" },
+      { id: 12, name: "salt", quantity: null, unit: null },
+    ],
+  };
+
+  it("sets them side by side from lg, in equal columns", async () => {
+    mockBackend({ "GET /api/recipes/:id": curry2 });
+    renderApp("/recipes/1");
+
+    const ingredients = await screen.findByRole("heading", { name: "Ingredients" });
+    const steps = screen.getByRole("heading", { name: "Steps" });
+    const columns = ingredients.closest("section")!.parentElement!;
+    expect(columns).toBe(steps.closest("section")!.parentElement);
+    expect(columns).toHaveClass("grid", "lg:grid-cols-2");
+  });
+
+  it("lines every amount up in one column that never wraps", async () => {
+    mockBackend({ "GET /api/recipes/:id": curry2 });
+    renderApp("/recipes/1");
+
+    const amount = await screen.findByText("2 lb");
+    expect(amount).toHaveClass("whitespace-nowrap", "font-semibold");
+    expect(amount.closest("li")).toHaveClass("grid-cols-subgrid");
+    expect(screen.getByText("-")).toHaveClass("text-muted-foreground");
+  });
+
+  it("tints the marked row, and stops it clear of the sticky header", async () => {
+    mockBackend({ "GET /api/recipes/:id": curry2 });
+    renderApp("/recipes/1?ingredient=10");
+
+    const row = (await screen.findByText("chicken thighs")).closest("li")!;
+    expect(row).toHaveClass("bg-accent", "scroll-mt-22");
+  });
+
+  it("numbers each step in a tinted circle", async () => {
+    mockBackend({ "GET /api/recipes/:id": curry2 });
+    renderApp("/recipes/1");
+
+    await screen.findByRole("heading", { name: "Steps" });
+    const steps = screen.getByRole("list", { name: "Steps" });
+    expect(within(steps).getByText("1")).toHaveClass("rounded-full", "bg-accent");
+  });
+
+  it("draws a tag as an outline pill as tall as a touch target", async () => {
+    mockBackend({ "GET /api/recipes/:id": curry2 });
+    renderApp("/recipes/1");
+
+    const tag = await screen.findByRole("link", { name: "quick" });
+    expect(tag).toHaveClass("h-(--control-height-comfortable)", "rounded-full");
+  });
+
+  it("runs the cards edge to edge on a phone", async () => {
+    setViewportWidth(390);
+    mockBackend({ "GET /api/recipes/:id": curry2 });
+    renderApp("/recipes/1");
+
+    const card = (await screen.findByRole("heading", { name: "Ingredients" })).closest("section");
+    expect(card).toHaveClass("phone:-mx-4", "phone:rounded-none", "phone:border-x-0");
+  });
+});
+
 describe("a description", () => {
   it("keeps the line breaks written inside a paragraph", async () => {
     mockBackend({

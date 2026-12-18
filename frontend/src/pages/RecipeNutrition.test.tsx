@@ -92,9 +92,15 @@ function withNutrition(answer: RecipeNutrition | (() => RecipeNutrition), extra:
   });
 }
 
+/** The nutrition breakdown's fold, found by its summary. */
+function breakdown(): HTMLElement | null {
+  return screen.queryByText("Nutrition breakdown")?.closest("details") ?? null;
+}
+
 /** An ingredient's row in the nutrition breakdown, not the ingredient list. */
 function breakdownRow(name: string): HTMLElement {
-  return screen.getByText(name, { selector: ".nutrition-lines .name" }).closest<HTMLElement>("li")!;
+  const list = screen.getByRole("list", { name: "Nutrition breakdown" });
+  return within(list).getByText(name).closest<HTMLElement>("li")!;
 }
 
 describe("RecipeDetailPage nutrition", () => {
@@ -117,7 +123,7 @@ describe("RecipeDetailPage nutrition", () => {
     const { user } = renderApp("/recipes/1");
     await screen.findByText("321 kcal");
 
-    const section = document.querySelector("#nutrition")!;
+    const section = breakdown()!;
     expect(section).not.toHaveAttribute("open");
 
     await user.click(screen.getByRole("button", { name: "Breakdown" }));
@@ -138,10 +144,10 @@ describe("RecipeDetailPage nutrition", () => {
     expect(screen.getByRole("button", { name: "See why" })).toBeInTheDocument();
 
     // Open by itself: the reasons are what the reader needs next.
-    expect(document.querySelector("#nutrition")).toHaveAttribute("open");
+    expect(breakdown()).toHaveAttribute("open");
     const almond = breakdownRow("almond flour");
     expect(within(almond).getByText("No food chosen")).toBeInTheDocument();
-    expect(within(almond).getByText("no food chosen")).toHaveClass("issue-tag");
+    expect(within(almond).getByText("no food chosen")).toBeInTheDocument();
     expect(within(breakdownRow("all-purpose flour")).getByText("125 g · 455 kcal")).toBeInTheDocument();
     expect(screen.getByText(/leaves them to taste: salt, to taste\./)).toBeInTheDocument();
   });
@@ -340,9 +346,11 @@ describe("RecipeDetailPage nutrition", () => {
   describe("arriving from the recipes page's “Needs a look”", () => {
     /** Put the breakdown's rows `top` pixels down, under an 88px header. */
     function layoutRowsAt(top: number) {
+      // Every other property reads as unset, as the role queries ask for some.
       vi.spyOn(window, "getComputedStyle").mockReturnValue({
         scrollMarginTop: "88px",
-      } as CSSStyleDeclaration);
+        getPropertyValue: () => "",
+      } as unknown as CSSStyleDeclaration);
       vi.spyOn(HTMLLIElement.prototype, "getBoundingClientRect").mockReturnValue({
         top,
         bottom: top + 40,
@@ -358,11 +366,10 @@ describe("RecipeDetailPage nutrition", () => {
       renderApp("/recipes/1?nutrition=11");
       await screen.findByText("321 kcal");
 
-      expect(document.querySelector("#nutrition")).toHaveAttribute("open");
+      expect(breakdown()).toHaveAttribute("open");
       const row = breakdownRow("almond flour");
-      expect(row).toHaveClass("highlighted");
       expect(row).toHaveAttribute("aria-current", "true");
-      expect(breakdownRow("all-purpose flour")).not.toHaveClass("highlighted");
+      expect(breakdownRow("all-purpose flour")).not.toHaveAttribute("aria-current");
       expect(scrollIntoView.mock.instances).toEqual([row]);
       expect(row).toHaveFocus();
     });
@@ -372,9 +379,10 @@ describe("RecipeDetailPage nutrition", () => {
       renderApp("/recipes/1?nutrition=11");
       await screen.findByText("Nutrition unavailable");
 
-      const listed = screen.getByText("almond flour", { selector: ".ingredient-list span" });
-      expect(listed.closest("li")).not.toHaveClass("highlighted");
-      expect(breakdownRow("almond flour")).toHaveClass("highlighted");
+      const ingredients = screen.getByRole("list", { name: "Ingredients" });
+      const listed = within(ingredients).getByText("almond flour");
+      expect(listed.closest("li")).not.toHaveAttribute("aria-current");
+      expect(breakdownRow("almond flour")).toHaveAttribute("aria-current", "true");
     });
 
     it("can still be folded away once it has been read", async () => {
@@ -384,7 +392,7 @@ describe("RecipeDetailPage nutrition", () => {
 
       await user.click(screen.getByText("Nutrition breakdown"));
 
-      expect(document.querySelector("#nutrition")).not.toHaveAttribute("open");
+      expect(breakdown()).not.toHaveAttribute("open");
     });
   });
 
@@ -394,7 +402,7 @@ describe("RecipeDetailPage nutrition", () => {
     await screen.findByRole("heading", { name: "Almond cake" });
 
     expect(screen.queryByText(/Nutrition|kcal|Per serving/)).not.toBeInTheDocument();
-    expect(document.querySelector("#nutrition")).toBeNull();
+    expect(breakdown()).toBeNull();
   });
 
   it("links each name in the breakdown to its ingredient's page", async () => {
@@ -402,8 +410,8 @@ describe("RecipeDetailPage nutrition", () => {
     renderApp("/recipes/1");
     await screen.findByText("Nutrition unavailable");
 
-    const breakdown = document.querySelector<HTMLElement>(".nutrition-lines")!;
-    expect(within(breakdown).getByRole("link", { name: "almond flour" })).toHaveAttribute(
+    const lines = screen.getByRole("list", { name: "Nutrition breakdown" });
+    expect(within(lines).getByRole("link", { name: "almond flour" })).toHaveAttribute(
       "href",
       "/ingredients/almond-flour",
     );
