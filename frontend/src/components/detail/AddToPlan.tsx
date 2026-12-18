@@ -87,13 +87,17 @@ export function AddToPlan({
             }}
           />
         </Field>
-        <ToggleGroup
-          label="Meal"
-          fill
-          value={meal}
-          onValueChange={setMeal}
-          options={MEALS.map((m) => ({ value: m, label: MEAL_LABELS[m] }))}
-        />
+        {/* Labelled where it can be seen, as the day is; the group keeps its
+            own name, since a toggle group is not a field's control. */}
+        <Field label="Meal" className="max-w-none">
+          <ToggleGroup
+            label="Meal"
+            fill
+            value={meal}
+            onValueChange={setMeal}
+            options={MEALS.map((m) => ({ value: m, label: MEAL_LABELS[m] }))}
+          />
+        </Field>
         {failed && (
           <Alert variant="destructive" className="max-w-none">
             Couldn't add it to the plan. Try again.

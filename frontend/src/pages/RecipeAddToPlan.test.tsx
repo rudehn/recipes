@@ -102,6 +102,17 @@ describe("Add to plan", () => {
     expect(screen.queryByRole("option", { name: /Dec 15/ })).not.toBeInTheDocument();
   });
 
+  it("labels the meal where it can be seen, as it does the day", async () => {
+    planBackend();
+    const { user } = renderApp("/recipes/1");
+    const chooser = await openChooser(user);
+
+    expect(within(chooser).getByText("Day")).toBeVisible();
+    const label = within(chooser).getByText("Meal");
+    expect(label).toBeVisible();
+    expect(mealGroup(chooser)).not.toContainElement(label);
+  });
+
   it("opens a breakfast-only recipe on breakfast", async () => {
     planBackend({ "GET /api/recipes/:id": { ...curry, meals: ["breakfast"] } });
     const { user } = renderApp("/recipes/1");
