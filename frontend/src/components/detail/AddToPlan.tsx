@@ -1,5 +1,5 @@
 import { Alert, Button, Field, Popover, Select, ToggleGroup } from "@rudehn/ui";
-import { useRef, useState, type ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 
 import { api, type Meal, type Recipe } from "../../api";
 import { chooserWeeks, dayName, defaultMeal } from "../../recipeDetail";
@@ -25,11 +25,14 @@ export function AddToPlan({
   recipe,
   today,
   trigger,
+  onOpen,
   onAdded,
 }: {
   recipe: Pick<Recipe, "id" | "meals">;
   today: string;
   trigger: ReactElement;
+  /** Each opening, so the page can clear what the last add said. */
+  onOpen: () => void;
   onAdded: (date: string, meal: Meal) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -37,8 +40,6 @@ export function AddToPlan({
   const [meal, setMeal] = useState<Meal>(() => defaultMeal(recipe.meals));
   const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState(false);
-  // The state is a render behind a second tap that lands before it; the ref is not.
-  const inFlight = useRef(false);
 
   function openChange(next: boolean) {
     if (next) {
@@ -46,13 +47,12 @@ export function AddToPlan({
       setDate(today);
       setMeal(defaultMeal(recipe.meals));
       setFailed(false);
+      onOpen();
     }
     setOpen(next);
   }
 
   async function add() {
-    if (inFlight.current) return;
-    inFlight.current = true;
     setAdding(true);
     setFailed(false);
     try {
@@ -62,7 +62,6 @@ export function AddToPlan({
     } catch {
       setFailed(true);
     } finally {
-      inFlight.current = false;
       setAdding(false);
     }
   }
@@ -100,6 +99,7 @@ export function AddToPlan({
             Couldn't add it to the plan. Try again.
           </Alert>
         )}
+        {/* A click's state is drawn before the next click, so a double tap adds once. */}
         <Button variant="primary" disabled={adding} onClick={add}>
           Add to {dayName(date)}
         </Button>

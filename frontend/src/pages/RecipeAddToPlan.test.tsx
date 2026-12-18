@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PlannedMeal } from "../api";
@@ -130,6 +130,18 @@ describe("Add to plan", () => {
     expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(2);
   });
 
+  it("clears the last add's status when the chooser opens again", async () => {
+    planBackend();
+    const { user } = renderApp("/recipes/1");
+    const chooser = await openChooser(user);
+    await user.click(within(chooser).getByRole("button", { name: "Add to Wed Dec 16" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Added to Wed Dec 16, dinner.");
+
+    await openChooser(user);
+
+    expect(screen.getByRole("status")).toHaveTextContent(/^$/);
+  });
+
   it("makes one meal from two fast taps on Add", async () => {
     let answer: (value: unknown) => void = () => {};
     const backend = planBackend({
@@ -138,9 +150,11 @@ describe("Add to plan", () => {
     const { user } = renderApp("/recipes/1");
     const chooser = await openChooser(user);
 
+    // In one tick, before React has drawn the button disabled.
     const add = within(chooser).getByRole("button", { name: "Add to Wed Dec 16" });
-    await user.click(add);
-    await user.click(add);
+    fireEvent.click(add);
+    fireEvent.click(add);
+    await waitFor(() => expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(1));
     answer(plannedMeal({ plan_date: "2026-12-16", recipe: recipeSummary({ id: 1 }) }));
 
     await waitFor(() =>

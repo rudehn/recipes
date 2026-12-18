@@ -105,7 +105,9 @@ export default function RecipeDetailPage() {
   // Cook-time scaling of the displayed ingredient amounts: undefined until
   // the stepper is touched, null while its field is cleared.
   const [scaledServings, setScaledServings] = useState<number | null>();
-  // What the last Add to plan did, said under the actions once the chooser has closed.
+  // What the last Add to plan did, said under the actions once the chooser has
+  // closed; cleared when it opens again, so the next add is announced afresh
+  // even when it says the same thing.
   const [added, setAdded] = useState("");
 
   // Arriving from a grocery line: the ingredients that line stood for, so the
@@ -249,6 +251,7 @@ export default function RecipeDetailPage() {
                 <AddToPlan
                   recipe={recipe}
                   today={today}
+                  onOpen={() => setAdded("")}
                   onAdded={addedToPlan}
                   trigger={
                     <Button variant="secondary">
