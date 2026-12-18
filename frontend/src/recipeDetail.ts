@@ -4,16 +4,18 @@ import type { Meal, PlannedMeal, Recipe, RecipeCost, RecipeNutrition } from "./a
 import { money } from "./components/planner/plan";
 import { addDays, formatDate, formatDay, fromISODate, startOfWeek, toISODate } from "./dates";
 
-/** "Prep 10 min · cook 10 min · serves 6", each missing part dropped. */
-export function metaLine(
+/**
+ * The parts of "Prep 10 min · cook 10 min · serves 6", each missing part
+ * dropped and the first capitalised; apart, so a line can wrap between them.
+ */
+export function metaParts(
   r: Pick<Recipe, "prep_minutes" | "cook_minutes" | "servings">,
-): string | null {
+): string[] {
   const parts: string[] = [];
   if (r.prep_minutes != null) parts.push(`prep ${r.prep_minutes} min`);
   if (r.cook_minutes != null) parts.push(`cook ${r.cook_minutes} min`);
   if (r.servings != null) parts.push(`serves ${r.servings}`);
-  if (parts.length === 0) return null;
-  return parts.join(" · ").replace(/^./, (c) => c.toUpperCase());
+  return parts.map((part, i) => (i === 0 ? part.replace(/^./, (c) => c.toUpperCase()) : part));
 }
 
 /** This week's Monday to next week's Sunday: the days the page looks at for "on the plan". */

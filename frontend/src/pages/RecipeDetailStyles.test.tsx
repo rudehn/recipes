@@ -90,11 +90,13 @@ describe("the recipe page", () => {
     expect(title.parentElement!.parentElement!.parentElement).toHaveClass("grid-cols-1");
   });
 
-  it("keeps \"from\" with its site when the meta line wraps", async () => {
+  it("drops the separator that a wrap would leave ending a line", async () => {
     mockBackend({
       "GET /api/recipes/:id": {
         ...curry,
         prep_minutes: 10,
+        cook_minutes: 20,
+        servings: 4,
         source_url: "https://example.com/curry",
         source_label: "example.com",
       },
@@ -102,8 +104,26 @@ describe("the recipe page", () => {
     renderApp("/recipes/1");
 
     const site = await screen.findByRole("link", { name: "example.com" });
-    expect(site.parentElement).toHaveClass("inline-block");
-    expect(site.parentElement!.textContent).toBe("from example.com");
+    const line = site.closest("p")!;
+    // Each part leads with its separator, in a box as wide as the space the
+    // line is pulled out into and clipped at: a part that starts a line has
+    // its separator cut off, so no line ends or starts on a lone dot.
+    expect(line).toHaveClass("overflow-x-clip");
+    const parts = line.firstElementChild!;
+    expect(parts).toHaveClass("-ml-4");
+    const items = Array.from(parts.children).filter((el) => el.tagName === "SPAN");
+    expect(items.map((item) => item.textContent)).toEqual([
+      "Prep 10 min",
+      " · cook 20 min",
+      " · serves 4",
+      " · from example.com",
+    ]);
+    for (const item of items) {
+      expect(item).toHaveClass("inline-block");
+      const separator = item.firstElementChild!;
+      expect(separator).toHaveAttribute("aria-hidden", "true");
+      expect(separator).toHaveClass("inline-block", "w-4", "text-center");
+    }
   });
 
   it("sets the way back as tall as a control, in 16px type on a touch screen", async () => {

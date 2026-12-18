@@ -12,26 +12,31 @@ import {
   costLines,
   dayName,
   defaultMeal,
-  metaLine,
+  metaParts,
   nutritionLines,
   planMark,
   planWindow,
 } from "./recipeDetail";
 
-describe("metaLine", () => {
-  it("joins prep, cook and servings", () => {
-    expect(metaLine({ prep_minutes: 10, cook_minutes: 10, servings: 6 })).toBe(
-      "Prep 10 min · cook 10 min · serves 6",
-    );
+describe("metaParts", () => {
+  it("gives prep, cook and servings, the first capitalised", () => {
+    expect(metaParts({ prep_minutes: 10, cook_minutes: 10, servings: 6 })).toEqual([
+      "Prep 10 min",
+      "cook 10 min",
+      "serves 6",
+    ]);
   });
   it("drops each missing part", () => {
-    expect(metaLine({ prep_minutes: null, cook_minutes: 25, servings: 4 })).toBe(
-      "Cook 25 min · serves 4",
-    );
-    expect(metaLine({ prep_minutes: 5, cook_minutes: null, servings: null })).toBe("Prep 5 min");
+    expect(metaParts({ prep_minutes: null, cook_minutes: 25, servings: 4 })).toEqual([
+      "Cook 25 min",
+      "serves 4",
+    ]);
+    expect(metaParts({ prep_minutes: 5, cook_minutes: null, servings: null })).toEqual([
+      "Prep 5 min",
+    ]);
   });
-  it("is null with none", () => {
-    expect(metaLine({ prep_minutes: null, cook_minutes: null, servings: null })).toBeNull();
+  it("is empty with none", () => {
+    expect(metaParts({ prep_minutes: null, cook_minutes: null, servings: null })).toEqual([]);
   });
 });
 

@@ -2,7 +2,7 @@ import { Badge, TextLink, cn } from "@rudehn/ui";
 import type { ReactNode } from "react";
 
 import { imageUrl, type Recipe } from "../../api";
-import { metaLine } from "../../recipeDetail";
+import { metaParts } from "../../recipeDetail";
 import { BackLink } from "../BackLink";
 import { RecipePhoto } from "../RecipeBits";
 import { COMFORTABLE, EditLink } from "./RecipeActions";
@@ -37,7 +37,7 @@ export function RecipeHeader({
   actions: ReactNode;
   cards: ReactNode;
 }) {
-  const meta = metaLine(recipe);
+  const meta = metaParts(recipe);
   const hasPhoto = imageUrl(recipe.image_filename) !== null;
 
   return (
@@ -103,27 +103,40 @@ export function RecipeHeader({
             >
               {recipe.title}
             </h1>
-            {(meta || recipe.source_url) && (
-              <p className="m-0 text-base text-pretty text-muted-foreground phone:text-sm">
-                {meta && <span>{meta}</span>}
-                {recipe.source_url && (
-                  <>
-                    {/* On a phone the source has a line of its own. */}
-                    {meta && (phone ? <br /> : " · ")}
-                    {/* One piece, so where the line is too short for both,
-                        "from" goes down with its site rather than ending the
-                        line above alone. */}
-                    <span className="inline-block">
-                      {meta ? "from" : "From"}{" "}
-                      {/* Someone else's site, so a new tab: the recipe stays
-                          open here, and noopener noreferrer hand the other
-                          page nothing of this one. */}
-                      <TextLink href={recipe.source_url} target="_blank" rel="noopener noreferrer">
-                        {recipe.source_label || recipe.source_url}
-                      </TextLink>
-                    </span>
-                  </>
-                )}
+            {(meta.length > 0 || recipe.source_url) && (
+              // Each part leads with its separator, in a box as wide as the
+              // space the parts are pulled out into and the line clips: a part
+              // that starts a line has its separator cut off, so no line ends
+              // on a lone dot or starts with one.
+              <p className="m-0 overflow-x-clip text-base text-pretty text-muted-foreground phone:text-sm">
+                <span className="-ml-4 block">
+                  {meta.map((part, i) => (
+                    <MetaPart key={part} first={i === 0}>
+                      {part}
+                    </MetaPart>
+                  ))}
+                  {recipe.source_url && (
+                    <>
+                      {/* On a phone the source has a line of its own. */}
+                      {meta.length > 0 && phone && <br />}
+                      {/* One part, so "from" goes down with its site rather
+                          than ending the line above alone. */}
+                      <MetaPart first={meta.length === 0}>
+                        {meta.length > 0 ? "from" : "From"}{" "}
+                        {/* Someone else's site, so a new tab: the recipe stays
+                            open here, and noopener noreferrer hand the other
+                            page nothing of this one. */}
+                        <TextLink
+                          href={recipe.source_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {recipe.source_label || recipe.source_url}
+                        </TextLink>
+                      </MetaPart>
+                    </>
+                  )}
+                </span>
               </p>
             )}
             {mark && (
@@ -138,5 +151,17 @@ export function RecipeHeader({
         </div>
       </div>
     </header>
+  );
+}
+
+/** One part of the line under the title, led by its separator; the first by a blank as wide. */
+function MetaPart({ first, children }: { first: boolean; children: ReactNode }) {
+  return (
+    <span className="inline-block">
+      <span aria-hidden="true" className="inline-block w-4 text-center">
+        {first ? "" : " · "}
+      </span>
+      {children}
+    </span>
   );
 }

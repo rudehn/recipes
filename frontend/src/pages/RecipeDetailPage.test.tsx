@@ -128,7 +128,9 @@ describe("RecipeDetailPage", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Weeknight chicken curry" }),
     ).toBeVisible();
-    expect(screen.getByText("Prep 10 min · cook 20 min · serves 4")).toBeInTheDocument();
+    expect(screen.getByText("Prep 10 min").closest("p")).toHaveTextContent(
+      /^Prep 10 min · cook 20 min · serves 4$/,
+    );
     expect(screen.getByRole("link", { name: "quick" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "dinner" })).toBeInTheDocument();
   });
