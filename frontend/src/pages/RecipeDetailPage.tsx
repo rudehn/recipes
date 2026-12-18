@@ -1,21 +1,28 @@
-import { Alert, Badge, Button, Card, CardHeader, EmptyState, PageHeader } from "@rudehn/ui";
-import { CircleAlert } from "lucide-react";
+import { Alert, Badge, Button, Card, CardHeader, EmptyState } from "@rudehn/ui";
+import { CalendarPlus, CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { api, type CostLine, type FoodChoice, type NutritionLine } from "../api";
-import { FoodPickerModal, NutritionBreakdown, NutritionStatus } from "../components/Nutrition";
+import { MoreActions, RecipeActions } from "../components/detail/RecipeActions";
+import { RecipeHeader } from "../components/detail/RecipeHeader";
+import { SummaryCards } from "../components/detail/SummaryCards";
+import { FoodPickerModal, NutritionBreakdown } from "../components/Nutrition";
 import { ProductPickerModal } from "../components/ProductPicker";
 import { NoteMark } from "../components/NoteMark";
 import { MEAL_LABELS } from "../components/planner/plan";
-import { DescriptionParagraphs, RecipePhoto } from "../components/RecipeBits";
+import { DescriptionParagraphs } from "../components/RecipeBits";
+import { toISODate } from "../dates";
 import { ISSUE_LABELS } from "../issues";
+import { below, PHONE } from "../layout";
 import { formatQuantity } from "../quantity";
+import { planMark, planWindow } from "../recipeDetail";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
 import { recipeSteps } from "../steps";
 import { useAction } from "../useAction";
 import { useDialogData } from "../useDialogData";
 import { useLoad } from "../useLoad";
+import { useMediaQuery } from "../useMediaQuery";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -44,10 +51,21 @@ function bringIntoView(row: HTMLElement) {
   row.focus({ preventScroll: true });
 }
 
+/**
+ * The recipe list the page was opened from, search and all, so going back
+ * finds it as it was; the plain list when the page was opened any other way.
+ */
+function backTo(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from;
+  return typeof from === "string" && from.startsWith("/recipes") ? from : "/recipes";
+}
+
 export default function RecipeDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [params] = useSearchParams();
+  const phone = useMediaQuery(below(PHONE));
   const { data: recipe, error, reload } = useLoad(
     useCallback(() => api.getRecipe(Number(id)), [id]),
   );
@@ -61,6 +79,15 @@ export default function RecipeDetailPage() {
   // and the recipe is still worth showing without it.
   const { data: nutrition, reload: reloadNutrition } = useLoad(
     useCallback(() => api.recipeNutrition(Number(id)), [id]),
+  );
+  // Only for the mark under the title: a plan that cannot be read leaves the
+  // mark off, and the recipe is the same recipe without it. `plan.reload` is
+  // for after the recipe is added to the plan.
+  const plan = useLoad(
+    useCallback(() => {
+      const days = planWindow(toISODate(new Date()));
+      return api.listMealPlan(days.start, days.end);
+    }, []),
   );
   // Arriving from "Needs a look" on the recipes page: the ingredient whose
   // nutrition is held up, so the breakdown opens at its line - opened even
@@ -128,17 +155,18 @@ export default function RecipeDetailPage() {
   }
   if (!recipe) return null;
 
-  const costFactor =
-    scaledServings != null && recipe?.servings ? scaledServings / recipe.servings : 1;
   const costLines = new Map((cost?.lines ?? []).map((l) => [l.ingredient_id, l]));
 
   const steps = recipeSteps(recipe.instructions);
   // Cook mode shows the amounts the stepper is showing, so a doubled recipe
   // is not cooked from the single quantities.
   const cookLink =
-    scaledServings != null && scaledServings !== recipe.servings
-      ? `/recipes/${recipe.id}/cook?servings=${scaledServings}`
-      : `/recipes/${recipe.id}/cook`;
+    steps.length === 0
+      ? null
+      : scaledServings != null && scaledServings !== recipe.servings
+        ? `/recipes/${recipe.id}/cook?servings=${scaledServings}`
+        : `/recipes/${recipe.id}/cook`;
+  const mark = plan.data && planMark(plan.data, recipe.id, toISODate(new Date()), phone);
 
   // Undefined when the link named an ingredient this recipe no longer has,
   // which an edit between reading the grocery list and following it can do.
@@ -147,7 +175,7 @@ export default function RecipeDetailPage() {
     highlighted.has(String(ing.id)),
   )?.id;
 
-  /** Open the breakdown and bring it into view, from the header's status line. */
+  /** Open the breakdown and bring it into view, from the per-serving card. */
   function explainNutrition() {
     setExplaining(true);
     nutritionSection.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -179,103 +207,85 @@ export default function RecipeDetailPage() {
     if (await action.run(() => api.forgetFood(line.key))) reloadNutrition();
   }
 
-  async function handleDelete() {
-    if (!window.confirm(`Delete “${recipe!.title}”? This also removes it from your meal plan.`)) {
-      return;
-    }
+  /** Copy the recipe, and open the copy to be changed: a copy is made to be different. */
+  async function duplicate() {
+    let copy: { id: number } | undefined;
+    const done = await action.run(async () => {
+      copy = await api.duplicateRecipe(recipe!.id);
+    });
+    if (done && copy) navigate(`/recipes/${copy.id}/edit`);
+  }
+
+  /** Asked for once already, in the dialog. */
+  async function remove() {
     if (await action.run(() => api.deleteRecipe(recipe!.id))) navigate("/recipes");
   }
 
+  const more = <MoreActions title={recipe.title} onDuplicate={duplicate} onDelete={remove} />;
+
   return (
     <>
-      <PageHeader
-        className="page-header"
-        title={recipe.title}
+      <RecipeHeader
+        recipe={recipe}
+        phone={phone}
+        backTo={backTo(location.state)}
+        mark={mark}
+        notice={
+          // Under the way back, where it is seen whichever action failed.
+          action.error && (
+            <Alert variant="destructive" className="max-w-none">
+              {action.error}
+            </Alert>
+          )
+        }
+        more={more}
         actions={
-          <div className="page-actions">
-            {steps.length > 0 && (
-              <Button variant="primary" render={<Link to={cookLink} />}>
-                Start cooking
+          <RecipeActions
+            recipe={recipe}
+            cookLink={cookLink}
+            phone={phone}
+            more={more}
+            addToPlan={
+              <Button variant="secondary">
+                <CalendarPlus aria-hidden="true" />
+                Add to plan
               </Button>
-            )}
-            <Button
-              variant="outline"
-              render={<Link to={`/recipes/${recipe.id}/edit`} />}
-            >
-              Edit
-            </Button>
-            <Button variant="destructive" onClick={handleDelete}>
-              Delete
-            </Button>
-          </div>
+            }
+          />
+        }
+        cards={
+          <SummaryCards
+            cost={cost}
+            nutrition={nutrition}
+            shownServings={scaledServings ?? recipe.servings}
+            recipeServings={recipe.servings}
+            phone={phone}
+            onExplain={explainNutrition}
+          />
         }
       />
 
-      {action.error && (
-        <Alert variant="destructive" className="mb-4 max-w-none">
-          {action.error}
-        </Alert>
+      {recipe.description.trim() && (
+        // Not on the board, and kept: the recipe's own words, as written.
+        <div className="mb-6 flex flex-col gap-3 text-muted-foreground">
+          <DescriptionParagraphs text={recipe.description} className="m-0 whitespace-pre-line" />
+        </div>
       )}
 
-      <div className="detail-hero">
-        {/* 4:3 beside the text; wider and shorter on a phone, where a 4:3
-            photo the width of the screen left no recipe on the first screen. */}
-        <RecipePhoto recipe={recipe} className="aspect-4/3 rounded-xl shadow-md phone:aspect-video" />
-        <div>
-          {recipe.description.trim() && (
-            <div className="recipe-description">
-              <DescriptionParagraphs text={recipe.description} />
-            </div>
-          )}
-          {recipe.source_url && (
-            // Someone else's site, so a new tab: the recipe stays open here,
-            // and noopener noreferrer hand the other page nothing of this one.
-            // The arrow says "leaves the app" to the eye; read aloud it would
-            // only be "north east arrow".
-            <p className="recipe-source">
-              <a href={recipe.source_url} target="_blank" rel="noopener noreferrer">
-                View original on {recipe.source_label}
-                <span aria-hidden="true"> ↗</span>
-              </a>
-            </p>
-          )}
-          <div className="chips">
-            {recipe.prep_minutes != null && (
-              <Badge variant="info">Prep {recipe.prep_minutes} min</Badge>
-            )}
-            {recipe.cook_minutes != null && (
-              <Badge variant="info">Cook {recipe.cook_minutes} min</Badge>
-            )}
-            {recipe.servings != null && <Badge>Serves {recipe.servings}</Badge>}
-            {recipe.meals.map((meal) => (
-              <Badge key={meal}>{MEAL_LABELS[meal]}</Badge>
-            ))}
-            {/* Tags are not a status, so no check: green only sets them
-                apart from the facts. */}
-            {recipe.tags.map((tag) => (
-              <Badge key={tag} variant="success" icon={false}>
-                {tag}
-              </Badge>
-            ))}
-          </div>
-          {cost && cost.priced > 0 && (
-            // Coverage is part of the number, not a footnote: "$8.40" with
-            // three ingredients unpriced reads exactly like "$8.40" priced in
-            // full. Scaled with the stepper, since the shares scale with it.
-            <p className="recipe-cost">
-              <span className="total">est. {money(cost.total * costFactor)}</span>
-              {cost.per_serving !== null && (
-                <span className="per-serving">{money(cost.per_serving)} a serving</span>
-              )}
-              <span className="coverage">
-                {cost.priced} of {cost.total_lines} ingredient
-                {cost.total_lines === 1 ? "" : "s"} priced · {cost.store.name}
-              </span>
-            </p>
-          )}
-          {nutrition && <NutritionStatus nutrition={nutrition} onExplain={explainNutrition} />}
+      {(recipe.meals.length > 0 || recipe.tags.length > 0) && (
+        <div className="mb-6 flex flex-wrap gap-2">
+          {recipe.meals.map((meal) => (
+            <Badge key={meal}>{MEAL_LABELS[meal]}</Badge>
+          ))}
+          {/* Tags are not a status, so no check: green only sets them
+              apart from the meals. */}
+          {recipe.tags.map((tag) => (
+            <Badge key={tag} variant="success" icon={false}>
+              {tag}
+            </Badge>
+          ))}
         </div>
-      </div>
+      )}
 
       <div className="detail-cols">
         <Card as="section">

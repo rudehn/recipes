@@ -11,7 +11,7 @@ import { screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { HttpError, mockBackend, type RouteHandler } from "../test/backend";
-import { page, recipe, recipeSummary, tagCount } from "../test/fixtures";
+import { page, recipeSummary, tagCount } from "../test/fixtures";
 import { renderApp } from "../test/render";
 import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
 
@@ -200,14 +200,5 @@ describe("the Recipes page", () => {
     );
     expect(failure.closest(".sr-only")).toBeNull();
     expect(failure).toHaveClass("text-destructive-text");
-  });
-
-  // RecipePhoto moved to Tailwind with the cards; the recipe's own page sizes it as it did.
-  it("keeps a recipe's own photo at 4:3, and 16:9 on a phone", async () => {
-    mockBackend({ "GET /api/recipes/:id": recipe({ id: 3, title: "Bulgogi", image_filename: "b.jpg" }) });
-    renderApp("/recipes/3");
-
-    const photo = await screen.findByRole("img", { name: "Bulgogi" });
-    expect(photo).toHaveClass("aspect-4/3", "object-cover", "rounded-xl", "phone:aspect-video");
   });
 });

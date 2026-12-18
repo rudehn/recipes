@@ -35,63 +35,6 @@ function unmeasured(nutrition: RecipeNutrition): NutritionLine[] {
 }
 
 /**
- * Nutrition per serving, under the cost in the recipe's header.
- *
- * Either the whole figure or none of it. A recipe with one ingredient that
- * cannot be counted does not show a smaller number with a footnote: calories
- * short by the butter are not roughly right, they are wrong in the way that
- * looks right. So the line says it is unavailable and how much is in the way,
- * and "See why" opens the breakdown where each reason is.
- */
-export function NutritionStatus({
-  nutrition,
-  onExplain,
-}: {
-  nutrition: RecipeNutrition;
-  onExplain: () => void;
-}) {
-  // Nothing measured at all - an empty recipe, or one made only of things to
-  // taste - has nothing to say, rather than a figure of zero.
-  if (nutrition.total_lines === 0) return null;
-
-  const figure = nutrition.per_serving;
-  // Left to taste, or left out by a person: either way not in the figure.
-  const notCounted = nutrition.lines.filter((line) => !line.measured || line.skipped).length;
-  if (figure) {
-    return (
-      <p className="recipe-nutrition">
-        <span className="kcal">{whole(figure.kcal)} kcal a serving</span>
-        <span className="macros">
-          {whole(figure.protein_g)} g protein · {whole(figure.fat_g)} g fat ·{" "}
-          {whole(figure.carbs_g)} g carbs · {whole(figure.sodium_mg)} mg sodium
-        </span>
-        {notCounted > 0 && (
-          <span className="coverage">not counting {plural(notCounted, "ingredient")}</span>
-        )}
-        <button type="button" className="explain" onClick={onExplain}>
-          How it&rsquo;s counted
-        </button>
-      </p>
-    );
-  }
-
-  const blocked = nutrition.total_lines - nutrition.counted;
-  return (
-    <p className="recipe-nutrition doubtful">
-      <span className="kcal">Nutrition unavailable</span>
-      <span className="coverage">
-        {blocked > 0
-          ? `${blocked} of ${plural(nutrition.total_lines, "ingredient")} can't be counted`
-          : "the recipe doesn't say how many it serves"}
-      </span>
-      <button type="button" className="explain" onClick={onExplain}>
-        See why
-      </button>
-    </p>
-  );
-}
-
-/**
  * Every ingredient's part in the nutrition, and the way to fix each one.
  *
  * Shown even when the figure is complete, because a complete figure can

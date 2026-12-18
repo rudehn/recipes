@@ -345,15 +345,11 @@ describe("the old banner rules", () => {
 });
 
 /**
- * A description is written in paragraphs and lines, so it is shown in them,
- * and the field it is written in grows with it - but only so far, or a long
- * one would push the rest of the form off the screen.
+ * A description is written in a field that grows with it - but only so far,
+ * or a long one would push the rest of the form off the screen. How it is
+ * shown is RecipeDetailStyles.test.tsx's.
  */
 describe("a description", () => {
-  it("keeps the line breaks written inside a paragraph", () => {
-    expect(css).toMatch(/\.recipe-description p\s*\{[^}]*white-space:\s*pre-line/);
-  });
-
   it("is written in a field that stops growing and scrolls", () => {
     expect(css).toMatch(/\.description-input\s*\{[^}]*max-height/);
   });

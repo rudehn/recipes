@@ -627,14 +627,6 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
   text-align: center;
 }
 
-.chips {
-  display: flex;
-  gap: var(--legacy-space-6);
-  flex-wrap: wrap;
-  margin-top: auto;
-  padding-top: var(--legacy-space-6);
-}
-
 /* ---------- Tag pills & URL import ---------- */
 
 .tag-pill {
@@ -725,59 +717,6 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
 .import-box .import-actions .hint { flex: 1; }
 
 /* ---------- Recipe detail ---------- */
-
-.detail-hero {
-  display: grid;
-  grid-template-columns: minmax(280px, 420px) 1fr;
-  gap: var(--legacy-space-32);
-  margin-bottom: var(--legacy-space-32);
-  align-items: start;
-}
-
-/*
- * The column beside the photo is spaced by what follows what, rather than by
- * a paragraph's default margins. Those put a blank line above the
- * description, so on a phone it sat twice the page's gap below the photo, and
- * on a wide screen its first line started below the top of the photo it is
- * beside. Now the column starts flush, whatever it opens with: the link back
- * to the original sits close under the description it belongs to, and the
- * chips keep the same distance from either that the cost keeps from them.
- */
-.detail-hero .recipe-description { margin: 0; }
-
-/* A description's paragraphs, a blank line apart where it was written, and
-   any single line break inside one kept as written. */
-.recipe-description p {
-  margin: 0;
-  white-space: pre-line;
-}
-
-.recipe-description p + p { margin-top: var(--legacy-space-12); }
-
-.detail-hero .chips { padding-top: 0; }
-
-.recipe-description + .recipe-source { margin-top: var(--legacy-space-8); }
-
-.recipe-description + .chips,
-.recipe-source + .chips { margin-top: var(--legacy-space-12); }
-
-/* The link back to the page a recipe was imported from, under its
-   description: one quiet line in the accent ink the hero's other links use,
-   underlined because it leaves the app. */
-.recipe-source {
-  margin: 0;
-  font-size: var(--legacy-text-sm);
-}
-
-.recipe-source a {
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-accent-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--legacy-line);
-  text-underline-offset: 3px;
-}
-
-.recipe-source a:hover { text-decoration-color: currentColor; }
 
 .detail-cols {
   display: grid;
@@ -3696,22 +3635,6 @@ body.has-install-hint .page {
 
 /* ---------- Recipe cost ---------- */
 
-/* Under the chips in the hero: the total, then what it covers, in one line
-   that wraps as one. */
-.recipe-cost {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--legacy-space-4) var(--legacy-space-12);
-  margin: var(--legacy-space-12) 0 0;
-}
-
-.recipe-cost .total { font-weight: var(--legacy-weight-semibold); }
-
-.recipe-cost .per-serving { font-weight: var(--legacy-weight-medium); }
-
-.recipe-cost .coverage { font-size: var(--legacy-text-sm); color: var(--legacy-muted); }
-
 /* What a line costs, at the end of the ingredient row. */
 .ingredient-list .line-cost {
   margin-left: auto;
@@ -3741,35 +3664,6 @@ body.has-install-hint .page {
 .alternatives-search { padding: var(--legacy-space-10) var(--legacy-space-16); }
 
 .alternatives-search input { width: 100%; }
-
-/* Nutrition per serving, under the cost: the same kind of line, answering the
-   same kind of question about the same recipe. */
-.recipe-nutrition {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--legacy-space-4) var(--legacy-space-12);
-  margin: var(--legacy-space-8) 0 0;
-}
-
-.recipe-nutrition .kcal { font-weight: var(--legacy-weight-semibold); }
-
-.recipe-nutrition .macros { font-weight: var(--legacy-weight-medium); }
-
-.recipe-nutrition .coverage { font-size: var(--legacy-text-sm); color: var(--legacy-muted); }
-
-/* Unavailable is something to fix rather than a failure, so it takes the
-   accent ink the row tags use rather than the danger colour. */
-.recipe-nutrition.doubtful .kcal { color: var(--legacy-accent-ink); }
-
-.recipe-nutrition .explain {
-  font-size: var(--legacy-text-sm);
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-accent-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--legacy-line);
-  text-underline-offset: 3px;
-}
 
 /* Below the ingredients and steps, where it is out of the cook's way. The
    scroll margin is the highlighted ingredient's: the header it clears is the
@@ -4064,9 +3958,7 @@ body.has-install-hint .page {
 
   /* ----------------------------------------------------------- detail --- */
 
-  .detail-hero, .detail-cols { grid-template-columns: 1fr; }
-
-  .detail-hero { gap: var(--legacy-space-16); margin-bottom: var(--legacy-space-24); }
+  .detail-cols { grid-template-columns: 1fr; }
 
   .detail-cols { gap: var(--legacy-space-16); }
 
