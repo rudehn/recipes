@@ -281,8 +281,10 @@ export default function RecipeDetailPage() {
       />
 
       {recipe.description.trim() && (
-        // Not on the board, and kept: the recipe's own words, as written.
-        <div className="mb-6 flex flex-col gap-3 text-muted-foreground">
+        // Not on the board, and kept: the recipe's own words, as written, at a
+        // readable measure rather than the page's full width, as the
+        // breakdown's notes are.
+        <div className="mb-6 flex max-w-prose flex-col gap-3 text-muted-foreground">
           <DescriptionParagraphs text={recipe.description} className="m-0 whitespace-pre-line" />
         </div>
       )}

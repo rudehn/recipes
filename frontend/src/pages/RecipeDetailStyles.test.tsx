@@ -314,6 +314,14 @@ describe("a description", () => {
     const paragraph = await screen.findByText(/^Fast and warming\./);
     expect(paragraph).toHaveClass("m-0", "whitespace-pre-line");
   });
+
+  it("sets the description at a readable measure", async () => {
+    mockBackend({ "GET /api/recipes/:id": { ...curry, description: "Fast and warming." } });
+    renderApp("/recipes/1");
+
+    const paragraph = await screen.findByText("Fast and warming.");
+    expect(paragraph.parentElement).toHaveClass("max-w-prose");
+  });
 });
 
 describe("RecipePhoto", () => {
