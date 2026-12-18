@@ -12,10 +12,14 @@ const money = (n: number) => `$${n.toFixed(2)}`;
 /**
  * A small piece of text that is a control: its hit area reaches past the
  * words, and on a touch screen the words are 16px like the app's other touch
- * text.
+ * text. On a phone the cost sits under the name, where a reach upward would
+ * cover a short name's note mark, so it reaches only down: its 24px line and
+ * 20px below make a fingertip's 44.
  */
-const SMALL_CONTROL =
-  "relative cursor-pointer after:absolute after:-inset-3 after:content-[''] pointer-coarse:text-base";
+const SMALL_CONTROL = cn(
+  "relative cursor-pointer after:absolute after:-inset-3 after:content-[''] pointer-coarse:text-base",
+  "phone:after:top-0 phone:after:-bottom-5",
+);
 
 /**
  * The recipe's ingredients, scaled to the servings the stepper shows, each

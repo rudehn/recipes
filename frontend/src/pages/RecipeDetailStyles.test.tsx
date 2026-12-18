@@ -283,6 +283,33 @@ describe("the ingredients and steps", () => {
     );
   });
 
+  it("keeps a phone's cost target off the name line above it, a fingertip tall", async () => {
+    // Under a short name, a reach above the cost would cover the name's note
+    // mark, and a tap on the mark would open the products instead. So on a
+    // phone the reach is all below: the 24px line and 20px under it.
+    setViewportWidth(390);
+    mockBackend({
+      "GET /api/recipes/:id/cost": {
+        ...COST,
+        lines: [
+          { ingredient_id: 10, name: "chicken thighs", key: "chicken-thigh", cost: 8.4, whole_package: false, product: null },
+          { ingredient_id: 11, name: "coconut milk", key: "coconut-milk", cost: null, whole_package: false, product: null },
+        ],
+      },
+      "GET /api/recipes/:id": {
+        ...curry2,
+        ingredients: [...curry2.ingredients, { id: 11, name: "coconut milk", quantity: 1, unit: "can" }],
+      },
+    });
+    renderApp("/recipes/1");
+
+    const priced = await screen.findByRole("button", { name: /^chicken thighs: \$8\.40/ });
+    const unpriced = screen.getByRole("button", { name: "coconut milk: not priced. Choose a product" });
+    for (const cost of [priced, unpriced]) {
+      expect(cost).toHaveClass("after:-inset-3", "phone:after:top-0", "phone:after:-bottom-5");
+    }
+  });
+
   it("sets a line's cost in a column of its own, right-aligned, on a wider screen", async () => {
     mockBackend({
       "GET /api/recipes/:id/cost": {
