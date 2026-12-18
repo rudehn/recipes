@@ -5,9 +5,8 @@ import type { CostLine, Ingredient, Recipe, RecipeCost } from "../../api";
 import { ISSUE_LABELS } from "../../issues";
 import { formatQuantity } from "../../quantity";
 import { NoteMark } from "../NoteMark";
+import { money } from "../planner/plan";
 import { DETAIL_CARD, MARKED_ROW } from "./styles";
-
-const money = (n: number) => `$${n.toFixed(2)}`;
 
 /**
  * A small piece of text that is a control: its hit area reaches past the
