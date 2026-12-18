@@ -46,6 +46,8 @@ export function IngredientsCard({
   phone: boolean;
 }) {
   const costLines = new Map((cost?.lines ?? []).map((l) => [l.ingredient_id, l]));
+  // Beside the names when there is a cost to show and the room to show it.
+  const costColumn = !phone && cost != null;
   const factor =
     shownServings != null && recipe.servings ? shownServings / recipe.servings : 1;
 
@@ -80,14 +82,17 @@ export function IngredientsCard({
       ) : (
         // One grid shared by every row, so every name starts where the widest
         // amount ends and every cost lines up at the end; on a phone the cost
-        // goes under its name and the grid has two columns.
+        // goes under its name and the grid has two columns, as it does
+        // without pricing, where an empty cost column would still take its gap
+        // from the names.
         <ul
           aria-label="Ingredients"
           className={cn(
             "m-0 grid list-none gap-x-6 p-0",
-            phone
-              ? "grid-cols-[max-content_minmax(0,1fr)] gap-x-5"
-              : "grid-cols-[max-content_minmax(0,1fr)_auto]",
+            phone && "gap-x-5",
+            costColumn
+              ? "grid-cols-[max-content_minmax(0,1fr)_auto]"
+              : "grid-cols-[max-content_minmax(0,1fr)]",
           )}
         >
           {recipe.ingredients.map((ing) => {
@@ -162,7 +167,7 @@ export function IngredientsCard({
                   </span>
                   {phone && price && <span className="text-xs">{price}</span>}
                 </div>
-                {!phone && <span className="text-right text-sm">{price}</span>}
+                {costColumn && <span className="text-right text-sm">{price}</span>}
               </li>
             );
           })}

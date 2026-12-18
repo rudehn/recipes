@@ -264,6 +264,17 @@ describe("the ingredients and steps", () => {
     );
   });
 
+  it("gives the names the cost column's room without pricing", async () => {
+    // No cost at all: an empty column would still hold its gap.
+    mockBackend({ "GET /api/recipes/:id": curry2 });
+    renderApp("/recipes/1");
+
+    const list = await screen.findByRole("list", { name: "Ingredients" });
+    expect(list).toHaveClass("grid-cols-[max-content_minmax(0,1fr)]");
+    expect(list).not.toHaveClass("grid-cols-[max-content_minmax(0,1fr)_auto]");
+    expect(within(list).getAllByRole("listitem")[0].children).toHaveLength(2);
+  });
+
   it("runs the cards edge to edge on a phone", async () => {
     setViewportWidth(390);
     mockBackend({ "GET /api/recipes/:id": curry2 });
