@@ -37,13 +37,16 @@ import { useMediaQuery } from "../useMediaQuery";
  * Only when it is actually out of view. Centring a row the cook can already
  * see would scroll the page for nothing, and take the recipe's title under
  * the sticky header on the way. What counts as out of view is the row's own
- * scroll-margin, so the stylesheet keeps the one measurement of the header
- * that hides the top of the page.
+ * scroll-margins, so the stylesheet keeps the one measurement of the header
+ * that hides the top of the page, and of a phone's tab bar that hides the
+ * foot; the same margins keep the scroll itself clear of both.
  */
 function bringIntoView(row: HTMLElement) {
-  const clearOfHeader = parseFloat(getComputedStyle(row).scrollMarginTop) || 0;
+  const style = getComputedStyle(row);
+  const clearOfHeader = parseFloat(style.scrollMarginTop) || 0;
+  const clearOfTabBar = parseFloat(style.scrollMarginBottom) || 0;
   const box = row.getBoundingClientRect();
-  if (box.top < clearOfHeader || box.bottom > window.innerHeight) {
+  if (box.top < clearOfHeader || box.bottom > window.innerHeight - clearOfTabBar) {
     row.scrollIntoView({ block: "center" });
   }
   row.focus({ preventScroll: true });

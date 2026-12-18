@@ -209,12 +209,15 @@ describe("the ingredients and steps", () => {
     expect(screen.getByText("-")).toHaveClass("text-muted-foreground");
   });
 
-  it("tints the marked row, and stops it clear of the sticky header", async () => {
+  it("tints the marked row, and stops it clear of the header and the tab bar", async () => {
     mockBackend({ "GET /api/recipes/:id": curry2 });
     renderApp("/recipes/1?ingredient=10");
 
     const row = (await screen.findByText("chicken thighs")).closest("li")!;
     expect(row).toHaveClass("bg-accent", "scroll-mt-(--legacy-topbar-clearance)");
+    expect(row).toHaveClass(
+      "phone:scroll-mb-[calc(var(--legacy-tabbar)+env(safe-area-inset-bottom))]",
+    );
   });
 
   it("numbers each step in a tinted circle", async () => {

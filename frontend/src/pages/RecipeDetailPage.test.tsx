@@ -37,11 +37,13 @@ function rowFor(name: string): HTMLElement {
  * of the header covers it, so a test about scrolling has to supply both. The
  * scroll margin matches the stylesheet's, which is what the page reads.
  */
-function layoutRowsAt(top: number) {
+function layoutRowsAt(top: number, { tabBar = 0 }: { tabBar?: number } = {}) {
   const HEADER = 88;
   const ROW_HEIGHT = 40;
   vi.spyOn(window, "getComputedStyle").mockReturnValue({
     scrollMarginTop: `${HEADER}px`,
+    // A phone's tab bar over the foot of the screen; none on a wider one.
+    scrollMarginBottom: `${tabBar}px`,
   } as CSSStyleDeclaration);
   vi.spyOn(HTMLLIElement.prototype, "getBoundingClientRect").mockReturnValue({
     top,
@@ -356,6 +358,29 @@ describe("RecipeDetailPage", () => {
     await screen.findByText("coconut milk");
 
     expect(scrollIntoView.mock.instances).toEqual([rowFor("coconut milk")]);
+  });
+
+  it("scrolls when the ingredient is hidden behind a phone's tab bar", async () => {
+    // Inside the window, but its foot is under the tab bar along the bottom.
+    const TAB_BAR = 56;
+    layoutRowsAt(window.innerHeight - TAB_BAR - 20, { tabBar: TAB_BAR });
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    mockBackend({ "GET /api/recipes/:id": curry });
+    renderApp("/recipes/1?ingredient=11");
+    await screen.findByText("coconut milk");
+
+    expect(scrollIntoView.mock.instances).toEqual([rowFor("coconut milk")]);
+  });
+
+  it("leaves a row clear of the tab bar where it is", async () => {
+    const TAB_BAR = 56;
+    layoutRowsAt(window.innerHeight - TAB_BAR - 40, { tabBar: TAB_BAR });
+    const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+    mockBackend({ "GET /api/recipes/:id": curry });
+    renderApp("/recipes/1?ingredient=11");
+    await screen.findByText("coconut milk");
+
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
   it("marks every row one grocery line stood for, scrolling to the first", async () => {
