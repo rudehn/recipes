@@ -73,12 +73,17 @@ export function RecipeHeader({
         {hasPhoto && (
           // A fixed column beside the text, narrower on a tablet so the text
           // keeps its room; on a phone the page's padding is taken back so the
-          // photo meets both edges of the screen.
+          // photo meets both edges of the screen. Never wider than its file
+          // anywhere: in the column a small one keeps to the column's start,
+          // in line with the way back; on a phone it is centred.
           <div className="w-64 shrink-0 lg:w-80 phone:-mx-4 phone:w-auto">
             <RecipePhoto
               recipe={recipe}
-              capToFile={phone}
-              className="aspect-4/3 rounded-lg phone:aspect-video phone:rounded-none"
+              capToFile
+              className={cn(
+                "mx-0 aspect-4/3 rounded-lg",
+                "phone:mx-auto phone:aspect-video phone:rounded-none",
+              )}
             />
           </div>
         )}

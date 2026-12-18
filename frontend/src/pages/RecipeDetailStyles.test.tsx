@@ -121,7 +121,21 @@ describe("the recipe page", () => {
     fireEvent.load(photo);
 
     expect(photo.style.maxWidth).toBe("320px");
-    expect(photo).toHaveClass("mx-auto");
+    expect(photo).toHaveClass("phone:mx-auto");
+  });
+
+  it("caps the photo beside the text at its file's width too, at the column's start", async () => {
+    // The column is 320px wide; a 240px file drawn at 320 is a blur.
+    filesAre(240);
+    mockBackend({ "GET /api/recipes/:id": curry });
+    renderApp("/recipes/1");
+
+    const photo = await screen.findByRole("img", { name: curry.title });
+    fireEvent.load(photo);
+
+    expect(photo.style.maxWidth).toBe("240px");
+    expect(photo).toHaveClass("mx-0");
+    expect(photo).not.toHaveClass("mx-auto");
   });
 
   it("sets the summary cards in two equal columns", async () => {
