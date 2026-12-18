@@ -1068,6 +1068,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  duplicateRecipe: (id: number) =>
+    request<Recipe>(`/api/recipes/${id}/duplicate`, { method: "POST" }),
   updateRecipe: (id: number, data: RecipeInput) =>
     request<Recipe>(`/api/recipes/${id}`, {
       method: "PUT",

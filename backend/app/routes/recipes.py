@@ -1,6 +1,8 @@
+import shutil
 import uuid
 from collections import Counter
 from datetime import date
+from pathlib import Path
 from typing import Literal
 
 import httpx
@@ -511,6 +513,51 @@ async def create_recipe(data: RecipeIn, session: AsyncSession = Depends(get_sess
         ],
         tag_rows=[RecipeTag(name=t) for t in data.normalized_tags()],
         meal_rows=[RecipeMeal(meal=m) for m in data.normalized_meals()],
+    )
+    session.add(recipe)
+    await session.commit()
+    await session.refresh(recipe)
+    return await recipe_out(session, recipe)
+
+
+COPY_SUFFIX = " (copy)"
+
+
+@router.post("/{recipe_id}/duplicate", response_model=RecipeOut, status_code=201)
+async def duplicate_recipe(recipe_id: int, session: AsyncSession = Depends(get_session)):
+    """A new recipe with the original's content and its own copy of the photo.
+
+    The plan, picks, repeats, suggestion history and cooked dates belong to the
+    original and are not carried over. The title is cut to its column by
+    shortening the original's, so the copy always says it is one."""
+    original = await _get_recipe(session, recipe_id)
+    room = Recipe.title.type.length - len(COPY_SUFFIX)
+    image_filename = None
+    if original.image_filename and (IMAGES_DIR / original.image_filename).is_file():
+        ext = Path(original.image_filename).suffix
+        image_filename = f"{uuid.uuid4().hex}{ext}"
+        shutil.copyfile(IMAGES_DIR / original.image_filename, IMAGES_DIR / image_filename)
+    recipe = Recipe(
+        title=original.title[:room] + COPY_SUFFIX,
+        description=original.description,
+        instructions=original.instructions,
+        image_filename=image_filename,
+        prep_minutes=original.prep_minutes,
+        cook_minutes=original.cook_minutes,
+        servings=original.servings,
+        source_url=original.source_url,
+        ingredients=[
+            Ingredient(
+                name=i.name,
+                quantity=i.quantity,
+                unit=i.unit,
+                position=i.position,
+                source_line=i.source_line,
+            )
+            for i in original.ingredients
+        ],
+        tag_rows=[RecipeTag(name=t.name) for t in original.tag_rows],
+        meal_rows=[RecipeMeal(meal=m.meal) for m in original.meal_rows],
     )
     session.add(recipe)
     await session.commit()
