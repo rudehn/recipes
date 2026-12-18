@@ -147,6 +147,19 @@ describe("the recipe page", () => {
     );
   });
 
+  it("runs the chooser's day and meal across its full width, edge in line with edge", async () => {
+    mockBackend({ "GET /api/recipes/:id": curry });
+    const { user } = renderApp("/recipes/1");
+
+    await user.click(await screen.findByRole("button", { name: "Add to plan" }));
+    const chooser = await screen.findByRole("dialog", { name: "Add to plan" });
+    const day = within(chooser).getByRole("combobox", { name: "Day" }).closest("[class*=max-w]");
+    const meal = within(chooser).getByRole("group", { name: "Meal" }).parentElement;
+    expect(day).toHaveClass("max-w-none");
+    expect(meal).toHaveClass("max-w-none");
+    expect(within(chooser).getByRole("group", { name: "Meal" })).toHaveClass("w-full");
+  });
+
   it("draws no photo and no placeholder for a recipe without one", async () => {
     mockBackend({ "GET /api/recipes/:id": { ...curry, image_filename: null } });
     renderApp("/recipes/1");

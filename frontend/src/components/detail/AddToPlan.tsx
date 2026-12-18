@@ -90,7 +90,7 @@ export function AddToPlan({
       trigger={trigger}
     >
       <div className="flex flex-col gap-4">
-        <Field label="Day">
+        <Field label="Day" className="max-w-none">
           <Select
             options={dayOptions(today)}
             value={date}
