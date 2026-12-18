@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 
 import type { Meal } from "../../api";
 import { MEALS } from "../planner/plan";
-import { DETAIL_CARD } from "./IngredientsCard";
+import { DETAIL_CARD } from "./styles";
 
 const AND = new Intl.ListFormat("en", { type: "conjunction" });
 

@@ -176,9 +176,10 @@
   --legacy-tabbar: 56px;
   /* How far below the window's top something scrolled to has to land to be
      clear of the sticky topbar - 73px at its tallest - with room to breathe.
-     A token for the same reason: the sections linked to and the planner's
-     sticky Picks strip all have to agree on it. The recipe page's rows keep
-     the same clearance as Tailwind's scroll-mt-22. */
+     A token for the same reason: the rows scrolled to, the sections linked
+     to and the planner's sticky Picks strip all have to agree on it, and
+     RecipeDetailPage reads it back, through a row's scroll margin, to judge
+     whether the row is in view. */
   --legacy-topbar-clearance: 88px;
 
   /* ---------- Motion ---------- */
@@ -389,17 +390,6 @@ button {
 :where(.text-control) {
   font: inherit;
   letter-spacing: inherit;
-}
-
-/* A Stepper's number with no frame but the Stepper's. It steps around the
-   old form-control rule by its text-control class, like every design-system
-   text control, but sets no border of its own: preflight would take the
-   browser's inset border off, and without it a box was drawn round the
-   digits inside the Stepper's own. text-control with tabular-nums is the
-   pair the Stepper's input always renders. */
-input:where(.text-control.tabular-nums) {
-  border: 0;
-  padding-block: 0;
 }
 
 /* A fieldset with no frame but its component's. Preflight would take the

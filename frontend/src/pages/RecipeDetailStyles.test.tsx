@@ -141,7 +141,7 @@ describe("the ingredients and steps", () => {
     renderApp("/recipes/1?ingredient=10");
 
     const row = (await screen.findByText("chicken thighs")).closest("li")!;
-    expect(row).toHaveClass("bg-accent", "scroll-mt-22");
+    expect(row).toHaveClass("bg-accent", "scroll-mt-(--legacy-topbar-clearance)");
   });
 
   it("numbers each step in a tinted circle", async () => {
@@ -159,6 +159,52 @@ describe("the ingredients and steps", () => {
 
     const tag = await screen.findByRole("link", { name: "quick" });
     expect(tag).toHaveClass("h-(--control-height-comfortable)", "rounded-full");
+  });
+
+  it("puts a line's cost under its name on a phone, small, in two columns", async () => {
+    setViewportWidth(390);
+    mockBackend({
+      "GET /api/recipes/:id/cost": {
+        ...COST,
+        lines: [
+          { ingredient_id: 10, name: "chicken thighs", key: "chicken-thigh", cost: 8.4, whole_package: false, product: null },
+        ],
+      },
+      "GET /api/recipes/:id": curry2,
+    });
+    renderApp("/recipes/1");
+
+    const cost = await screen.findByRole("button", { name: /^chicken thighs: \$8\.40/ });
+    const name = screen.getByText("chicken thighs");
+    const cell = cost.parentElement!.parentElement!;
+    // In the name's own column, under the line the name is on.
+    expect(cell).toContainElement(name);
+    expect(cell).toHaveClass("flex-col");
+    expect(cost.parentElement).toHaveClass("text-xs");
+    expect(cost).toHaveClass("pointer-coarse:text-base");
+    expect(screen.getByRole("list", { name: "Ingredients" })).toHaveClass(
+      "grid-cols-[max-content_minmax(0,1fr)]",
+    );
+  });
+
+  it("sets a line's cost in a column of its own, right-aligned, on a wider screen", async () => {
+    mockBackend({
+      "GET /api/recipes/:id/cost": {
+        ...COST,
+        lines: [
+          { ingredient_id: 10, name: "chicken thighs", key: "chicken-thigh", cost: 8.4, whole_package: false, product: null },
+        ],
+      },
+      "GET /api/recipes/:id": curry2,
+    });
+    renderApp("/recipes/1");
+
+    const cost = await screen.findByRole("button", { name: /^chicken thighs: \$8\.40/ });
+    expect(cost.parentElement!.parentElement).toBe(screen.getByText("chicken thighs").closest("li"));
+    expect(cost.parentElement).toHaveClass("text-right");
+    expect(screen.getByRole("list", { name: "Ingredients" })).toHaveClass(
+      "grid-cols-[max-content_minmax(0,1fr)_auto]",
+    );
   });
 
   it("runs the cards edge to edge on a phone", async () => {

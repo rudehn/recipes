@@ -14,7 +14,7 @@ import { ISSUE_LABELS } from "../issues";
 import { useDebounced } from "../useDebounced";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
-import { MARKED_ROW } from "./detail/IngredientsCard";
+import { MARKED_ROW } from "./detail/styles";
 import { InlineResults } from "./InlineResults";
 
 /** The reasons whose fix is editing the recipe line rather than choosing a food. */
@@ -78,7 +78,7 @@ export function NutritionBreakdown({
   return (
     <details
       // Clear of the sticky header when the per-serving card scrolls to it.
-      className="group mb-8 scroll-mt-22 phone:mb-6"
+      className="group mb-8 scroll-mt-(--legacy-topbar-clearance) phone:mb-6"
       id="nutrition"
       ref={sectionRef}
       open={open}

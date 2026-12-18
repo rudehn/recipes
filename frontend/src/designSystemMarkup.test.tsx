@@ -25,7 +25,6 @@ import {
   Input,
   PageHeader,
   Popover,
-  Stepper,
   Textarea,
 } from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
@@ -97,16 +96,6 @@ describe("a popover", () => {
     );
     const title = await screen.findByRole("heading", { name: "Tags" });
     expect(title).toHaveClass("text-sm", "font-semibold");
-  });
-});
-
-describe("a design-system Stepper", () => {
-  it("renders its number with the classes the frameless input rule keys on", () => {
-    render(<Stepper label="Serves" defaultValue={4} />);
-    expect(screen.getByRole("textbox", { name: "Serves" })).toHaveClass(
-      "text-control",
-      "tabular-nums",
-    );
   });
 });
 
