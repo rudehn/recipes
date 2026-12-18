@@ -178,7 +178,8 @@
      clear of the sticky topbar - 73px at its tallest - with room to breathe.
      A token for the same reason: the rows scrolled to, the sections linked
      to and the planner's sticky Picks strip all have to agree on it, and
-     RecipeDetailPage reads it back to judge whether a row is in view. */
+     RecipeDetailPage reads it back, through a row's scroll margin, to judge
+     whether the row is in view. */
   --legacy-topbar-clearance: 88px;
 
   /* ---------- Motion ---------- */
@@ -627,14 +628,6 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
   text-align: center;
 }
 
-.chips {
-  display: flex;
-  gap: var(--legacy-space-6);
-  flex-wrap: wrap;
-  margin-top: auto;
-  padding-top: var(--legacy-space-6);
-}
-
 /* ---------- Tag pills & URL import ---------- */
 
 .tag-pill {
@@ -723,200 +716,6 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
 }
 
 .import-box .import-actions .hint { flex: 1; }
-
-/* ---------- Recipe detail ---------- */
-
-.detail-hero {
-  display: grid;
-  grid-template-columns: minmax(280px, 420px) 1fr;
-  gap: var(--legacy-space-32);
-  margin-bottom: var(--legacy-space-32);
-  align-items: start;
-}
-
-/*
- * The column beside the photo is spaced by what follows what, rather than by
- * a paragraph's default margins. Those put a blank line above the
- * description, so on a phone it sat twice the page's gap below the photo, and
- * on a wide screen its first line started below the top of the photo it is
- * beside. Now the column starts flush, whatever it opens with: the link back
- * to the original sits close under the description it belongs to, and the
- * chips keep the same distance from either that the cost keeps from them.
- */
-.detail-hero .recipe-description { margin: 0; }
-
-/* A description's paragraphs, a blank line apart where it was written, and
-   any single line break inside one kept as written. */
-.recipe-description p {
-  margin: 0;
-  white-space: pre-line;
-}
-
-.recipe-description p + p { margin-top: var(--legacy-space-12); }
-
-.detail-hero .chips { padding-top: 0; }
-
-.recipe-description + .recipe-source { margin-top: var(--legacy-space-8); }
-
-.recipe-description + .chips,
-.recipe-source + .chips { margin-top: var(--legacy-space-12); }
-
-/* The link back to the page a recipe was imported from, under its
-   description: one quiet line in the accent ink the hero's other links use,
-   underlined because it leaves the app. */
-.recipe-source {
-  margin: 0;
-  font-size: var(--legacy-text-sm);
-}
-
-.recipe-source a {
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-accent-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--legacy-line);
-  text-underline-offset: 3px;
-}
-
-.recipe-source a:hover { text-decoration-color: currentColor; }
-
-.detail-cols {
-  display: grid;
-  grid-template-columns: minmax(260px, 340px) 1fr;
-  gap: var(--legacy-space-32);
-  align-items: start;
-}
-
-.servings-stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  font-size: var(--legacy-text-sm);
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-ink-soft);
-  background: var(--legacy-surface-2);
-  border-radius: var(--legacy-radius-pill);
-  padding: var(--legacy-space-4) var(--legacy-space-8);
-}
-
-.servings-stepper button {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  color: var(--legacy-accent-ink);
-  font-size: var(--legacy-text-base);
-}
-
-.servings-stepper button:hover { background: var(--legacy-accent-soft); }
-
-/* Amounts and names as two columns shared by every row. The amount column is
-   as wide as the recipe's widest amount, so "½ teaspoon" neither runs into its
-   name nor pushes that one name out of line with the rest, as it did when each
-   row was laid out on its own and a long amount was squeezed to the column's
-   minimum. Each row takes the list's columns as its own; a browser without
-   subgrid reads the first template instead and lays each row out alone -
-   every amount still clear of its name, only not lined up. */
-.ingredient-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: minmax(64px, max-content) minmax(0, 1fr);
-  column-gap: var(--legacy-space-10);
-}
-
-.ingredient-list li {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: minmax(64px, max-content) minmax(0, 1fr);
-  grid-template-columns: subgrid;
-  column-gap: var(--legacy-space-10);
-  padding: var(--legacy-space-8) 0;
-  border-bottom: 1px dashed var(--legacy-line);
-}
-
-/* The name and its price share the second column, row by row, rather than
-   the price having a column of its own: that would be as wide as the widest
-   price on every row, and the names are what the narrow panel is short of. */
-.ingredient-list .ingredient {
-  display: flex;
-  gap: var(--legacy-space-10);
-  min-width: 0;
-}
-
-.ingredient-list li.empty-note { display: block; }
-
-.ingredient-list li:last-child { border-bottom: none; }
-
-/* The ingredient a grocery line was followed here for, or the nutrition line a
-   "Needs a look" line was. Tinted and marked down the edge rather than
-   recoloured, so it is findable at a glance in a long list while still reading
-   as a row like the rest. The negative margins pay the padding back, so the
-   amounts stay in one column - on both sides, so a price or a button at the
-   end of the row has the same room inside the tint as the amount at its
-   start, rather than sitting against its edge. */
-.ingredient-list li.highlighted,
-.nutrition-lines li.highlighted {
-  background: var(--legacy-accent-soft);
-  box-shadow: inset 3px 0 0 var(--legacy-accent);
-  border-radius: var(--legacy-radius-sm);
-  padding-inline: var(--legacy-space-10);
-  margin-inline: calc(-1 * var(--legacy-space-10));
-  /* Clear of the sticky topbar. RecipeDetailPage reads this back to decide
-     whether a row needs scrolling to at all. */
-  scroll-margin-top: var(--legacy-topbar-clearance);
-}
-
-/* The tinted pill is its own edge, so the dashed rules that would run into it
-   are dropped - the row's own, and the one above it. Browsers without :has keep
-   that upper line, which is the same list with one faint rule more. */
-.ingredient-list li.highlighted,
-.ingredient-list li:has(+ li.highlighted),
-.nutrition-lines li.highlighted,
-.nutrition-lines li:has(+ li.highlighted) {
-  border-bottom-color: transparent;
-}
-
-/* Focused only because the app moved the cook here, never by tabbing. The
-   highlight is already the marker; a ring on top of it would be noise. */
-.ingredient-list li.highlighted:focus,
-.nutrition-lines li.highlighted:focus { outline: none; }
-
-.ingredient-list .qty {
-  font-weight: var(--legacy-weight-bold);
-  color: var(--legacy-accent-ink);
-  white-space: nowrap;
-}
-
-.steps {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-}
-
-.steps li {
-  counter-increment: step;
-  display: flex;
-  gap: var(--legacy-space-16);
-  padding: var(--legacy-space-10) 0;
-}
-
-.steps li::before {
-  content: counter(step);
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--legacy-accent-soft);
-  color: var(--legacy-accent-ink);
-  font-weight: var(--legacy-weight-bold);
-  font-size: var(--legacy-text-md);
-  display: grid;
-  place-items: center;
-  margin-top: 1px;
-}
 
 /* ---------- Cook mode ---------- */
 
@@ -2926,7 +2725,6 @@ body.has-install-hint .page {
 }
 
 .grocery-section h2 .count,
-.fold-section summary .count,
 .stocked-section summary .count {
   font-family: var(--legacy-font-body);
   font-size: var(--legacy-text-sm);
@@ -2935,7 +2733,6 @@ body.has-install-hint .page {
 }
 
 /* A <details>, so the summary has to carry the h2 look itself. */
-.fold-section summary,
 .stocked-section summary {
   font-family: var(--legacy-font-display);
   font-size: var(--legacy-text-xl);
@@ -2949,13 +2746,11 @@ body.has-install-hint .page {
   list-style: none;
 }
 
-.fold-section summary::-webkit-details-marker,
 .stocked-section summary::-webkit-details-marker { display: none; }
 
 /* Its own chevron, drawn after the count rather than in the default marker
    slot, so the heading starts on the same left edge as the sections above and
    below it instead of sitting indented from them. */
-.fold-section summary::after,
 .stocked-section summary::after {
   content: "";
   align-self: center;
@@ -2967,21 +2762,14 @@ body.has-install-hint .page {
   transition: transform var(--legacy-transition);
 }
 
-.fold-section[open] summary,
 .stocked-section[open] summary {
   color: inherit;
   margin-bottom: var(--legacy-space-10);
 }
 
-.fold-section[open] summary::after,
 .stocked-section[open] summary::after {
   transform: translateY(2px) rotate(-135deg);
 }
-
-/* A fold of its own, such as a recipe's nutrition breakdown. The same fold
-   as the pantry section on the grocery page, so a reader who has met one
-   has met the other. */
-.fold-section { margin-bottom: var(--legacy-space-24); }
 
 .section-note {
   margin: 0 0 var(--legacy-space-12);
@@ -3513,20 +3301,6 @@ body.has-install-hint .page {
   text-align: right;
 }
 
-/* Beside the name when there is room, and under it, flush with it, when there
-   is not. Kept whole rather than breaking after the name's last word, but able
-   to wrap where the name column is narrower than the tag itself, rather than
-   holding the name that wide and pushing the price out of the panel. */
-.ingredient-list .name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: var(--legacy-space-8);
-  min-width: 0;
-}
-
-.ingredient-list .issue-tag { text-align: left; }
-
 /* The row itself carries the tag when there is no price column to. */
 .grocery-item > .issue-tag { margin-top: var(--legacy-space-4); text-align: left; }
 
@@ -3696,136 +3470,10 @@ body.has-install-hint .page {
 
 /* ---------- Recipe cost ---------- */
 
-/* Under the chips in the hero: the total, then what it covers, in one line
-   that wraps as one. */
-.recipe-cost {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--legacy-space-4) var(--legacy-space-12);
-  margin: var(--legacy-space-12) 0 0;
-}
-
-.recipe-cost .total { font-weight: var(--legacy-weight-semibold); }
-
-.recipe-cost .per-serving { font-weight: var(--legacy-weight-medium); }
-
-.recipe-cost .coverage { font-size: var(--legacy-text-sm); color: var(--legacy-muted); }
-
-/* What a line costs, at the end of the ingredient row. */
-.ingredient-list .line-cost {
-  margin-left: auto;
-  font-size: var(--legacy-text-sm);
-  color: var(--legacy-muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.ingredient-list .line-cost .whole { font-size: var(--legacy-text-2xs); }
-
-/* A button, since it opens the product the line was priced as. */
-.ingredient-list button.line-cost:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--legacy-line);
-  text-underline-offset: 3px;
-}
-
-/* Nothing priced it: the accent ink of the row tags, and still the way in. */
-.ingredient-list .line-cost.unmatched {
-  font-size: var(--legacy-text-2xs);
-  font-weight: var(--legacy-weight-bold);
-  color: var(--legacy-accent-ink);
-}
-
 /* Words of the shopper's own, above the grocery list's alternatives. */
 .alternatives-search { padding: var(--legacy-space-10) var(--legacy-space-16); }
 
 .alternatives-search input { width: 100%; }
-
-/* Nutrition per serving, under the cost: the same kind of line, answering the
-   same kind of question about the same recipe. */
-.recipe-nutrition {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--legacy-space-4) var(--legacy-space-12);
-  margin: var(--legacy-space-8) 0 0;
-}
-
-.recipe-nutrition .kcal { font-weight: var(--legacy-weight-semibold); }
-
-.recipe-nutrition .macros { font-weight: var(--legacy-weight-medium); }
-
-.recipe-nutrition .coverage { font-size: var(--legacy-text-sm); color: var(--legacy-muted); }
-
-/* Unavailable is something to fix rather than a failure, so it takes the
-   accent ink the row tags use rather than the danger colour. */
-.recipe-nutrition.doubtful .kcal { color: var(--legacy-accent-ink); }
-
-.recipe-nutrition .explain {
-  font-size: var(--legacy-text-sm);
-  font-weight: var(--legacy-weight-semibold);
-  color: var(--legacy-accent-ink);
-  text-decoration: underline;
-  text-decoration-color: var(--legacy-line);
-  text-underline-offset: 3px;
-}
-
-/* Below the ingredients and steps, where it is out of the cook's way. The
-   scroll margin is the highlighted ingredient's: the header it clears is the
-   same one. */
-.nutrition-section {
-  margin-top: var(--legacy-space-32);
-  scroll-margin-top: var(--legacy-topbar-clearance);
-}
-
-/* The count stays one phrase beside the heading, however narrow the page. */
-.nutrition-section summary .count { white-space: nowrap; }
-
-.nutrition-lines {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.nutrition-lines li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--legacy-space-4) var(--legacy-space-16);
-  padding: var(--legacy-space-10) 0;
-  border-bottom: 1px dashed var(--legacy-line);
-}
-
-.nutrition-lines li:last-child { border-bottom: none; }
-
-.nutrition-lines .what {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-2);
-  min-width: 0;
-}
-
-.nutrition-lines .name { font-weight: var(--legacy-weight-semibold); overflow-wrap: anywhere; }
-
-/* Which food it was counted as: the only way to see a wrong one. */
-.nutrition-lines .food { font-size: var(--legacy-text-sm); color: var(--legacy-muted); overflow-wrap: anywhere; }
-
-.nutrition-lines .chosen-by { color: var(--legacy-green-ink); }
-
-.nutrition-lines .figures {
-  font-size: var(--legacy-text-sm);
-  color: var(--legacy-muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.nutrition-lines .fix {
-  display: flex;
-  gap: var(--legacy-space-8);
-  justify-content: flex-end;
-}
 
 /* A food to choose, in the picker. The recipe picker's row, with the figure
    that tells two similar descriptions apart at the end of it. */
@@ -3940,10 +3588,19 @@ body.has-install-hint .page {
     gap: var(--legacy-space-12);
   }
 
+  /* Named, so a part that runs edge to edge (the recipe page's photo and
+     cards) gives back exactly this padding, inset and all; on the root, so a
+     popup drawn outside the page (the recipe page's Add to plan chooser) can
+     keep to it too. */
+  :root {
+    --legacy-page-gutter-left: max(var(--legacy-space-16), env(safe-area-inset-left));
+    --legacy-page-gutter-right: max(var(--legacy-space-16), env(safe-area-inset-right));
+  }
+
   .page {
     padding-top: var(--legacy-space-24);
-    padding-left: max(var(--legacy-space-16), env(safe-area-inset-left));
-    padding-right: max(var(--legacy-space-16), env(safe-area-inset-right));
+    padding-left: var(--legacy-page-gutter-left);
+    padding-right: var(--legacy-page-gutter-right);
     /* Clear of the tab bar, which floats over the end of the page. */
     padding-bottom: calc(var(--legacy-space-64) + var(--legacy-tabbar));
   }
@@ -4015,10 +3672,6 @@ body.has-install-hint .page {
      rather than tight against the bottom of the card. */
   .plan-entry-meta { min-height: 32px; }
 
-  .servings-stepper { padding: var(--legacy-space-4) var(--legacy-space-6); }
-
-  .servings-stepper button { width: 32px; height: 32px; }
-
   .plan-entry .menu-btn {
     padding: var(--legacy-space-8) var(--legacy-space-10);
     font-size: var(--legacy-text-lg);
@@ -4048,29 +3701,6 @@ body.has-install-hint .page {
     align-items: center;
     min-height: var(--legacy-tap);
   }
-
-  /* --------------------------------------------------------- recipes --- */
-
-  /* The food takes the whole line, and what it counts and the way to fix it
-     share the one under it. */
-  .nutrition-lines li { grid-template-columns: minmax(0, 1fr) auto; }
-
-  .nutrition-lines .what { grid-column: 1 / -1; }
-
-  .nutrition-lines .figures { text-align: left; }
-
-  /* The price opens its product, so it needs more to hit than its text. */
-  .ingredient-list .line-cost { padding-block: var(--legacy-space-6); }
-
-  /* ----------------------------------------------------------- detail --- */
-
-  .detail-hero, .detail-cols { grid-template-columns: 1fr; }
-
-  .detail-hero { gap: var(--legacy-space-16); margin-bottom: var(--legacy-space-24); }
-
-  .detail-cols { gap: var(--legacy-space-16); }
-
-  .steps li { gap: var(--legacy-space-12); }
 
   /* -------------------------------------------------------- cook mode --- */
 

@@ -53,6 +53,17 @@ describe("layout", () => {
     expect(out).toMatch(new RegExp(`@media ${query}\\s*\\{\\s*\\.phone\\\\:flex-col\\s*\\{`));
   });
 
+  it("names the recipe header's wide shape once, as a container size", async () => {
+    // Where the column beside the photo holds the actions in one row and the
+    // cards in two readable halves: measured on the header, not the window.
+    const compiler = await compile(appCss, {
+      base: resolve(process.cwd(), "src"),
+      onDependency: () => {},
+    });
+    const out = compiler.build(["@wide-header:flex"]);
+    expect(out).toMatch(/@container \(width >= 54rem\)\s*\{\s*\.\\@wide-header\\:flex\s*\{/);
+  });
+
   it("builds the query the stylesheet is written in", () => {
     expect(css).toContain(`@media ${below(PHONE)}`);
   });

@@ -28,17 +28,32 @@ export function DescriptionParagraphs({ text, className }: { text: string; class
 /**
  * A recipe's photo, or a placeholder where it has none. The caller sizes it;
  * either way it fills that box, the photo cropped rather than squashed.
+ *
+ * With `capToFile` the photo is never wider than the file it was saved as,
+ * centred in its box: a small photo stretched edge to edge is a blur. That
+ * width is the file's, read once it loads, so it is no design value.
  */
 export function RecipePhoto({
   recipe,
   className,
+  capToFile = false,
 }: {
   recipe: Pick<RecipeSummary, "image_filename" | "title">;
   className?: string;
+  capToFile?: boolean;
 }) {
+  const [fileWidth, setFileWidth] = useState<number | null>(null);
   const url = imageUrl(recipe.image_filename);
   if (url) {
-    return <img className={cn("block w-full bg-muted object-cover", className)} src={url} alt={recipe.title} />;
+    return (
+      <img
+        className={cn("block w-full bg-muted object-cover", capToFile && "mx-auto", className)}
+        style={capToFile && fileWidth ? { maxWidth: `${fileWidth}px` } : undefined}
+        onLoad={capToFile ? (e) => setFileWidth(e.currentTarget.naturalWidth || null) : undefined}
+        src={url}
+        alt={recipe.title}
+      />
+    );
   }
   // An illustration standing in for a photo, not text: decorative, and sized
   // to the box rather than to the type scale.

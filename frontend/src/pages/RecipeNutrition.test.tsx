@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FoodChoice, NutritionLine, RecipeNutrition } from "../api";
@@ -92,9 +92,15 @@ function withNutrition(answer: RecipeNutrition | (() => RecipeNutrition), extra:
   });
 }
 
+/** The nutrition breakdown's fold, found by its summary. */
+function breakdown(): HTMLElement | null {
+  return screen.queryByText("Nutrition breakdown")?.closest("details") ?? null;
+}
+
 /** An ingredient's row in the nutrition breakdown, not the ingredient list. */
 function breakdownRow(name: string): HTMLElement {
-  return screen.getByText(name, { selector: ".nutrition-lines .name" }).closest<HTMLElement>("li")!;
+  const list = screen.getByRole("list", { name: "Nutrition breakdown" });
+  return within(list).getByText(name).closest<HTMLElement>("li")!;
 }
 
 describe("RecipeDetailPage nutrition", () => {
@@ -102,21 +108,25 @@ describe("RecipeDetailPage nutrition", () => {
     withNutrition(nutrition({}));
     renderApp("/recipes/1");
 
-    expect(await screen.findByText("321 kcal a serving")).toBeInTheDocument();
-    expect(screen.getByText("11 g protein · 18 g fat · 32 g carbs · 1 mg sodium")).toBeInTheDocument();
+    expect(await screen.findByText("Per serving")).toBeInTheDocument();
+    expect(screen.getByText("321 kcal")).toBeInTheDocument();
     // Salt to taste is not counted, and the figure says so.
-    expect(screen.getByText("not counting 1 ingredient")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "11 g protein · 18 g fat · 32 g carbs · 1 mg sodium. Salt has no amount, so it is not counted.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("keeps a complete breakdown folded until it is asked for", async () => {
     withNutrition(nutrition({}));
     const { user } = renderApp("/recipes/1");
-    await screen.findByText("321 kcal a serving");
+    await screen.findByText("321 kcal");
 
-    const section = document.querySelector("#nutrition")!;
+    const section = breakdown()!;
     expect(section).not.toHaveAttribute("open");
 
-    await user.click(screen.getByRole("button", { name: "How it’s counted" }));
+    await user.click(screen.getByRole("button", { name: "Breakdown" }));
 
     expect(section).toHaveAttribute("open");
     // A complete figure can still be the wrong food, which only the row shows.
@@ -129,14 +139,15 @@ describe("RecipeDetailPage nutrition", () => {
     renderApp("/recipes/1");
 
     expect(await screen.findByText("Nutrition unavailable")).toBeInTheDocument();
-    expect(screen.getByText("1 of 2 ingredients can't be counted")).toBeInTheDocument();
-    expect(screen.queryByText(/kcal a serving/)).not.toBeInTheDocument();
+    expect(screen.getByText("1 of 2 ingredients can't be counted.")).toBeInTheDocument();
+    expect(screen.queryByText(/^[\d,]+ kcal$/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "See why" })).toBeInTheDocument();
 
     // Open by itself: the reasons are what the reader needs next.
-    expect(document.querySelector("#nutrition")).toHaveAttribute("open");
+    expect(breakdown()).toHaveAttribute("open");
     const almond = breakdownRow("almond flour");
     expect(within(almond).getByText("No food chosen")).toBeInTheDocument();
-    expect(within(almond).getByText("no food chosen")).toHaveClass("issue-tag");
+    expect(within(almond).getByText("no food chosen")).toBeInTheDocument();
     expect(within(breakdownRow("all-purpose flour")).getByText("125 g · 455 kcal")).toBeInTheDocument();
     expect(screen.getByText(/leaves them to taste: salt, to taste\./)).toBeInTheDocument();
   });
@@ -145,7 +156,7 @@ describe("RecipeDetailPage nutrition", () => {
     withNutrition(nutrition({ servings: null, per_serving: null }));
     renderApp("/recipes/1");
 
-    expect(await screen.findByText("the recipe doesn't say how many it serves")).toBeInTheDocument();
+    expect(await screen.findByText("The recipe doesn't say how many it serves.")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Add the servings" })).toHaveAttribute(
       "href",
       "/recipes/1/edit",
@@ -176,7 +187,7 @@ describe("RecipeDetailPage nutrition", () => {
       key: "almond-flour",
       fdc_id: 170567,
     });
-    expect(await screen.findByText("321 kcal a serving")).toBeInTheDocument();
+    expect(await screen.findByText("321 kcal")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
@@ -257,11 +268,16 @@ describe("RecipeDetailPage nutrition", () => {
       key: "almond-flour",
       fdc_id: null,
     });
-    expect(await screen.findByText("321 kcal a serving")).toBeInTheDocument();
+    expect(await screen.findByText("321 kcal")).toBeInTheDocument();
     // The salt to taste and the one left out.
-    expect(screen.getByText("not counting 2 ingredients")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "11 g protein · 18 g fat · 32 g carbs · 1 mg sodium. " +
+          "Not counted: salt (no amount), almond flour (left out).",
+      ),
+    ).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "How it’s counted" }));
+    await user.click(screen.getByRole("button", { name: "Breakdown" }));
     const row = breakdownRow("almond flour");
     expect(within(row).getByText(/Not counted/)).toBeInTheDocument();
     await user.click(within(row).getByRole("button", { name: "Count it" }));
@@ -281,8 +297,8 @@ describe("RecipeDetailPage nutrition", () => {
     // The chosen food comes back second, and must not be listed twice.
     withNutrition(nutrition({}), { "GET /api/nutrition/foods": [BLANCHED, ALMONDS] });
     const { user } = renderApp("/recipes/1");
-    await screen.findByText("321 kcal a serving");
-    await user.click(screen.getByRole("button", { name: "How it’s counted" }));
+    await screen.findByText("321 kcal");
+    await user.click(screen.getByRole("button", { name: "Breakdown" }));
 
     await user.click(within(breakdownRow("almond flour")).getByRole("button", { name: "Change food" }));
     const dialog = await screen.findByRole("dialog");
@@ -297,8 +313,8 @@ describe("RecipeDetailPage nutrition", () => {
   it("goes back to the default food", async () => {
     const backend = withNutrition(nutrition({}), { "DELETE /api/nutrition/match": undefined });
     const { user } = renderApp("/recipes/1");
-    await screen.findByText("321 kcal a serving");
-    await user.click(screen.getByRole("button", { name: "How it’s counted" }));
+    await screen.findByText("321 kcal");
+    await user.click(screen.getByRole("button", { name: "Breakdown" }));
 
     await user.click(within(breakdownRow("almond flour")).getByRole("button", { name: "Use default" }));
 
@@ -330,9 +346,11 @@ describe("RecipeDetailPage nutrition", () => {
   describe("arriving from the recipes page's “Needs a look”", () => {
     /** Put the breakdown's rows `top` pixels down, under an 88px header. */
     function layoutRowsAt(top: number) {
+      // Every other property reads as unset, as the role queries ask for some.
       vi.spyOn(window, "getComputedStyle").mockReturnValue({
         scrollMarginTop: "88px",
-      } as CSSStyleDeclaration);
+        getPropertyValue: () => "",
+      } as unknown as CSSStyleDeclaration);
       vi.spyOn(HTMLLIElement.prototype, "getBoundingClientRect").mockReturnValue({
         top,
         bottom: top + 40,
@@ -346,15 +364,31 @@ describe("RecipeDetailPage nutrition", () => {
       const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
       withNutrition(nutrition({}));
       renderApp("/recipes/1?nutrition=11");
-      await screen.findByText("321 kcal a serving");
+      await screen.findByText("321 kcal");
 
-      expect(document.querySelector("#nutrition")).toHaveAttribute("open");
+      expect(breakdown()).toHaveAttribute("open");
       const row = breakdownRow("almond flour");
-      expect(row).toHaveClass("highlighted");
       expect(row).toHaveAttribute("aria-current", "true");
-      expect(breakdownRow("all-purpose flour")).not.toHaveClass("highlighted");
+      expect(breakdownRow("all-purpose flour")).not.toHaveAttribute("aria-current");
       expect(scrollIntoView.mock.instances).toEqual([row]);
       expect(row).toHaveFocus();
+    });
+
+    it("waits for the plan before it scrolls, since the plan mark sits above", async () => {
+      layoutRowsAt(2_000);
+      const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+      let answer: (value: unknown) => void = () => {};
+      const plan = new Promise((resolve) => (answer = resolve));
+      withNutrition(nutrition({}), { "GET /api/meal-plan": () => plan });
+      renderApp("/recipes/1?nutrition=11");
+      await screen.findByText("321 kcal");
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      answer([]);
+
+      await waitFor(() =>
+        expect(scrollIntoView.mock.instances).toEqual([breakdownRow("almond flour")]),
+      );
     });
 
     it("marks the line in the breakdown, not the ingredient list", async () => {
@@ -362,19 +396,20 @@ describe("RecipeDetailPage nutrition", () => {
       renderApp("/recipes/1?nutrition=11");
       await screen.findByText("Nutrition unavailable");
 
-      const listed = screen.getByText("almond flour", { selector: ".ingredient-list span" });
-      expect(listed.closest("li")).not.toHaveClass("highlighted");
-      expect(breakdownRow("almond flour")).toHaveClass("highlighted");
+      const ingredients = screen.getByRole("list", { name: "Ingredients" });
+      const listed = within(ingredients).getByText("almond flour");
+      expect(listed.closest("li")).not.toHaveAttribute("aria-current");
+      expect(breakdownRow("almond flour")).toHaveAttribute("aria-current", "true");
     });
 
     it("can still be folded away once it has been read", async () => {
       withNutrition(nutrition({}));
       const { user } = renderApp("/recipes/1?nutrition=11");
-      await screen.findByText("321 kcal a serving");
+      await screen.findByText("321 kcal");
 
       await user.click(screen.getByText("Nutrition breakdown"));
 
-      expect(document.querySelector("#nutrition")).not.toHaveAttribute("open");
+      expect(breakdown()).not.toHaveAttribute("open");
     });
   });
 
@@ -383,8 +418,8 @@ describe("RecipeDetailPage nutrition", () => {
     renderApp("/recipes/1");
     await screen.findByRole("heading", { name: "Almond cake" });
 
-    expect(screen.queryByText(/Nutrition|kcal/)).not.toBeInTheDocument();
-    expect(document.querySelector("#nutrition")).toBeNull();
+    expect(screen.queryByText(/Nutrition|kcal|Per serving/)).not.toBeInTheDocument();
+    expect(breakdown()).toBeNull();
   });
 
   it("links each name in the breakdown to its ingredient's page", async () => {
@@ -392,8 +427,8 @@ describe("RecipeDetailPage nutrition", () => {
     renderApp("/recipes/1");
     await screen.findByText("Nutrition unavailable");
 
-    const breakdown = document.querySelector<HTMLElement>(".nutrition-lines")!;
-    expect(within(breakdown).getByRole("link", { name: "almond flour" })).toHaveAttribute(
+    const lines = screen.getByRole("list", { name: "Nutrition breakdown" });
+    expect(within(lines).getByRole("link", { name: "almond flour" })).toHaveAttribute(
       "href",
       "/ingredients/almond-flour",
     );

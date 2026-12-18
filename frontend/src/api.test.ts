@@ -22,6 +22,18 @@ function lastInit(fetchMock: ReturnType<typeof stubFetch>): RequestInit {
   return fetchMock.mock.calls.at(-1)![1]!;
 }
 
+describe("duplicateRecipe", () => {
+  it("posts to the recipe's duplicate path and returns the copy", async () => {
+    const fetchMock = stubFetch(() => jsonResponse(recipe({ id: 8 }), 201, "Created"));
+
+    const copy = await api.duplicateRecipe(7);
+
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe("/api/recipes/7/duplicate");
+    expect(lastInit(fetchMock).method).toBe("POST");
+    expect(copy.id).toBe(8);
+  });
+});
+
 describe("request", () => {
   it("sends JSON bodies with a JSON content type", async () => {
     const fetchMock = stubFetch(() => jsonResponse(recipe()));

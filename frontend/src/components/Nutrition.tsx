@@ -1,4 +1,5 @@
-import { Badge, Button, Dialog, Input } from "@rudehn/ui";
+import { Badge, Button, Dialog, Input, TextLink, cn } from "@rudehn/ui";
+import { ChevronDown } from "lucide-react";
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link } from "react-router-dom";
 
@@ -13,6 +14,7 @@ import { ISSUE_LABELS } from "../issues";
 import { useDebounced } from "../useDebounced";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
+import { MARKED_ROW } from "./detail/styles";
 import { InlineResults } from "./InlineResults";
 
 /** The reasons whose fix is editing the recipe line rather than choosing a food. */
@@ -21,6 +23,9 @@ const RECIPE_SIDE: ReadonlySet<NutritionIssue> = new Set<NutritionIssue>([
   "no_amount",
   "check_line",
 ]);
+
+/** A note in the breakdown: muted, and a reading width wide. */
+const NOTE = "m-0 mb-3 max-w-prose text-sm text-muted-foreground";
 
 /** How many other recipes are named before the rest are counted instead. */
 const NAMED_RECIPES = 3;
@@ -32,63 +37,6 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 function unmeasured(nutrition: RecipeNutrition): NutritionLine[] {
   return nutrition.lines.filter((line) => !line.measured);
-}
-
-/**
- * Nutrition per serving, under the cost in the recipe's header.
- *
- * Either the whole figure or none of it. A recipe with one ingredient that
- * cannot be counted does not show a smaller number with a footnote: calories
- * short by the butter are not roughly right, they are wrong in the way that
- * looks right. So the line says it is unavailable and how much is in the way,
- * and "See why" opens the breakdown where each reason is.
- */
-export function NutritionStatus({
-  nutrition,
-  onExplain,
-}: {
-  nutrition: RecipeNutrition;
-  onExplain: () => void;
-}) {
-  // Nothing measured at all - an empty recipe, or one made only of things to
-  // taste - has nothing to say, rather than a figure of zero.
-  if (nutrition.total_lines === 0) return null;
-
-  const figure = nutrition.per_serving;
-  // Left to taste, or left out by a person: either way not in the figure.
-  const notCounted = nutrition.lines.filter((line) => !line.measured || line.skipped).length;
-  if (figure) {
-    return (
-      <p className="recipe-nutrition">
-        <span className="kcal">{whole(figure.kcal)} kcal a serving</span>
-        <span className="macros">
-          {whole(figure.protein_g)} g protein · {whole(figure.fat_g)} g fat ·{" "}
-          {whole(figure.carbs_g)} g carbs · {whole(figure.sodium_mg)} mg sodium
-        </span>
-        {notCounted > 0 && (
-          <span className="coverage">not counting {plural(notCounted, "ingredient")}</span>
-        )}
-        <button type="button" className="explain" onClick={onExplain}>
-          How it&rsquo;s counted
-        </button>
-      </p>
-    );
-  }
-
-  const blocked = nutrition.total_lines - nutrition.counted;
-  return (
-    <p className="recipe-nutrition doubtful">
-      <span className="kcal">Nutrition unavailable</span>
-      <span className="coverage">
-        {blocked > 0
-          ? `${blocked} of ${plural(nutrition.total_lines, "ingredient")} can't be counted`
-          : "the recipe doesn't say how many it serves"}
-      </span>
-      <button type="button" className="explain" onClick={onExplain}>
-        See why
-      </button>
-    </p>
-  );
 }
 
 /**
@@ -129,66 +77,94 @@ export function NutritionBreakdown({
 
   return (
     <details
-      className="fold-section nutrition-section"
+      // Clear of the sticky header when the per-serving card scrolls to it.
+      className="group mb-8 scroll-mt-(--legacy-topbar-clearance) phone:mb-6"
       id="nutrition"
       ref={sectionRef}
       open={open}
       onToggle={(e) => onToggle(e.currentTarget.open)}
     >
-      <summary>
+      <summary
+        className={cn(
+          "flex cursor-pointer list-none items-center gap-2.5 text-lg font-semibold tracking-tight",
+          "text-muted-foreground group-open:mb-3 group-open:text-foreground",
+          "[&::-webkit-details-marker]:hidden",
+        )}
+      >
         Nutrition breakdown
-        <span className="count">
+        {/* One phrase beside the heading, however narrow the page. */}
+        <span className="text-sm font-medium whitespace-nowrap text-muted-foreground">
           {blocked > 0 ? `${blocked} to fix` : nutrition.servings ? "all counted" : "needs servings"}
         </span>
+        <ChevronDown
+          aria-hidden="true"
+          className="size-4 shrink-0 transition-transform group-open:rotate-180"
+        />
       </summary>
-      <p className="section-note">
+      <p className={NOTE}>
         Each ingredient is weighed and counted as a USDA food. A food chosen here holds for every
         recipe that uses the ingredient, and one that doesn&rsquo;t matter to the figure, like a
         garnish, can be left out. An amount that can&rsquo;t be weighed - a can, a bunch - is fixed by
         editing the recipe to give a weight.
       </p>
       {!nutrition.servings && (
-        <p className="section-note">
+        <p className={NOTE}>
           The recipe doesn&rsquo;t say how many it serves, so there is nothing to divide by.{" "}
-          <Link to={`/recipes/${recipeId}/edit`}>Add the servings</Link>.
+          <TextLink render={<Link to={`/recipes/${recipeId}/edit`} />}>Add the servings</TextLink>.
         </p>
       )}
-      <ul className="nutrition-lines">
+      <ul aria-label="Nutrition breakdown" className="m-0 list-none p-0">
         {measured.map((line) => {
           const recipeSide = line.issue !== null && RECIPE_SIDE.has(line.issue);
           const isMarked = String(line.ingredient_id) === marked;
-          const classes = [line.issue && "doubtful", isMarked && "highlighted"].filter(Boolean);
           return (
             <li
               key={line.ingredient_id}
-              className={classes.join(" ") || undefined}
+              className={cn(
+                // The food takes the whole line on a phone, and what it counts
+                // and the way to fix it share the one under it.
+                "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-4 gap-y-1",
+                "border-t border-border py-2.5 phone:grid-cols-[minmax(0,1fr)_auto]",
+                // The ingredient list's mark, for the line a "Needs a look"
+                // link was followed here for.
+                isMarked && MARKED_ROW,
+              )}
               ref={isMarked ? markedRef : undefined}
               // Not in the tab order - the row is not a control. It takes
               // focus only because the app sent the reader to it.
               tabIndex={isMarked ? -1 : undefined}
               aria-current={isMarked ? "true" : undefined}
             >
-              <span className="what">
+              <span className="flex min-w-0 flex-col gap-0.5 phone:col-span-full">
                 {line.ingredient_key ? (
-                  <Link className="name" to={`/ingredients/${line.ingredient_key}`}>
+                  <TextLink
+                    className="font-semibold wrap-anywhere"
+                    render={<Link to={`/ingredients/${line.ingredient_key}`} />}
+                  >
                     {line.name}
-                  </Link>
+                  </TextLink>
                 ) : (
-                  <span className="name">{line.name}</span>
+                  <span className="font-semibold wrap-anywhere text-foreground">{line.name}</span>
                 )}
-                <span className="food">
+                {/* Which food it was counted as: the only way to see a wrong one. */}
+                <span className="text-sm wrap-anywhere text-muted-foreground">
                   {line.skipped ? "Not counted" : line.food ? line.food.description : "No food chosen"}
-                  {line.hand_picked && <span className="chosen-by"> · your choice</span>}
+                  {line.hand_picked && <span className="text-success-text"> · your choice</span>}
                 </span>
               </span>
-              <span className="figures">
+              <span
+                className={cn(
+                  "text-right text-sm whitespace-nowrap text-muted-foreground tabular-nums",
+                  "phone:text-left",
+                )}
+              >
                 {line.skipped ? null : line.nutrients && line.grams !== null ? (
                   `${whole(line.grams)} g · ${whole(line.nutrients.kcal)} kcal`
                 ) : (
-                  <span className="issue-tag">{ISSUE_LABELS[line.issue ?? "no_food"]}</span>
+                  <Badge variant="warning">{ISSUE_LABELS[line.issue ?? "no_food"]}</Badge>
                 )}
               </span>
-              <span className="fix">
+              <span className="flex justify-end gap-2">
                 {line.skipped ? (
                   <Button variant="outline" size="sm" onClick={() => onForget(line)}>
                     Count it
@@ -217,7 +193,7 @@ export function NutritionBreakdown({
         })}
       </ul>
       {toTaste.length > 0 && (
-        <p className="section-note">
+        <p className={cn(NOTE, "mt-3")}>
           Not counted, since the recipe leaves them to taste:{" "}
           {toTaste.map((line) => line.name).join(", ")}.
         </p>

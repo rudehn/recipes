@@ -177,12 +177,23 @@ describe("the phone's edges", () => {
     const phone = mediaBlock(below(PHONE));
     // The top bar and the page are the two elements that span the full width,
     // so in landscape on a notched phone they are the two that run under it.
-    for (const selector of [".topbar-inner", ".page"]) {
-      const rule = new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`).exec(phone);
+    const ruleOf = (selector: string) => {
+      const name = selector.replace(".", "\\.");
+      const rule = new RegExp(`(?:^|[\\s}])${name}\\s*\\{([^}]*)\\}`).exec(phone);
       expect(rule, `the phone block has no ${selector} rule`).not.toBeNull();
-      expect(rule![1]).toContain("env(safe-area-inset-left)");
-      expect(rule![1]).toContain("env(safe-area-inset-right)");
-    }
+      return rule![1];
+    };
+    const bar = ruleOf(".topbar-inner");
+    expect(bar).toContain("env(safe-area-inset-left)");
+    expect(bar).toContain("env(safe-area-inset-right)");
+    // The page's padding is named on the root, so a popup drawn outside the
+    // page can keep to it too; the names carry the insets.
+    const page = ruleOf(".page");
+    expect(page).toMatch(/padding-left:\s*var\(--legacy-page-gutter-left\)/);
+    expect(page).toMatch(/padding-right:\s*var\(--legacy-page-gutter-right\)/);
+    const root = ruleOf(":root");
+    expect(root).toMatch(/--legacy-page-gutter-left:[^;]*env\(safe-area-inset-left\)/);
+    expect(root).toMatch(/--legacy-page-gutter-right:[^;]*env\(safe-area-inset-right\)/);
   });
 
   it("keeps the tab bar clear of the home indicator", () => {
@@ -217,21 +228,6 @@ describe("the phone's edges", () => {
 describe("Needs a look's recipe cards", () => {
   it("has no rule left for Needs a look's recipe cards", () => {
     expect(classNamesIn(css).filter((name) => name.startsWith("attention-"))).toEqual([]);
-  });
-});
-
-/**
- * A recipe's amounts and names, which jsdom lays out no more than it does
- * anything else. Laid out one row at a time, a long amount ("½ teaspoon") was
- * squeezed to the column's minimum and ran into its name - found in real
- * recipes, and only visible in a browser. What is assertable is that the rows
- * still share the list's columns, which is what keeps the amount column as
- * wide as the widest amount.
- */
-describe("the ingredient list", () => {
-  it("gives every row the list's columns, so names start after the widest amount", () => {
-    expect(css).toMatch(/\.ingredient-list\s*\{[^}]*display:\s*grid/);
-    expect(css).toMatch(/\.ingredient-list li\s*\{[^}]*grid-template-columns:\s*subgrid/);
   });
 });
 
@@ -345,15 +341,11 @@ describe("the old banner rules", () => {
 });
 
 /**
- * A description is written in paragraphs and lines, so it is shown in them,
- * and the field it is written in grows with it - but only so far, or a long
- * one would push the rest of the form off the screen.
+ * A description is written in a field that grows with it - but only so far,
+ * or a long one would push the rest of the form off the screen. How it is
+ * shown is RecipeDetailStyles.test.tsx's.
  */
 describe("a description", () => {
-  it("keeps the line breaks written inside a paragraph", () => {
-    expect(css).toMatch(/\.recipe-description p\s*\{[^}]*white-space:\s*pre-line/);
-  });
-
   it("is written in a field that stops growing and scrolls", () => {
     expect(css).toMatch(/\.description-input\s*\{[^}]*max-height/);
   });
@@ -372,8 +364,6 @@ describe("the topbar's clearance", () => {
 
   it("is what everything kept clear of the topbar uses", () => {
     for (const selector of [
-      /\.nutrition-lines li\.highlighted\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
-      /\.nutrition-section\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
       /\.agenda-day\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
       /\.picks-collapsed \.picks-dock\s*\{[^}]*top:\s*var\(--legacy-topbar-clearance\)/,
       /\.picks-collapsed \.picks-sheet\s*\{[^}]*max-height:\s*calc\(100vh - var\(--legacy-topbar-clearance\)/,

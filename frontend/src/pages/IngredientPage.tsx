@@ -9,7 +9,7 @@ import {
   TextLink,
   Textarea,
 } from "@rudehn/ui";
-import { ArrowLeft, ArrowRight, Carrot, Merge, Package, Pencil, RotateCw, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, Carrot, Merge, Package, Pencil, RotateCw, TriangleAlert, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
@@ -26,6 +26,7 @@ import {
   type Reread,
 } from "../api";
 import { CARD_COLUMN, CARD_LIST } from "../cardList";
+import { BackLink } from "../components/BackLink";
 import { LineFixer } from "../components/LineFixer";
 import { LoadFailure } from "../components/LoadError";
 import { MergeDialog, type Merged } from "../components/MergeDialog";
@@ -575,15 +576,10 @@ export default function IngredientPage() {
 
   return (
     <div className="flex flex-col">
-      {/* As tall as a control, so the arrow and its word are easy to hit; it
-          rises by the space above its text so the word, not the box, lines up. */}
-      <TextLink
-        className="-mt-3 mb-2 inline-flex min-h-(--control-height-comfortable) items-center gap-1.5 self-start text-sm font-medium no-underline hover:underline"
-        render={<Link to={back.to} />}
-      >
-        <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+      {/* Rises by the space above its text so the word, not the box, lines up. */}
+      <BackLink to={back.to} className="-mt-3 mb-2">
         {back.label}
-      </TextLink>
+      </BackLink>
 
       {(merged?.toKey === data.key || actions.page.error || actions.pantry.error || error) && (
         <div className="mb-4 flex flex-col gap-4">

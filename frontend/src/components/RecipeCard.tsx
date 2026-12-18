@@ -1,6 +1,6 @@
 import { Badge } from "@rudehn/ui";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 import type { RecipeSummary } from "../api";
 import { costLine, timeLine, type WeekMark } from "../recipeCards";
@@ -54,6 +54,8 @@ export function RecipeCard({
 }) {
   const time = timeLine(recipe);
   const cost = costLine(recipe.serving_cost);
+  // The recipe page's way back returns to this search, not to an empty list.
+  const { pathname, search } = useLocation();
 
   return (
     <article className="relative flex flex-col overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-sm transition-shadow duration-(--duration-base) hover:shadow-md has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring phone:flex-row phone:hover:shadow-sm">
@@ -69,6 +71,7 @@ export function RecipeCard({
         <h2 className="m-0 mb-0.5 line-clamp-3 font-sans text-base font-semibold tracking-normal text-pretty break-words text-foreground">
           <Link
             to={`/recipes/${recipe.id}`}
+            state={{ from: pathname + search }}
             onClick={onOpen}
             className="outline-none after:absolute after:inset-0 after:content-['']"
           >

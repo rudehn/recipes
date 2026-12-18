@@ -11,3 +11,10 @@
    Not a --breakpoint-phone: that compiles to an exclusive, rem-based query, so it would
    disagree with useMediaQuery at exactly 720px and whenever the text size is not 16px. */
 @custom-variant phone (@media (max-width: 720px));
+
+@theme {
+  /* The recipe page header's wide shape, as @wide-header: - one column beside the photo
+     holding the title, the actions in one row and the cards in two readable halves.
+     A container size, since what matters is the room the header gets, not the window. */
+  --container-wide-header: 54rem;
+}
