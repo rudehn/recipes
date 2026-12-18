@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { FoodChoice, NutritionLine, RecipeNutrition } from "../api";
@@ -372,6 +372,23 @@ describe("RecipeDetailPage nutrition", () => {
       expect(breakdownRow("all-purpose flour")).not.toHaveAttribute("aria-current");
       expect(scrollIntoView.mock.instances).toEqual([row]);
       expect(row).toHaveFocus();
+    });
+
+    it("waits for the plan before it scrolls, since the plan mark sits above", async () => {
+      layoutRowsAt(2_000);
+      const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+      let answer: (value: unknown) => void = () => {};
+      const plan = new Promise((resolve) => (answer = resolve));
+      withNutrition(nutrition({}), { "GET /api/meal-plan": () => plan });
+      renderApp("/recipes/1?nutrition=11");
+      await screen.findByText("321 kcal");
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      answer([]);
+
+      await waitFor(() =>
+        expect(scrollIntoView.mock.instances).toEqual([breakdownRow("almond flour")]),
+      );
     });
 
     it("marks the line in the breakdown, not the ingredient list", async () => {

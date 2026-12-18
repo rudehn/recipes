@@ -383,6 +383,78 @@ describe("RecipeDetailPage", () => {
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 
+  describe("waits for what loads above the ingredients before it scrolls", () => {
+    // The plan mark and the cost and nutrition cards sit above the list and
+    // arrive after the recipe; a row judged in view before them is pushed down,
+    // under the tab bar or off the screen, once they land.
+
+    /** A request held open until the test answers it. */
+    function held() {
+      let answer: (value: unknown) => void = () => {};
+      const pending = new Promise((resolve) => (answer = resolve));
+      return { route: () => pending, answer };
+    }
+
+    it("holds the scroll while the cost is loading, and scrolls once it lands", async () => {
+      layoutRowsAt(2_000);
+      const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+      const cost = held();
+      mockBackend({ "GET /api/recipes/:id/cost": cost.route, "GET /api/recipes/:id": curry });
+      renderApp("/recipes/1?ingredient=11");
+      await screen.findByText("coconut milk");
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      cost.answer(null);
+
+      await waitFor(() => expect(scrollIntoView.mock.instances).toEqual([rowFor("coconut milk")]));
+      expect(rowFor("coconut milk")).toHaveFocus();
+    });
+
+    it("holds the scroll while the plan is loading, and scrolls once it lands", async () => {
+      layoutRowsAt(2_000);
+      const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+      const plan = held();
+      mockBackend({ "GET /api/meal-plan": plan.route, "GET /api/recipes/:id": curry });
+      renderApp("/recipes/1?ingredient=11");
+      await screen.findByText("coconut milk");
+
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      plan.answer([]);
+
+      await waitFor(() => expect(scrollIntoView.mock.instances).toEqual([rowFor("coconut milk")]));
+    });
+
+    it("still scrolls when a load fails", async () => {
+      layoutRowsAt(2_000);
+      const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+      mockBackend({
+        "GET /api/recipes/:id/cost": new HttpError(500, "Kroger is down"),
+        "GET /api/recipes/:id/nutrition": new HttpError(500, "Database is down"),
+        "GET /api/meal-plan": new HttpError(500, "Database is down"),
+        "GET /api/recipes/:id": curry,
+      });
+      renderApp("/recipes/1?ingredient=11");
+      await screen.findByText("coconut milk");
+
+      await waitFor(() => expect(scrollIntoView.mock.instances).toEqual([rowFor("coconut milk")]));
+    });
+
+    it("leaves the page to a reader who scrolled while it waited, row still focused", async () => {
+      layoutRowsAt(2_000);
+      const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+      const cost = held();
+      mockBackend({ "GET /api/recipes/:id/cost": cost.route, "GET /api/recipes/:id": curry });
+      renderApp("/recipes/1?ingredient=11");
+      await screen.findByText("coconut milk");
+
+      window.dispatchEvent(new Event("touchmove"));
+      cost.answer(null);
+
+      await waitFor(() => expect(rowFor("coconut milk")).toHaveFocus());
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+  });
+
   it("marks every row one grocery line stood for, scrolling to the first", async () => {
     // One canonical ingredient, two lines of the recipe: the merged amount on
     // the grocery list came from both, so both are the answer.

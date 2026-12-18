@@ -39,14 +39,15 @@ import { useMediaQuery } from "../useMediaQuery";
  * the sticky header on the way. What counts as out of view is the row's own
  * scroll-margins, so the stylesheet keeps the one measurement of the header
  * that hides the top of the page, and of a phone's tab bar that hides the
- * foot; the same margins keep the scroll itself clear of both.
+ * foot; the same margins keep the scroll itself clear of both. Not at all
+ * when `scroll` is false, because the reader has already moved the page.
  */
-function bringIntoView(row: HTMLElement) {
+function bringIntoView(row: HTMLElement, scroll: boolean) {
   const style = getComputedStyle(row);
   const clearOfHeader = parseFloat(style.scrollMarginTop) || 0;
   const clearOfTabBar = parseFloat(style.scrollMarginBottom) || 0;
   const box = row.getBoundingClientRect();
-  if (box.top < clearOfHeader || box.bottom > window.innerHeight - clearOfTabBar) {
+  if (scroll && (box.top < clearOfHeader || box.bottom > window.innerHeight - clearOfTabBar)) {
     row.scrollIntoView({ block: "center" });
   }
   row.focus({ preventScroll: true });
@@ -73,12 +74,20 @@ export default function RecipeDetailPage() {
   // Absent for a household without pricing, and absent again if Kroger is
   // unreachable: a recipe page without a price is the ordinary page, so a
   // failure here is not reported.
-  const { data: cost, reload: reloadCost } = useLoad(
+  const {
+    data: cost,
+    loading: costLoading,
+    reload: reloadCost,
+  } = useLoad(
     useCallback(() => api.recipeCost(Number(id)), [id]),
   );
   // Bundled on the server, so always answered; a failure here is the server's,
   // and the recipe is still worth showing without it.
-  const { data: nutrition, reload: reloadNutrition } = useLoad(
+  const {
+    data: nutrition,
+    loading: nutritionLoading,
+    reload: reloadNutrition,
+  } = useLoad(
     useCallback(() => api.recipeNutrition(Number(id)), [id]),
   );
   // Only for the mark under the title: a plan that cannot be read leaves the
@@ -118,22 +127,49 @@ export default function RecipeDetailPage() {
   const highlighted = useMemo(() => highlightedIngredients(params), [params]);
   const firstHighlighted = useRef<HTMLLIElement | null>(null);
 
-  // The marked ingredient, once the recipe is on screen.
-  useEffect(() => {
-    if (firstHighlighted.current) bringIntoView(firstHighlighted.current);
-  }, [recipe, highlighted]);
+  // Where a marked row lands depends on everything above it, and the plan
+  // mark and the cost and nutrition cards arrive after the recipe: a row
+  // judged in view before them is pushed down, under a phone's tab bar or off
+  // the screen, once they land. So the page waits until each has answered,
+  // with data or an error, so a failed or pricing-off load never holds it up.
+  const settled = recipe !== null && !plan.loading && !costLoading && !nutritionLoading;
 
-  // The marked nutrition line, once both the recipe and its nutrition are on
-  // screen, which arrive separately. Once per arrival: the nutrition reloads
-  // after every food chosen, and taking the focus each time would pull it off
-  // the button the food picker hands it back to.
+  // A reader who scrolls while the page waits has taken the page over: the row
+  // is still marked and focused, but the page stays where they put it. Reset
+  // for each arrival.
+  const readerScrolled = useRef(false);
+  useEffect(() => {
+    readerScrolled.current = false;
+    const tookOver = () => (readerScrolled.current = true);
+    window.addEventListener("wheel", tookOver, { passive: true });
+    window.addEventListener("touchmove", tookOver, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", tookOver);
+      window.removeEventListener("touchmove", tookOver);
+    };
+  }, [highlighted, nutritionLine]);
+
+  // The marked ingredient. Once per arrival: the plan, cost and nutrition
+  // reload after changes made on this page, and the page must not jump back
+  // to the row each time.
+  const broughtRows = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    const row = firstHighlighted.current;
+    if (!settled || !row || broughtRows.current === highlighted) return;
+    broughtRows.current = highlighted;
+    bringIntoView(row, !readerScrolled.current);
+  }, [settled, highlighted]);
+
+  // The marked nutrition line, the same way. Once per arrival matters here
+  // too: the nutrition reloads after every food chosen, and taking the focus
+  // each time would pull it off the button the food picker hands it back to.
   const broughtIntoView = useRef<string | null>(null);
   useEffect(() => {
     const line = markedNutritionLine.current;
-    if (!line || broughtIntoView.current === nutritionLine) return;
+    if (!settled || !line || broughtIntoView.current === nutritionLine) return;
     broughtIntoView.current = nutritionLine;
-    bringIntoView(line);
-  }, [recipe, nutrition, nutritionLine]);
+    bringIntoView(line, !readerScrolled.current);
+  }, [settled, nutrition, nutritionLine]);
 
   // Two ways to get here that want different offers: a recipe that is not
   // there, where the only move is back to the list, and a server that could
