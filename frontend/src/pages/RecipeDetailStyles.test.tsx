@@ -47,12 +47,47 @@ describe("the recipe page", () => {
     expect(photo).toHaveClass("aspect-4/3", "object-cover", "phone:aspect-video");
   });
 
-  it("sets the title at the Recipes page's size, a step down on a phone", async () => {
+  it("sets the title at the Recipes page's size once the header is wide", async () => {
     mockBackend({ "GET /api/recipes/:id": curry });
     renderApp("/recipes/1");
 
     const title = await screen.findByRole("heading", { level: 1, name: curry.title });
-    expect(title).toHaveClass("text-3xl", "phone:text-2xl");
+    expect(title).toHaveClass("text-2xl", "@min-[54rem]:text-3xl");
+    expect(title.closest("header")).toHaveClass("@container");
+  });
+
+  it("sets the actions and cards below the photo where the header is narrow", async () => {
+    mockBackend({
+      "GET /api/recipes/:id/nutrition": NUTRITION,
+      "GET /api/recipes/:id": { ...curry, instructions: "Cook it." },
+    });
+    renderApp("/recipes/1");
+
+    const title = await screen.findByRole("heading", { level: 1, name: curry.title });
+    const hero = screen.getByRole("img", { name: curry.title }).parentElement!.parentElement!;
+    // A grid of the photo and the title between the phone and the wide shape;
+    // one row, the photo beside one column, once the header is wide.
+    expect(hero).toHaveClass(
+      "grid",
+      "grid-cols-[--spacing(64)_minmax(0,1fr)]",
+      "@min-[54rem]:flex",
+      "phone:flex",
+    );
+    const column = title.parentElement!.parentElement!;
+    expect(column).toHaveClass("contents", "@min-[54rem]:flex", "phone:flex");
+    const actions = screen.getByRole("link", { name: "Start cooking" }).closest(".col-span-full");
+    expect(actions?.parentElement).toBe(column);
+    const cards = (await screen.findByText("Per serving")).closest(".col-span-full");
+    expect(cards).toHaveClass("empty:hidden");
+    expect(cards?.parentElement).toBe(column);
+  });
+
+  it("gives the title the full width beside no photo", async () => {
+    mockBackend({ "GET /api/recipes/:id": { ...curry, image_filename: null } });
+    renderApp("/recipes/1");
+
+    const title = await screen.findByRole("heading", { level: 1, name: curry.title });
+    expect(title.parentElement!.parentElement!.parentElement).toHaveClass("grid-cols-1");
   });
 
   it("sets the way back as tall as a control, in 16px type on a touch screen", async () => {

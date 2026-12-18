@@ -40,7 +40,7 @@ export function RecipeHeader({
   const hasPhoto = imageUrl(recipe.image_filename) !== null;
 
   return (
-    <header className="mb-8 flex flex-col gap-2 phone:mb-6">
+    <header className="@container mb-8 flex flex-col gap-2 phone:mb-6">
       {/* Raised by the space above the back link's text, so the word, not
           its box, lines up with the top of the page. */}
       <div className={cn("-mt-3 flex items-center justify-between gap-2", COMFORTABLE)}>
@@ -55,7 +55,21 @@ export function RecipeHeader({
         )}
       </div>
       {notice}
-      <div className="flex items-start gap-8 phone:flex-col phone:items-stretch phone:gap-4">
+      {/* Three shapes. Wide: the photo beside one column holding everything
+          else, as the board draws it. A phone: one column, the photo first.
+          Between the two, where a column beside the photo is too narrow for
+          the actions in one row and the cards in two readable halves: the
+          title, times and plan mark beside the photo, and the actions and
+          cards below both at the full width. Measured on the header rather
+          than the window, since what matters is the room the text gets. */}
+      <div
+        className={cn(
+          "grid items-start gap-x-8 gap-y-3",
+          hasPhoto ? "grid-cols-[--spacing(64)_minmax(0,1fr)]" : "grid-cols-1",
+          "@min-[54rem]:flex",
+          "phone:flex phone:flex-col phone:items-stretch phone:gap-4",
+        )}
+      >
         {hasPhoto && (
           // A fixed column beside the text, narrower on a tablet so the text
           // keeps its room; on a phone the page's padding is taken back so the
@@ -68,42 +82,48 @@ export function RecipeHeader({
             />
           </div>
         )}
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          {/* The Recipes page's title size, as the board draws it; a step down
-              on a phone, where a long title would otherwise take the screen. */}
-          <h1
-            className={cn(
-              "m-0 font-sans text-3xl font-semibold tracking-tight break-words text-foreground",
-              "phone:text-2xl",
-            )}
-          >
-            {recipe.title}
-          </h1>
-          {(meta || recipe.source_url) && (
-            <p className="m-0 text-base text-pretty text-muted-foreground phone:text-sm">
-              {meta && <span>{meta}</span>}
-              {recipe.source_url && (
-                <>
-                  {/* On a phone the source has a line of its own. */}
-                  {meta && (phone ? <br /> : " · ")}
-                  {meta ? "from" : "From"}{" "}
-                  {/* Someone else's site, so a new tab: the recipe stays open
-                      here, and noopener noreferrer hand the other page nothing
-                      of this one. */}
-                  <TextLink href={recipe.source_url} target="_blank" rel="noopener noreferrer">
-                    {recipe.source_label || recipe.source_url}
-                  </TextLink>
-                </>
+        {/* One column when wide or on a phone; between the two its parts are
+            the grid's own, so the actions and cards can take the full width. */}
+        <div className="contents min-w-0 flex-1 flex-col gap-3 @min-[54rem]:flex phone:flex">
+          <div className="flex min-w-0 flex-col gap-3">
+            {/* The Recipes page's title size where the column is wide, as the
+                board draws it; a step down where it is narrow, beside the
+                photo or on a phone, where a long title would take the screen. */}
+            <h1
+              className={cn(
+                "m-0 font-sans text-2xl font-semibold tracking-tight break-words text-foreground",
+                "@min-[54rem]:text-3xl",
               )}
-            </p>
-          )}
-          {mark && (
-            <Badge variant="info" className="self-start">
-              {mark}
-            </Badge>
-          )}
-          <div className="mt-1">{actions}</div>
-          {cards}
+            >
+              {recipe.title}
+            </h1>
+            {(meta || recipe.source_url) && (
+              <p className="m-0 text-base text-pretty text-muted-foreground phone:text-sm">
+                {meta && <span>{meta}</span>}
+                {recipe.source_url && (
+                  <>
+                    {/* On a phone the source has a line of its own. */}
+                    {meta && (phone ? <br /> : " · ")}
+                    {meta ? "from" : "From"}{" "}
+                    {/* Someone else's site, so a new tab: the recipe stays
+                        open here, and noopener noreferrer hand the other page
+                        nothing of this one. */}
+                    <TextLink href={recipe.source_url} target="_blank" rel="noopener noreferrer">
+                      {recipe.source_label || recipe.source_url}
+                    </TextLink>
+                  </>
+                )}
+              </p>
+            )}
+            {mark && (
+              <Badge variant="info" className="self-start">
+                {mark}
+              </Badge>
+            )}
+          </div>
+          <div className="col-span-full mt-1">{actions}</div>
+          {/* Hidden when there are no cards, so it adds no gap of its own. */}
+          <div className="col-span-full empty:hidden">{cards}</div>
         </div>
       </div>
     </header>
