@@ -108,7 +108,7 @@ export function costLines(
     coverage = short
       ? "all priced"
       : cost.total_lines === 1
-        ? "the 1 line priced"
+        ? "its one line priced"
         : `all ${cost.total_lines} lines priced`;
   } else if (short) {
     coverage = `${cost.priced} of ${cost.total_lines} priced`;

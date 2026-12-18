@@ -507,12 +507,12 @@ describe("RecipeDetailPage", () => {
         ],
       });
       const { user } = renderApp("/recipes/1");
-      await screen.findByText("$8.40 for 4 · the 1 line priced");
+      await screen.findByText("$8.40 for 4 · its one line priced");
 
       await user.click(screen.getByRole("button", { name: "More servings" }));
 
       // Serves 4, now 5: a quarter more of everything.
-      expect(screen.getByText("$10.50 for 5 · the 1 line priced")).toBeInTheDocument();
+      expect(screen.getByText("$10.50 for 5 · its one line priced")).toBeInTheDocument();
       expect(costFor("chicken thighs").textContent).toBe("$10.50");
       // Per serving is per serving whatever the batch.
       expect(screen.getByText("$2.10 a serving")).toBeInTheDocument();
