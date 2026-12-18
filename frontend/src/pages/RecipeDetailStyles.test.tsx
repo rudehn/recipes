@@ -90,6 +90,22 @@ describe("the recipe page", () => {
     expect(title.parentElement!.parentElement!.parentElement).toHaveClass("grid-cols-1");
   });
 
+  it("keeps \"from\" with its site when the meta line wraps", async () => {
+    mockBackend({
+      "GET /api/recipes/:id": {
+        ...curry,
+        prep_minutes: 10,
+        source_url: "https://example.com/curry",
+        source_label: "example.com",
+      },
+    });
+    renderApp("/recipes/1");
+
+    const site = await screen.findByRole("link", { name: "example.com" });
+    expect(site.parentElement).toHaveClass("inline-block");
+    expect(site.parentElement!.textContent).toBe("from example.com");
+  });
+
   it("sets the way back as tall as a control, in 16px type on a touch screen", async () => {
     mockBackend({ "GET /api/recipes/:id": curry });
     renderApp("/recipes/1");

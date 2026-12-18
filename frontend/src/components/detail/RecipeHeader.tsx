@@ -110,13 +110,18 @@ export function RecipeHeader({
                   <>
                     {/* On a phone the source has a line of its own. */}
                     {meta && (phone ? <br /> : " · ")}
-                    {meta ? "from" : "From"}{" "}
-                    {/* Someone else's site, so a new tab: the recipe stays
-                        open here, and noopener noreferrer hand the other page
-                        nothing of this one. */}
-                    <TextLink href={recipe.source_url} target="_blank" rel="noopener noreferrer">
-                      {recipe.source_label || recipe.source_url}
-                    </TextLink>
+                    {/* One piece, so where the line is too short for both,
+                        "from" goes down with its site rather than ending the
+                        line above alone. */}
+                    <span className="inline-block">
+                      {meta ? "from" : "From"}{" "}
+                      {/* Someone else's site, so a new tab: the recipe stays
+                          open here, and noopener noreferrer hand the other
+                          page nothing of this one. */}
+                      <TextLink href={recipe.source_url} target="_blank" rel="noopener noreferrer">
+                        {recipe.source_label || recipe.source_url}
+                      </TextLink>
+                    </span>
                   </>
                 )}
               </p>
