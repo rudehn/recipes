@@ -47,6 +47,14 @@ describe("the recipe page", () => {
     expect(photo).toHaveClass("aspect-4/3", "object-cover", "phone:aspect-video");
   });
 
+  it("sets the title at the Recipes page's size, a step down on a phone", async () => {
+    mockBackend({ "GET /api/recipes/:id": curry });
+    renderApp("/recipes/1");
+
+    const title = await screen.findByRole("heading", { level: 1, name: curry.title });
+    expect(title).toHaveClass("text-3xl", "phone:text-2xl");
+  });
+
   it("sets the way back as tall as a control, in 16px type on a touch screen", async () => {
     mockBackend({ "GET /api/recipes/:id": curry });
     renderApp("/recipes/1");

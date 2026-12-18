@@ -69,7 +69,14 @@ export function RecipeHeader({
           </div>
         )}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <h1 className="m-0 font-sans text-2xl font-semibold tracking-tight break-words text-foreground">
+          {/* The Recipes page's title size, as the board draws it; a step down
+              on a phone, where a long title would otherwise take the screen. */}
+          <h1
+            className={cn(
+              "m-0 font-sans text-3xl font-semibold tracking-tight break-words text-foreground",
+              "phone:text-2xl",
+            )}
+          >
             {recipe.title}
           </h1>
           {(meta || recipe.source_url) && (
