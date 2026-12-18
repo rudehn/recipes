@@ -53,6 +53,17 @@ function bringIntoView(row: HTMLElement, scroll: boolean) {
   row.focus({ preventScroll: true });
 }
 
+/** The keys a browser scrolls the page with. */
+const SCROLLING_KEYS = new Set([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"]);
+
+/** Whether a key pressed here goes into a field rather than to the page. */
+function typingIn(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
+  );
+}
+
 /**
  * The recipe list the page was opened from, search and all, so going back
  * finds it as it was; the plain list when the page was opened any other way.
@@ -136,18 +147,41 @@ export default function RecipeDetailPage() {
 
   // A reader who scrolls while the page waits has taken the page over: the row
   // is still marked and focused, but the page stays where they put it. Reset
-  // for each arrival.
+  // for each arrival. A wheel, a finger, or a key that scrolls the page when
+  // it is not being typed into a field.
   const readerScrolled = useRef(false);
   useEffect(() => {
     readerScrolled.current = false;
     const tookOver = () => (readerScrolled.current = true);
+    const pressed = (event: KeyboardEvent) => {
+      if (SCROLLING_KEYS.has(event.key) && !typingIn(event.target)) tookOver();
+    };
     window.addEventListener("wheel", tookOver, { passive: true });
     window.addEventListener("touchmove", tookOver, { passive: true });
+    window.addEventListener("keydown", pressed);
     return () => {
       window.removeEventListener("wheel", tookOver);
       window.removeEventListener("touchmove", tookOver);
+      window.removeEventListener("keydown", pressed);
     };
   }, [highlighted, nutritionLine]);
+
+  // And the scrollbar, which says nothing but the scroll itself. The browser
+  // scrolls too, though: arriving from far down a long list, it pulls the
+  // page up to fit the new one before the recipe is drawn. So only a scroll
+  // that moves the page from where it was once the recipe was drawn is the
+  // reader's; the page only grows from there while it waits, so the browser
+  // has nothing more to pull up.
+  const drawn = recipe !== null;
+  useEffect(() => {
+    if (!drawn) return;
+    const drawnAt = window.scrollY;
+    const moved = () => {
+      if (window.scrollY !== drawnAt) readerScrolled.current = true;
+    };
+    window.addEventListener("scroll", moved, { passive: true });
+    return () => window.removeEventListener("scroll", moved);
+  }, [drawn, highlighted, nutritionLine]);
 
   // The marked ingredient. Once per arrival: the plan, cost and nutrition
   // reload after changes made on this page, and the page must not jump back

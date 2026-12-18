@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { formatDate, formatDay, toISODate } from "../dates";
@@ -454,6 +454,61 @@ describe("RecipeDetailPage", () => {
 
       await waitFor(() => expect(rowFor("coconut milk")).toHaveFocus());
       expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    /** A marked row far down, with the cost held, so the page is still waiting. */
+    async function waiting() {
+      layoutRowsAt(2_000);
+      const scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView");
+      const cost = held();
+      mockBackend({ "GET /api/recipes/:id/cost": cost.route, "GET /api/recipes/:id": curry });
+      renderApp("/recipes/1?ingredient=11");
+      await screen.findByText("coconut milk");
+      return { scrollIntoView, cost };
+    }
+
+    it.each(["PageDown", " ", "ArrowDown", "End"])(
+      "leaves the page to a reader who pressed %j to scroll while it waited",
+      async (key) => {
+        const { scrollIntoView, cost } = await waiting();
+
+        fireEvent.keyDown(document.body, { key });
+        cost.answer(null);
+
+        await waitFor(() => expect(rowFor("coconut milk")).toHaveFocus());
+        expect(scrollIntoView).not.toHaveBeenCalled();
+      },
+    );
+
+    it("still scrolls after keys typed into a field, which move nothing", async () => {
+      const { scrollIntoView, cost } = await waiting();
+
+      fireEvent.keyDown(screen.getByLabelText("Serves", { selector: "input" }), { key: " " });
+      cost.answer(null);
+
+      await waitFor(() => expect(scrollIntoView.mock.instances).toEqual([rowFor("coconut milk")]));
+    });
+
+    it("leaves the page to a reader who dragged the scrollbar while it waited", async () => {
+      const { scrollIntoView, cost } = await waiting();
+
+      vi.stubGlobal("scrollY", 300);
+      window.dispatchEvent(new Event("scroll"));
+      cost.answer(null);
+
+      await waitFor(() => expect(rowFor("coconut milk")).toHaveFocus());
+      expect(scrollIntoView).not.toHaveBeenCalled();
+    });
+
+    it("still scrolls after a scroll that left the page where it was drawn", async () => {
+      // Arriving from far down a long list, the browser pulls the page up to
+      // fit the new one, and says so with a scroll event; that is not a reader.
+      const { scrollIntoView, cost } = await waiting();
+
+      window.dispatchEvent(new Event("scroll"));
+      cost.answer(null);
+
+      await waitFor(() => expect(scrollIntoView.mock.instances).toEqual([rowFor("coconut milk")]));
     });
   });
 
