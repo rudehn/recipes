@@ -52,7 +52,7 @@ describe("the recipe page", () => {
     renderApp("/recipes/1");
 
     const title = await screen.findByRole("heading", { level: 1, name: curry.title });
-    expect(title).toHaveClass("text-2xl", "@min-[54rem]:text-3xl");
+    expect(title).toHaveClass("text-2xl", "@wide-header:text-3xl");
     expect(title.closest("header")).toHaveClass("@container");
   });
 
@@ -70,11 +70,11 @@ describe("the recipe page", () => {
     expect(hero).toHaveClass(
       "grid",
       "grid-cols-[--spacing(64)_minmax(0,1fr)]",
-      "@min-[54rem]:flex",
+      "@wide-header:flex",
       "phone:flex",
     );
     const column = title.parentElement!.parentElement!;
-    expect(column).toHaveClass("contents", "@min-[54rem]:flex", "phone:flex");
+    expect(column).toHaveClass("contents", "@wide-header:flex", "phone:flex");
     const actions = screen.getByRole("link", { name: "Start cooking" }).closest(".col-span-full");
     expect(actions?.parentElement).toBe(column);
     const cards = (await screen.findByText("Per serving")).closest(".col-span-full");
@@ -133,6 +133,18 @@ describe("the recipe page", () => {
 
     const back = within(screen.getByRole("main")).getByRole("link", { name: "Recipes" });
     expect(back).toHaveClass("min-h-(--control-height-comfortable)", "pointer-coarse:text-base");
+  });
+
+  it("sizes the Add to plan chooser on a phone to the screen less the page's gutters", async () => {
+    setViewportWidth(390);
+    mockBackend({ "GET /api/recipes/:id": curry });
+    const { user } = renderApp("/recipes/1");
+
+    await user.click(await screen.findByRole("button", { name: "Add to plan" }));
+    const chooser = await screen.findByRole("dialog", { name: "Add to plan" });
+    expect(chooser).toHaveClass(
+      "phone:w-[calc(100vw-var(--legacy-page-gutter-left)-var(--legacy-page-gutter-right))]",
+    );
   });
 
   it("draws no photo and no placeholder for a recipe without one", async () => {

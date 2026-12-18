@@ -1,4 +1,4 @@
-import { Alert, Button, Field, Popover, Select, ToggleGroup } from "@rudehn/ui";
+import { Alert, Button, Field, Popover, Select, ToggleGroup, cn } from "@rudehn/ui";
 import { useRef, useState, type ReactElement } from "react";
 
 import { api, type Meal, type Recipe } from "../../api";
@@ -80,8 +80,11 @@ export function AddToPlan({
       title="Add to plan"
       align="start"
       // Wide enough for the four meals on one row; on a phone, the screen less
-      // the page's padding on each side.
-      className="w-96 max-w-none phone:w-[calc(100vw-var(--spacing)*8)]"
+      // the page's padding on each side, safe-area insets and all.
+      className={cn(
+        "w-96 max-w-none",
+        "phone:w-[calc(100vw-var(--legacy-page-gutter-left)-var(--legacy-page-gutter-right))]",
+      )}
       open={open}
       onOpenChange={openChange}
       trigger={trigger}

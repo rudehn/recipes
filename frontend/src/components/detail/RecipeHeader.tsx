@@ -67,7 +67,7 @@ export function RecipeHeader({
         className={cn(
           "grid items-start gap-x-8 gap-y-3",
           hasPhoto ? "grid-cols-[--spacing(64)_minmax(0,1fr)]" : "grid-cols-1",
-          "@min-[54rem]:flex",
+          "@wide-header:flex",
           "phone:flex phone:flex-col phone:items-stretch phone:gap-4",
         )}
       >
@@ -90,7 +90,7 @@ export function RecipeHeader({
         )}
         {/* One column when wide or on a phone; between the two its parts are
             the grid's own, so the actions and cards can take the full width. */}
-        <div className="contents min-w-0 flex-1 flex-col gap-3 @min-[54rem]:flex phone:flex">
+        <div className="contents min-w-0 flex-1 flex-col gap-3 @wide-header:flex phone:flex">
           <div className="flex min-w-0 flex-col gap-3">
             {/* The Recipes page's title size where the column is wide, as the
                 board draws it; a step down where it is narrow, beside the
@@ -98,7 +98,7 @@ export function RecipeHeader({
             <h1
               className={cn(
                 "m-0 font-sans text-2xl font-semibold tracking-tight break-words text-foreground",
-                "@min-[54rem]:text-3xl",
+                "@wide-header:text-3xl",
               )}
             >
               {recipe.title}

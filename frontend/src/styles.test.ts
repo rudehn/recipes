@@ -177,12 +177,23 @@ describe("the phone's edges", () => {
     const phone = mediaBlock(below(PHONE));
     // The top bar and the page are the two elements that span the full width,
     // so in landscape on a notched phone they are the two that run under it.
-    for (const selector of [".topbar-inner", ".page"]) {
-      const rule = new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`).exec(phone);
+    const ruleOf = (selector: string) => {
+      const name = selector.replace(".", "\\.");
+      const rule = new RegExp(`(?:^|[\\s}])${name}\\s*\\{([^}]*)\\}`).exec(phone);
       expect(rule, `the phone block has no ${selector} rule`).not.toBeNull();
-      expect(rule![1]).toContain("env(safe-area-inset-left)");
-      expect(rule![1]).toContain("env(safe-area-inset-right)");
-    }
+      return rule![1];
+    };
+    const bar = ruleOf(".topbar-inner");
+    expect(bar).toContain("env(safe-area-inset-left)");
+    expect(bar).toContain("env(safe-area-inset-right)");
+    // The page's padding is named on the root, so a popup drawn outside the
+    // page can keep to it too; the names carry the insets.
+    const page = ruleOf(".page");
+    expect(page).toMatch(/padding-left:\s*var\(--legacy-page-gutter-left\)/);
+    expect(page).toMatch(/padding-right:\s*var\(--legacy-page-gutter-right\)/);
+    const root = ruleOf(":root");
+    expect(root).toMatch(/--legacy-page-gutter-left:[^;]*env\(safe-area-inset-left\)/);
+    expect(root).toMatch(/--legacy-page-gutter-right:[^;]*env\(safe-area-inset-right\)/);
   });
 
   it("keeps the tab bar clear of the home indicator", () => {
