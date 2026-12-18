@@ -1,13 +1,13 @@
 """Finding a good week of dinners by swapping one night at a time. Pure."""
 
 import random
-import time
 from datetime import date
 
 import pytest
 from test_suggestion_week import dish, use
 
-from app.services.suggestions.search import fill
+from app.services.suggestions import search
+from app.services.suggestions.search import STARTS, fill
 from app.services.suggestions.week import score
 
 WEEK = date(2026, 12, 14)
@@ -97,13 +97,25 @@ def test_the_week_found_is_scored_as_score_scores_it():
             assert score([*fixed, *swapped], WEEK, 6.0) >= best - 1e-6
 
 
-def test_two_hundred_recipes_take_under_a_second():
-    rng = random.Random(11)
-    box = random_box(rng, 200)
-    began = time.perf_counter()
-    chosen = fill([], box, 7, WEEK, 6.0, random.Random(2))
-    assert time.perf_counter() - began < 1.0
+def test_two_hundred_recipes_score_a_whole_week_only_once_per_start(monkeypatch):
+    """What keeps 200 recipes fast: a swap is scored by what it changes, and
+    the whole week is scored once per start, never once per swap tried.
+    Counting those whole scorings holds that on any machine, where a clock
+    would fail on a busy one."""
+    scored = []
+
+    def counted(dishes, week_start, fill_cost):
+        scored.append(len(dishes))
+        return score(dishes, week_start, fill_cost)
+
+    monkeypatch.setattr(search, "score", counted)
+    box = random_box(random.Random(11), 200)
+    chosen = fill([], box, 7, WEEK, 6.0, random.Random(2), starts=STARTS)
     assert len(chosen) == 7
+    # Each dinner alone, to find the first start, then each start's week.
+    assert scored.count(1) == len(box)
+    assert scored.count(7) == STARTS
+    assert len(scored) == len(box) + STARTS
 
 
 @pytest.mark.parametrize("seed", range(5))
