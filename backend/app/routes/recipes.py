@@ -560,7 +560,13 @@ async def duplicate_recipe(recipe_id: int, session: AsyncSession = Depends(get_s
         meal_rows=[RecipeMeal(meal=m.meal) for m in original.meal_rows],
     )
     session.add(recipe)
-    await session.commit()
+    try:
+        await session.commit()
+    except BaseException:
+        # No recipe holds the photo's copy, so nothing would ever remove it.
+        if image_filename:
+            (IMAGES_DIR / image_filename).unlink(missing_ok=True)
+        raise
     await session.refresh(recipe)
     return await recipe_out(session, recipe)
 

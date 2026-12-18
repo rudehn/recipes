@@ -1,6 +1,8 @@
 """Duplicating a recipe: a new recipe with the same content and its own photo."""
 
+import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from test_image_limits import PNG_BYTES
 from test_meal_plan_and_grocery import make_recipe, plan
 
@@ -128,3 +130,22 @@ async def test_duplicate_leaves_the_plan_alone(client):
 
 async def test_duplicate_unknown_recipe_is_404(client):
     assert (await duplicate(client, 9999)).status_code == 404
+
+
+async def test_a_failed_duplicate_leaves_no_photo_behind(client, images_dir, monkeypatch):
+    original = await make_recipe(client, "Cake", [])
+    resp = await client.post(
+        f"/api/recipes/{original['id']}/image",
+        files={"file": ("cake.png", PNG_BYTES, "image/png")},
+    )
+    assert resp.status_code == 200, resp.text
+    before = set(images_dir.iterdir())
+
+    async def refused(self):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(AsyncSession, "commit", refused)
+    with pytest.raises(OSError):
+        await duplicate(client, original["id"])
+
+    assert set(images_dir.iterdir()) == before
