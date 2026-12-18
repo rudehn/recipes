@@ -132,6 +132,10 @@ export default function RecipeDetailPage() {
   // closed; cleared when it opens again, so the next add is announced afresh
   // even when it says the same thing.
   const [added, setAdded] = useState("");
+  // A copy on its way: the ref answers a second tap in the same tick, before
+  // the state has drawn the menu item disabled.
+  const duplicatingNow = useRef(false);
+  const [duplicating, setDuplicating] = useState(false);
 
   // Arriving from a grocery line: the ingredients that line stood for, so the
   // cook lands on the one they tapped instead of hunting a list of twenty.
@@ -276,12 +280,21 @@ export default function RecipeDetailPage() {
     if (await action.run(() => api.forgetFood(line.key))) reloadNutrition();
   }
 
-  /** Copy the recipe, and open the copy to be changed: a copy is made to be different. */
+  /**
+   * Copy the recipe, and open the copy to be changed: a copy is made to be
+   * different. Once at a time: the menu closes on the tap and can be opened
+   * and tapped again before the copy is back, which would make two.
+   */
   async function duplicate() {
+    if (duplicatingNow.current) return;
+    duplicatingNow.current = true;
+    setDuplicating(true);
     let copy: { id: number } | undefined;
     const done = await action.run(async () => {
       copy = await api.duplicateRecipe(recipe!.id);
     });
+    duplicatingNow.current = false;
+    setDuplicating(false);
     if (done && copy) navigate(`/recipes/${copy.id}/edit`);
   }
 
@@ -295,7 +308,14 @@ export default function RecipeDetailPage() {
     plan.reload();
   }
 
-  const more = <MoreActions title={recipe.title} onDuplicate={duplicate} onDelete={remove} />;
+  const more = (
+    <MoreActions
+      title={recipe.title}
+      duplicating={duplicating}
+      onDuplicate={duplicate}
+      onDelete={remove}
+    />
+  );
 
   return (
     <>

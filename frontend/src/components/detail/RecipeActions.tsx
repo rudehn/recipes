@@ -32,10 +32,13 @@ export function EditLink({ recipeId, iconOnly = false }: { recipeId: number; ico
  */
 export function MoreActions({
   title,
+  duplicating,
   onDuplicate,
   onDelete,
 }: {
   title: string;
+  /** A copy is being made: one more would be a second copy. */
+  duplicating: boolean;
   onDuplicate: () => void;
   onDelete: () => void;
 }) {
@@ -50,7 +53,7 @@ export function MoreActions({
           </Button>
         }
       >
-        <MenuItem icon={Copy} onClick={onDuplicate}>
+        <MenuItem icon={Copy} disabled={duplicating} onClick={onDuplicate}>
           Duplicate
         </MenuItem>
         <MenuItem icon={Trash2} variant="destructive" onClick={() => setConfirming(true)}>

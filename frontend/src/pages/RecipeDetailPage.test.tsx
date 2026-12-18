@@ -1077,6 +1077,32 @@ describe("RecipeDetailPage", () => {
       expect(backend.requestsTo("POST /api/recipes/:id/duplicate")[0].params.id).toBe("1");
     });
 
+    it("makes one copy when Duplicate is chosen again before the first is back", async () => {
+      let answer: (value: unknown) => void = () => {};
+      const copy = recipe({ ...curry, id: 2, title: "Weeknight chicken curry (copy)" });
+      const backend = mockBackend({
+        "GET /api/recipes/:id": (req: { params: { id: string } }) =>
+          req.params.id === "2" ? copy : curry,
+        "POST /api/recipes/:id/duplicate": () => new Promise((resolve) => (answer = resolve)),
+        "GET /api/recipes/tags": [],
+      });
+      const { user } = renderApp("/recipes/1");
+
+      await openMore(user);
+      await user.click(screen.getByRole("menuitem", { name: "Duplicate" }));
+      await waitFor(() =>
+        expect(backend.requestsTo("POST /api/recipes/:id/duplicate")).toHaveLength(1),
+      );
+      await openMore(user);
+      const again = screen.getByRole("menuitem", { name: "Duplicate" });
+      expect(again).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(again);
+      answer(copy);
+
+      expect(await screen.findByRole("heading", { name: "Edit recipe" })).toBeInTheDocument();
+      expect(backend.requestsTo("POST /api/recipes/:id/duplicate")).toHaveLength(1);
+    });
+
     it("says so when the duplicate did not happen", async () => {
       mockBackend({
         "GET /api/recipes/:id": curry,
