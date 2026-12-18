@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -33,7 +33,13 @@ function setup({
   initial = EMPTY_SEARCH,
   recent = RECENT,
   suggestions = CHI,
-}: { initial?: Search; recent?: RecentSearch[]; suggestions?: SearchSuggestions } = {}) {
+  quietFocus,
+}: {
+  initial?: Search;
+  recent?: RecentSearch[];
+  suggestions?: SearchSuggestions;
+  quietFocus?: boolean;
+} = {}) {
   const backend = mockBackend({
     "GET /api/recipes/searches": () => recent,
     "DELETE /api/recipes/searches": () => undefined,
@@ -52,6 +58,7 @@ function setup({
         draft={draft}
         onDraft={setDraft}
         onChooseRecipe={onChooseRecipe}
+        quietFocus={quietFocus}
       />
     );
   }
@@ -64,6 +71,20 @@ function setup({
     box: screen.getByRole("combobox", { name: "Search recipes" }),
     search: () => seen[seen.length - 1],
   };
+}
+
+/** The row the arrow keys are on: the one the field points assistive technology to. */
+function expectHighlighted(box: HTMLElement, option: HTMLElement) {
+  expect(option.id).not.toBe("");
+  expect(box).toHaveAttribute("aria-activedescendant", option.id);
+}
+
+/** The dropdown's groups, by the heading each is labelled by. */
+function groups(): string[] {
+  const list = screen.getByRole("listbox");
+  return within(list)
+    .getAllByRole("group")
+    .map((g) => document.getElementById(g.getAttribute("aria-labelledby") ?? "")?.textContent ?? "");
 }
 
 function options(): string[] {
@@ -79,9 +100,39 @@ describe("RecipeSearchBox", () => {
     await user.click(box);
 
     expect(await screen.findByText("Recent searches")).toBeInTheDocument();
-    expect(options()).toEqual(["↺dinner · on sale✕", "↺blackstone · 🥕 ground beef✕"]);
-    expect(screen.getByText("Start typing for recipes, tags and ingredients")).toBeInTheDocument();
+    expect(options()).toEqual(["↺dinner · on sale", "↺blackstone · 🥕 ground beef"]);
     expect(backend.requestsTo("GET /api/recipes/searches")[0].searchParams.get("limit")).toBe("5");
+  });
+
+  it("quiet focus, then ArrowDown, shows Recent searches", async () => {
+    // A dialog opened to search gives the box its first focus: nothing opens
+    // over the dialog until the reader asks, and the keyboard can ask.
+    const { user, box } = setup({ quietFocus: true });
+    act(() => box.focus());
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+
+    await user.keyboard("{ArrowDown}");
+
+    expect(await screen.findByText("Recent searches")).toBeInTheDocument();
+  });
+
+  it("leaves an Escape straight after a quiet focus to the dialog", async () => {
+    const { user, box } = setup({ quietFocus: true });
+    const dialogHeard = vi.fn();
+    const listen = (e: KeyboardEvent) => e.key === "Escape" && dialogHeard();
+    document.addEventListener("keydown", listen);
+    act(() => box.focus());
+
+    await user.keyboard("{Escape}");
+
+    document.removeEventListener("keydown", listen);
+    expect(dialogHeard).toHaveBeenCalledTimes(1);
+  });
+
+  it("names its list Suggestions", async () => {
+    const { user, box } = setup();
+    await user.click(box);
+    expect(await screen.findByRole("listbox", { name: "Suggestions" })).toBeInTheDocument();
   });
 
   it("says where searches come from when there is no history", async () => {
@@ -102,8 +153,20 @@ describe("RecipeSearchBox", () => {
       tags: ["blackstone"],
       ingredients: [{ key: "ground-beef", name: "ground beef" }],
       onSale: false,
+      meal: null,
+      maxMinutes: null,
     });
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("keeps the meal and time filters when a recent search is chosen", async () => {
+    const { user, box, search } = setup({
+      initial: { ...EMPTY_SEARCH, meal: "dinner", maxMinutes: 30 },
+    });
+    await user.click(box);
+    await user.click(await screen.findByRole("option", { name: /blackstone/ }));
+
+    expect(search()).toMatchObject({ tags: ["blackstone"], meal: "dinner", maxMinutes: 30 });
   });
 
   it("forgets a recent search with its ✕", async () => {
@@ -117,7 +180,7 @@ describe("RecipeSearchBox", () => {
     expect(backend.requestsTo("DELETE /api/recipes/searches")[0].searchParams.get("signature")).toBe(
       "sig-dinner-sale",
     );
-    expect(options()).toEqual(["↺blackstone · 🥕 ground beef✕"]);
+    expect(options()).toEqual(["↺blackstone · 🥕 ground beef"]);
     expect(search()).toEqual(EMPTY_SEARCH);
   });
 
@@ -135,13 +198,16 @@ describe("RecipeSearchBox", () => {
     expect(backend.requestsTo("DELETE /api/recipes/searches")[0].searchParams.get("signature")).toBe(
       "sig-dinner-sale",
     );
-    expect(options()).toEqual(["↺blackstone · 🥕 ground beef✕", "↺“soup”✕"]);
-    expect(screen.getByRole("option", { name: /blackstone/ })).toHaveAttribute("aria-selected", "true");
+    expect(options()).toEqual(["↺blackstone · 🥕 ground beef", "↺“soup”"]);
+    expectHighlighted(box, screen.getByRole("option", { name: /blackstone/ }));
 
-    // Forgetting the last row steps the highlight back to the one above.
+    // Past the last row there is nothing to slide in: the highlight goes back
+    // to the typing, and Up finds the row that is last now.
     await user.keyboard("{ArrowDown}{Delete}");
-    expect(options()).toEqual(["↺blackstone · 🥕 ground beef✕"]);
-    expect(screen.getByRole("option", { name: /blackstone/ })).toHaveAttribute("aria-selected", "true");
+    expect(options()).toEqual(["↺blackstone · 🥕 ground beef"]);
+    expect(box).not.toHaveAttribute("aria-activedescendant");
+    await user.keyboard("{ArrowUp}");
+    expectHighlighted(box, screen.getByRole("option", { name: /blackstone/ }));
   });
 
   it("switches to grouped suggestions as you type", async () => {
@@ -150,8 +216,8 @@ describe("RecipeSearchBox", () => {
 
     await screen.findByText("Ingredient");
     // A search is for a dish more often than for what goes in one.
-    const headings = screen.getAllByRole("presentation").map((h) => h.textContent);
-    expect(headings).toEqual(["Recipe", "Tag", "Ingredient"]);
+    // The Search for row stands apart, under no heading.
+    expect(groups()).toEqual(["Recipe", "Tag", "Ingredient", ""]);
     expect(options()).toEqual([
       "Chicken Fried Rice",
       "#chinese2 recipes",
@@ -207,6 +273,21 @@ describe("RecipeSearchBox", () => {
     expect(screen.getByRole("button", { name: "Remove “egg roll”" })).toBeInTheDocument();
   });
 
+  it("makes a text token on Enter even when the typing names a tag exactly", async () => {
+    const { user, box, search } = setup();
+    await user.type(box, "chinese");
+    await screen.findByRole("option", { name: /chinese/ });
+
+    await user.keyboard("{Enter}");
+
+    expect(search()).toEqual({ ...EMPTY_SEARCH, text: "chinese" });
+  });
+
+  it("says what to search by, and is named for what it does", () => {
+    const { box } = setup();
+    expect(box).toHaveAttribute("placeholder", "Search by name or ingredient");
+  });
+
   it("turns the typing into a text token from the Search for row", async () => {
     const { user, box, search } = setup();
     await user.type(box, "chi");
@@ -230,24 +311,22 @@ describe("RecipeSearchBox", () => {
     await screen.findByText("Ingredient");
 
     await user.keyboard("{ArrowDown}{ArrowDown}");
-    const second = screen.getByRole("option", { name: /chinese/ });
-    expect(second).toHaveAttribute("aria-selected", "true");
-    expect(box).toHaveAttribute("aria-activedescendant", second.id);
+    expectHighlighted(box, screen.getByRole("option", { name: /chinese/ }));
 
+    // Up from the first row goes back to the typing, and once more wraps to
+    // the last row: the Search for row.
     await user.keyboard("{ArrowUp}{ArrowUp}");
-    // Up from the first row wraps to the last: the Search for row.
-    expect(screen.getByRole("option", { name: "Search for “chi”" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(box).not.toHaveAttribute("aria-activedescendant");
+    await user.keyboard("{ArrowUp}");
+    expectHighlighted(box, screen.getByRole("option", { name: "Search for “chi”" }));
 
-    await user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
     expect(search().tags).toEqual(["chinese"]);
   });
 
   it("removes the last token with Backspace on an empty box", async () => {
     const { user, box, search } = setup({
-      initial: { text: "", tags: ["dinner"], ingredients: [], onSale: true },
+      initial: { ...EMPTY_SEARCH, tags: ["dinner"], onSale: true },
     });
     await user.click(box);
     await user.keyboard("{Backspace}");
@@ -265,13 +344,16 @@ describe("RecipeSearchBox", () => {
 
   it("removes a token with its ✕ and clears everything with Clear", async () => {
     const { user, box, search } = setup({
-      initial: { text: "soup", tags: ["dinner", "quick"], ingredients: [], onSale: false },
+      initial: { ...EMPTY_SEARCH, text: "soup", tags: ["dinner", "quick"] },
     });
     await user.click(screen.getByRole("button", { name: "Remove dinner" }));
     expect(search().tags).toEqual(["quick"]);
 
     await user.type(box, "ab");
-    await user.click(screen.getByRole("button", { name: "Clear" }));
+    // While the dropdown is open the field's other controls are hidden from
+    // assistive technology, so only the field and the list are read; a
+    // pointer still reaches Clear.
+    await user.click(screen.getByText("Clear", { selector: "button" }));
     expect(search()).toEqual(EMPTY_SEARCH);
     expect(box).toHaveValue("");
   });
@@ -327,5 +409,21 @@ describe("RecipeSearchBox", () => {
 
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
     expect(box).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the typing when the dropdown closes, since the page filters by it", async () => {
+    const { user, box } = setup();
+    await user.type(box, "chi");
+    await screen.findByText("Ingredient");
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(box).toHaveValue("chi");
+
+    await user.click(box);
+    await screen.findByText("Ingredient");
+    await user.click(document.body);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(box).toHaveValue("chi");
   });
 });

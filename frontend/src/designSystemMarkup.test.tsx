@@ -15,7 +15,6 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 import {
-  Badge,
   Button,
   Card,
   CardHeader,
@@ -25,6 +24,7 @@ import {
   Fieldset,
   Input,
   PageHeader,
+  Popover,
   Textarea,
 } from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
@@ -84,40 +84,30 @@ describe("a card's header", () => {
 });
 
 /**
- * A card's tags are Badges in a row of the card's own: the row's rules reach
- * each one as a child, and TagChips measures the name inside the first.
- */
-describe("a design-system Badge", () => {
-  it("is the element given the class and title, its content its children", () => {
-    render(
-      <div className="card-tags">
-        <Badge variant="success" icon={false} className="spare" title="spicy, weeknight">
-          <span className="card-tag-name">chinese</span>
-        </Badge>
-      </div>,
-    );
-    const badge = screen.getByTitle("spicy, weeknight");
-    expect(badge).toHaveClass("spare");
-    expect(badge.parentElement).toHaveClass("card-tags");
-    // No icon ahead of the name, so the badge's label (its own span) is the first child, holding the name.
-    expect(badge.firstElementChild).toContainElement(screen.getByText("chinese"));
-    expect(screen.getByText("chinese")).toHaveClass("card-tag-name");
-  });
-});
-
-/**
  * A token's remove button is a child of the Chip given the token's class,
  * which the phone rule reaches to give it a 32px target.
  */
+describe("a popover", () => {
+  it("titles itself with the classes the old heading rule steps around", async () => {
+    render(
+      <Popover open title="Tags" trigger={<button type="button">Tags</button>}>
+        Words
+      </Popover>,
+    );
+    const title = await screen.findByRole("heading", { name: "Tags" });
+    expect(title).toHaveClass("text-sm", "font-semibold");
+  });
+});
+
 describe("a design-system Chip", () => {
   it("holds its remove button as a child of the element given the class", () => {
     render(
-      <Chip className="recipe-search-token" removeLabel="Remove dinner" onRemove={() => {}}>
+      <Chip className="tag-input-token" removeLabel="Remove dinner" onRemove={() => {}}>
         <span>dinner</span>
       </Chip>,
     );
     const remove = screen.getByRole("button", { name: "Remove dinner" });
-    expect(remove.parentElement).toHaveClass("recipe-search-token");
+    expect(remove.parentElement).toHaveClass("tag-input-token");
     // 20px, which the phone rule's 6px reach makes 32.
     expect(remove).toHaveClass("size-5");
   });
@@ -240,9 +230,14 @@ describe("an empty state", () => {
 /**
  * A button that cannot be pressed has to look it, or an empty import box's
  * "Import" reads as ready to go. One waiting on something else keeps its focus,
- * so it can still say why, and is drawn the same.
+ * so it can still say why, and is drawn the same. Since @rudehn/ui 0.7.1 the
+ * faded look is drawn in colour (fill and edge at half strength, the label
+ * halfway to the page) rather than by opacity, which faded the focus ring too.
  */
 describe("a disabled button", () => {
+  const halfFill = "bg-[color:color-mix(in_srgb,var(--button-fill)_50%,transparent)]";
+  const halfInk = "text-[color:color-mix(in_srgb,var(--button-ink)_50%,var(--background))]";
+
   it("is drawn faded, disabled or aria-disabled", () => {
     render(
       <>
@@ -251,10 +246,14 @@ describe("a disabled button", () => {
       </>,
     );
     expect(screen.getByRole("button", { name: "Off" })).toHaveClass(
-      "disabled:opacity-50",
+      `disabled:${halfFill}`,
+      `disabled:${halfInk}`,
       "disabled:pointer-events-none",
     );
-    expect(screen.getByRole("button", { name: "Waiting" })).toHaveClass("aria-disabled:opacity-50");
+    expect(screen.getByRole("button", { name: "Waiting" })).toHaveClass(
+      `aria-disabled:${halfFill}`,
+      `aria-disabled:${halfInk}`,
+    );
   });
 
   it("neither lights up nor presses in", () => {
@@ -264,7 +263,7 @@ describe("a disabled button", () => {
       </Button>,
     );
     expect(screen.getByRole("button", { name: "Waiting" })).toHaveClass(
-      "aria-disabled:hover:bg-card",
+      `aria-disabled:hover:${halfFill}`,
       "aria-disabled:active:translate-y-0",
     );
   });

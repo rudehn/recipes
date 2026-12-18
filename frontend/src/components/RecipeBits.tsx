@@ -1,9 +1,7 @@
-import { Badge, Dialog } from "@rudehn/ui";
-import { Clock } from "lucide-react";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Dialog, cn } from "@rudehn/ui";
+import { useCallback, useRef, useState } from "react";
 
 import { api, imageUrl, type RecipeSummary } from "../api";
-import { cardTagsThatFit } from "../chipFit";
 import { descriptionParagraphs } from "../description";
 import { EMPTY_SEARCH, toFilters, type Search } from "../recipeSearch";
 import { useAppliedSearch } from "../useAppliedSearch";
@@ -15,100 +13,40 @@ import { RecipeSearchBox } from "./RecipeSearchBox";
 const PICKER_LIMIT = 20;
 
 /** A description as the paragraphs it was written in. See description.ts. */
-export function DescriptionParagraphs({ text }: { text: string }) {
+export function DescriptionParagraphs({ text, className }: { text: string; className?: string }) {
   return (
     <>
       {descriptionParagraphs(text).map((paragraph, i) => (
-        <p key={i}>{paragraph}</p>
+        <p key={i} className={className}>
+          {paragraph}
+        </p>
       ))}
     </>
   );
 }
 
-export function TimeChips({
-  recipe,
-}: {
-  recipe: Pick<RecipeSummary, "prep_minutes" | "cook_minutes" | "servings">;
-}) {
-  const total = (recipe.prep_minutes ?? 0) + (recipe.cook_minutes ?? 0);
-  return (
-    <div className="chips">
-      {total > 0 && (
-        <Badge variant="info" icon={<Clock aria-hidden="true" />}>
-          {total} min
-        </Badge>
-      )}
-      {recipe.servings != null && <Badge>Serves {recipe.servings}</Badge>}
-    </div>
-  );
-}
-
-/** How many of a recipe's tags a card names before counting the rest. */
-const CARD_TAGS = 3;
-
 /**
- * A recipe's tags on its card: the first few by name and a count of the rest,
- * so a recipe tagged a dozen ways is still a card and not a tag cloud. The
- * count names what it stands for on hover. Nothing at all for an untagged
- * recipe, rather than an empty row holding space open.
- *
- * Always one line. A chip that would wrap is given up to the count instead
- * (see chipFit), which takes measuring: every candidate chip and the count
- * stay rendered, the ones not shown laid out out of sight as "spare", so the
- * row can be measured again whenever the card's width changes.
+ * A recipe's photo, or a placeholder where it has none. The caller sizes it;
+ * either way it fills that box, the photo cropped rather than squashed.
  */
-export function TagChips({ tags }: { tags: readonly string[] }) {
-  const row = useRef<HTMLDivElement>(null);
-  const candidates = tags.slice(0, CARD_TAGS);
-  const [kept, setKept] = useState(candidates.length);
-
-  useLayoutEffect(() => {
-    const el = row.current;
-    if (!el) return;
-    const measure = () => setKept(cardTagsThatFit(el, tags.length));
-    measure();
-    // Absent under jsdom, which lays nothing out to measure anyway.
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [tags]);
-
-  if (tags.length === 0) return null;
-  const counted = tags.length - kept;
-  return (
-    <div className="card-tags" ref={row}>
-      {/* Tags are not a status, so no check: green only sets them apart
-          from the facts. The name is a span of its own because a flex
-          box draws no ellipsis on its bare text. */}
-      {candidates.map((tag, i) => (
-        <Badge key={tag} variant="success" icon={false} className={i < kept ? undefined : "spare"}>
-          <span className="card-tag-name">{tag}</span>
-        </Badge>
-      ))}
-      <Badge
-        variant="success"
-        icon={false}
-        className={counted > 0 ? undefined : "spare"}
-        title={counted > 0 ? tags.slice(kept).join(", ") : undefined}
-      >
-        +{Math.max(counted, 1)}
-      </Badge>
-    </div>
-  );
-}
-
 export function RecipePhoto({
   recipe,
-  className = "photo",
+  className,
 }: {
   recipe: Pick<RecipeSummary, "image_filename" | "title">;
   className?: string;
 }) {
   const url = imageUrl(recipe.image_filename);
-  if (url) return <img className={className} src={url} alt={recipe.title} />;
+  if (url) {
+    return <img className={cn("block w-full bg-muted object-cover", className)} src={url} alt={recipe.title} />;
+  }
+  // An illustration standing in for a photo, not text: decorative, and sized
+  // to the box rather than to the type scale.
   return (
-    <div className="photo-placeholder" aria-hidden>
+    <div
+      className={cn("grid w-full place-items-center bg-muted text-4xl select-none", className)}
+      aria-hidden="true"
+    >
       🍽️
     </div>
   );

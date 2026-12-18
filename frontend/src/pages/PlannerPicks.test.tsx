@@ -286,7 +286,11 @@ describe("PlannerPage", () => {
 
       await user.click(within(cell("lunch", 1)).getByRole("button", { name: "+ Add" }));
       const dialog = await screen.findByRole("dialog", { name: "Add to lunch" });
-      await user.type(within(dialog).getByRole("combobox", { name: "Search recipes" }), "banana");
+      // Escape puts the suggestions away and leaves the dialog open.
+      await user.type(
+        within(dialog).getByRole("combobox", { name: "Search recipes" }),
+        "banana{Escape}",
+      );
       await waitFor(() =>
         expect(
           within(dialog).queryByRole("button", { name: /Weeknight chicken curry/ }),

@@ -2,6 +2,7 @@ import { describe as suite, expect, it } from "vitest";
 
 import {
   EMPTY_SEARCH,
+  cleared,
   describe,
   isEmpty,
   searchFromParams,
@@ -19,6 +20,8 @@ const full: Search = {
   tags: ["blackstone", "dinner"],
   ingredients: [{ key: "ground-beef", name: "ground beef" }],
   onSale: true,
+  meal: null,
+  maxMinutes: null,
 };
 
 suite("recipeSearch", () => {
@@ -78,6 +81,8 @@ suite("recipeSearch", () => {
         tags: ["blackstone"],
         ingredients: [{ key: "ground-beef", name: "ground beef" }],
         onSale: true,
+        meal: null,
+        maxMinutes: null,
       }),
     ).toBe("blackstone · 🥕 ground beef · on sale · “egg roll”");
   });
@@ -121,5 +126,49 @@ suite("recipeSearch", () => {
     expect(searchFromParams(new URLSearchParams(p.toString())).text).toBe('100% "x"');
     expect(toFilters(s).q).toBe('100% "x"');
     expect(toInput(s).text).toBe('100% "x"');
+  });
+
+  it("round trips the meal and the time through the params", () => {
+    const s: Search = { ...EMPTY_SEARCH, meal: "dinner", maxMinutes: 30 };
+    const p = writeParams(s, "title", new URLSearchParams());
+    expect(p.get("meal")).toBe("dinner");
+    expect(p.get("time")).toBe("30");
+    expect(searchFromParams(p)).toEqual(s);
+    writeParams(EMPTY_SEARCH, "title", p);
+    expect(p.toString()).toBe("");
+  });
+
+  it("reads a bad meal or time as null", () => {
+    // Over a day, the server refuses the list outright, so the page must not ask.
+    for (const q of ["meal=brunch&time=abc", "time=0", "time=-5", "time=2.5", "time=1441"]) {
+      const s = searchFromParams(new URLSearchParams(q));
+      expect(s.meal).toBeNull();
+      expect(s.maxMinutes).toBeNull();
+    }
+  });
+
+  it("reads a time of up to a day", () => {
+    expect(searchFromParams(new URLSearchParams("time=1440")).maxMinutes).toBe(1440);
+  });
+
+  it("passes the meal and the time to the filters, not the tokens or history", () => {
+    const s: Search = { ...EMPTY_SEARCH, meal: "lunch", maxMinutes: 45 };
+    expect(toFilters(s)).toMatchObject({ meal: "lunch", maxMinutes: 45 });
+    expect(tokensOf(s)).toEqual([]);
+    expect(toInput(s)).not.toHaveProperty("meal");
+    expect(toInput(s)).not.toHaveProperty("maxMinutes");
+  });
+
+  it("clears every token but keeps the meal and the time", () => {
+    expect(cleared({ ...full, meal: "dinner", maxMinutes: 30 })).toEqual({
+      ...EMPTY_SEARCH,
+      meal: "dinner",
+      maxMinutes: 30,
+    });
+  });
+
+  it("is not empty with only a meal set", () => {
+    expect(isEmpty({ ...EMPTY_SEARCH, meal: "dinner" })).toBe(false);
+    expect(isEmpty({ ...EMPTY_SEARCH, maxMinutes: 30 })).toBe(false);
   });
 });

@@ -1,15 +1,14 @@
-import { Chip } from "@rudehn/ui";
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
-import type { ChangeEvent, KeyboardEvent, ReactNode, Ref } from "react";
+import { Combobox, Highlight } from "@rudehn/ui";
+import type { ComboboxGroup } from "@rudehn/ui";
+import { Search as Magnifier, X } from "lucide-react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { KeyboardEvent, ReactNode, Ref } from "react";
 
 import { api } from "../api";
 import type { RecentSearch, SearchSuggestions } from "../api";
-import { EMPTY_SEARCH, describe, toFilters, tokensOf, without } from "../recipeSearch";
+import { cleared, describe, toFilters, tokensOf, without } from "../recipeSearch";
 import type { Search, Token } from "../recipeSearch";
 import { useDebounced } from "../useDebounced";
-
-/** Room left under the dropdown when it is scrolled into sight. */
-const LIST_CLEARANCE = 8;
 
 /** One row of the dropdown, whatever group it is in. */
 type Option =
@@ -19,7 +18,14 @@ type Option =
   | { kind: "recipe"; id: number; title: string }
   | { kind: "text" };
 
-type Row = { heading: string } | { option: Option };
+/**
+ * What the Combobox holds: the search's tokens are its picks, shown as chips,
+ * and the dropdown's rows are its items. Picking a row never keeps the row as
+ * a chip; it says what to do to the search, which the tokens then show.
+ */
+type Entry = { kind: "token"; token: Token } | { kind: "option"; option: Option };
+
+const EMPTY_NOTE = "Nothing yet. Searches you open a recipe from show up here.";
 
 function searchOf(recent: RecentSearch): Search {
   return {
@@ -27,6 +33,9 @@ function searchOf(recent: RecentSearch): Search {
     tags: recent.tags,
     ingredients: recent.ingredients,
     onSale: recent.on_sale,
+    // A recent search remembers only what the box holds, not the meal and time.
+    meal: null,
+    maxMinutes: null,
   };
 }
 
@@ -42,19 +51,57 @@ function tokenLabel(t: Token): string {
   }
 }
 
+function tokenKey(t: Token): string {
+  // An ingredient by its key: its name can arrive late, and two ingredients
+  // can share one.
+  return t.kind === "ingredient" ? `token:ingredient:${t.key}` : `token:${t.kind}:${tokenLabel(t)}`;
+}
+
+function optionKey(o: Option): string {
+  switch (o.kind) {
+    case "recent":
+      return `option:recent:${o.signature}`;
+    case "ingredient":
+      return `option:ingredient:${o.key}`;
+    case "tag":
+      return `option:tag:${o.name}`;
+    case "recipe":
+      return `option:recipe:${o.id}`;
+    case "text":
+      return "option:text";
+  }
+}
+
+function entryKey(e: Entry): string {
+  return e.kind === "token" ? tokenKey(e.token) : optionKey(e.option);
+}
+
+/** A token's text names its chip's remove button; a row's is what it shows. */
+function entryText(e: Entry): string {
+  if (e.kind === "token") return tokenLabel(e.token);
+  const o = e.option;
+  switch (o.kind) {
+    case "recent":
+      return describe(o.search);
+    case "ingredient":
+    case "tag":
+      return o.name;
+    case "recipe":
+      return o.title;
+    case "text":
+      return "Search for the typing";
+  }
+}
+
 function recipeCount(count: number): string {
   return `${count} ${count === 1 ? "recipe" : "recipes"}`;
 }
 
-/** `name` with the typed letters picked out, whatever case either is in. */
-function Highlighted({ text, typed }: { text: string; typed: string }) {
-  const at = typed ? text.toLowerCase().indexOf(typed.toLowerCase()) : -1;
-  if (at < 0) return <span>{text}</span>;
+/** One glyph width for every row, so the names in a group start in one column. */
+function Glyph({ children }: { children: string }) {
   return (
-    <span>
-      {text.slice(0, at)}
-      <mark>{text.slice(at, at + typed.length)}</mark>
-      {text.slice(at + typed.length)}
+    <span aria-hidden="true" className="w-5 shrink-0 text-center text-muted-foreground">
+      {children}
     </span>
   );
 }
@@ -64,11 +111,11 @@ function Highlighted({ text, typed }: { text: string; typed: string }) {
  * dropdown that offers recent searches to an empty box and grouped suggestions
  * to a typed one.
  *
- * The suggestions are a combobox's listbox, the way TagInput's are: the arrow
- * keys move through them and one is only taken when moved to or tapped. Enter
- * with nothing moved to turns the typing into the search's text token, so the
- * box is free for the next word. The page owns the search and the draft, since
- * it filters the grid by both.
+ * The design system's Combobox draws it: the tokens are its chips, the arrow
+ * keys move through the rows, and a row is only taken when moved to or tapped.
+ * Enter with nothing moved to turns the typing into the search's text token,
+ * so the box is free for the next word. The page owns the search and the
+ * draft, since it filters the grid by both.
  */
 export function RecipeSearchBox({
   search,
@@ -78,7 +125,7 @@ export function RecipeSearchBox({
   onChooseRecipe,
   inputRef,
   quietFocus: quietFirstFocus,
-  placeholder = "Search recipes, tags or ingredients…",
+  placeholder = "Search by name or ingredient",
 }: {
   search: Search;
   onChange: (search: Search) => void;
@@ -98,23 +145,19 @@ export function RecipeSearchBox({
   placeholder?: string;
 }) {
   const [open, setOpen] = useState(false);
-  // Index into the options of the one moved to, or -1 for the typing.
-  const [active, setActive] = useState(-1);
   const [recents, setRecents] = useState<RecentSearch[] | null>(null);
   const [suggested, setSuggested] = useState<{ text: string; found: SearchSuggestions } | null>(
     null,
   );
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLUListElement>(null);
-  // A press inside the dropdown is about to pick a row; see onBlur.
-  const pressingList = useRef(false);
+  // The row the arrow keys are on, for Delete to forget.
+  const highlighted = useRef<Entry | null>(null);
   useImperativeHandle(inputRef, () => input.current!, []);
   // A focus given by a dialog was not the reader's doing: the box waits for
   // them to type or click before it offers anything over what is below it,
   // and an Escape straight away is still the dialog's. Until then any focus
   // is quiet, since development StrictMode gives the field its focus twice.
   const quietFocus = useRef(quietFirstFocus ?? false);
-  const listId = useId();
 
   const typed = draft.trim();
   const settled = useDebounced(typed);
@@ -153,85 +196,58 @@ export function RecipeSearchBox({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settled, filtersKey]);
 
-  const rows: Row[] = [];
+  const option = (o: Option): Entry => ({ kind: "option", option: o });
+  const groups: ComboboxGroup<Entry>[] = [];
   if (typed === "") {
     if (recents && recents.length > 0) {
-      rows.push({ heading: "Recent searches" });
-      for (const r of recents) {
-        rows.push({ option: { kind: "recent", search: searchOf(r), signature: r.signature } });
-      }
+      groups.push({
+        label: "Recent searches",
+        items: recents.map((r) =>
+          option({ kind: "recent", search: searchOf(r), signature: r.signature }),
+        ),
+      });
     }
   } else {
     // Recipes first, then tags, then ingredients: a search is for a dish more
     // often than for what goes in one. The results list ranks the same way.
     const found = suggested?.found;
     if (found && found.recipes.length > 0) {
-      rows.push({ heading: "Recipe" });
-      for (const r of found.recipes) {
-        rows.push({ option: { kind: "recipe", id: r.id, title: r.title } });
-      }
+      groups.push({
+        label: "Recipe",
+        items: found.recipes.map((r) => option({ kind: "recipe", id: r.id, title: r.title })),
+      });
     }
     if (found && found.tags.length > 0) {
-      rows.push({ heading: "Tag" });
-      for (const t of found.tags) rows.push({ option: { kind: "tag", ...t } });
+      groups.push({ label: "Tag", items: found.tags.map((t) => option({ kind: "tag", ...t })) });
     }
     if (found && found.ingredients.length > 0) {
-      rows.push({ heading: "Ingredient" });
-      for (const i of found.ingredients) rows.push({ option: { kind: "ingredient", ...i } });
+      groups.push({
+        label: "Ingredient",
+        items: found.ingredients.map((i) => option({ kind: "ingredient", ...i })),
+      });
     }
-    rows.push({ option: { kind: "text" } });
-  }
-  const options = rows.flatMap((row) => ("option" in row ? [row.option] : []));
-  const listed = open && options.length > 0;
-  const optionId = (index: number) => `${listId}-${index}`;
-
-  useEffect(() => {
-    if (active < 0) return;
-    document.getElementById(optionId(active))?.scrollIntoView({ block: "nearest" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active]);
-
-  // On a phone the keyboard is not part of the page, so a dropdown hanging
-  // below a field near the bottom of what is left of the screen opens behind
-  // it. Scroll just far enough to show its last row, when it opens or changes
-  // size and when the keyboard slides up. See TagInput.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const reveal = () => {
-      const el = list.current;
-      if (!el) return;
-      const viewport = window.visualViewport;
-      const visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-      const hidden = el.getBoundingClientRect().bottom + LIST_CLEARANCE - visibleBottom;
-      if (hidden > 0) window.scrollBy({ top: hidden });
-    };
-    reveal();
-    window.visualViewport?.addEventListener("resize", reveal);
-    return () => window.visualViewport?.removeEventListener("resize", reveal);
-  }, [open, options.length]);
-
-  function close() {
-    setOpen(false);
-    setActive(-1);
+    // A group of its own with no label, set apart, so it is never read as an ingredient.
+    groups.push({ items: [option({ kind: "text" })] });
   }
 
   /** Something was chosen: the typing is spent and the dropdown put away. */
   function finish() {
     onDraft("");
-    close();
+    setOpen(false);
     input.current?.focus();
   }
 
-  function takeText() {
-    if (typed === "") return;
-    onChange({ ...search, text: typed });
+  function takeText(text: string) {
+    if (text === "") return;
+    onChange({ ...search, text });
     finish();
   }
 
   function choose(option: Option) {
     switch (option.kind) {
       case "recent":
-        onChange(option.search);
+        // The meal and time chips sit outside the box, so a recent search leaves them be.
+        onChange({ ...option.search, meal: search.meal, maxMinutes: search.maxMinutes });
         break;
       case "ingredient":
         if (!search.ingredients.some((i) => i.key === option.key)) {
@@ -250,10 +266,22 @@ export function RecipeSearchBox({
         onChooseRecipe(option.id);
         break;
       case "text":
-        takeText();
+        takeText(typed);
         return;
     }
     finish();
+  }
+
+  /** A row picked adds an entry; a chip's button, or Backspace, drops one. */
+  function handleValueChange(next: Entry[]) {
+    const picked = next.find((e) => e.kind === "option");
+    if (picked?.kind === "option") {
+      choose(picked.option);
+      return;
+    }
+    const kept = new Set(next.map(entryKey));
+    const dropped = tokens.filter((t) => !kept.has(tokenKey(t)));
+    if (dropped.length > 0) onChange(dropped.reduce(without, search));
   }
 
   function forget(signature: string) {
@@ -262,252 +290,141 @@ export function RecipeSearchBox({
     api.forgetSearch(signature).catch(() => setRecents(before));
   }
 
-  function handleChange(e: ChangeEvent<HTMLInputElement>) {
-    quietFocus.current = false;
-    onDraft(e.target.value);
-    setActive(-1);
-    setOpen(true);
-  }
-
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    // Mid-composition the keys are the keyboard's own; see TagInput.
-    if (e.nativeEvent.isComposing) return;
-    switch (e.key) {
-      case "Enter":
-        // Never the form's submit: Enter is how the typing becomes a token.
-        e.preventDefault();
-        if (listed && active >= 0) choose(options[active]);
-        else takeText();
-        break;
-      case "ArrowDown":
-      case "ArrowUp": {
-        e.preventDefault();
-        const count = options.length;
-        if (count === 0) break;
-        if (!open) {
-          setOpen(true);
-          setActive(e.key === "ArrowDown" ? 0 : count - 1);
-        } else if (e.key === "ArrowDown") {
-          setActive((active + 1) % count);
-        } else {
-          setActive(active <= 0 ? count - 1 : active - 1);
-        }
-        break;
-      }
-      case "Escape":
-        if (open) {
-          // Spent here: the dialog the box sits in closes on an Escape that
-          // reaches the document.
-          e.preventDefault();
-          e.stopPropagation();
-          close();
-        }
-        break;
-      case "Tab":
-        close();
-        break;
-      case "Delete": {
-        // The keyboard's way to the visible x: forgets the recent search moved to.
-        const option = listed && active >= 0 ? options[active] : null;
-        if (option?.kind !== "recent") break;
-        e.preventDefault();
-        forget(option.signature);
-        // The next search slides into this row; past the last, step back.
-        setActive(active === options.length - 1 ? active - 1 : active);
-        break;
-      }
-      case "Backspace":
-        if (draft === "" && tokens.length > 0) onChange(without(search, tokens[tokens.length - 1]));
-        break;
-    }
+    // The arrow keys are the keyboard's way to ask for the list, after a
+    // quiet focus as much as after a click.
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") quietFocus.current = false;
+    // The keyboard's way to the visible x: forgets the recent search moved to.
+    const row = highlighted.current;
+    if (e.key !== "Delete" || row?.kind !== "option" || row.option.kind !== "recent") return;
+    e.preventDefault();
+    forget(row.option.signature);
   }
 
-  function renderOption(option: Option): ReactNode {
+  function renderItem(entry: Entry): ReactNode {
+    if (entry.kind === "token") return null;
+    const o = entry.option;
     const text = suggested?.text ?? typed;
-    switch (option.kind) {
+    // The Combobox gives a row's content the row's width, so a count or the
+    // forget button reaches its end.
+    const row = "flex items-center gap-2";
+    const count = (n: number) => (
+      <span className="ml-auto shrink-0 text-xs text-muted-foreground">{recipeCount(n)}</span>
+    );
+    switch (o.kind) {
       case "recent":
         return (
-          <>
-            <span className="search-drop-icon" aria-hidden="true">↺</span>
-            <span className="search-drop-name">{describe(option.search)}</span>
+          <span className={row}>
+            <Glyph>↺</Glyph>
+            <span className="min-w-0 truncate">{describe(o.search)}</span>
             <button
               type="button"
-              className="search-drop-forget"
-              aria-label={`Forget ${describe(option.search)}`}
+              aria-label={`Forget ${describe(o.search)}`}
               tabIndex={-1}
+              className="ml-auto inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-secondary hover:text-foreground pointer-coarse:size-11 pointer-coarse:-my-2.5"
               onClick={(e) => {
+                // The row's own click would take the search it forgets.
                 e.stopPropagation();
-                forget(option.signature);
+                forget(o.signature);
               }}
             >
-              ✕
+              <X aria-hidden="true" className="size-3.5" />
             </button>
-          </>
+          </span>
         );
       case "ingredient":
         return (
-          <>
-            <span className="search-drop-icon" aria-hidden="true">🥕</span>
-            <span className="search-drop-name"><Highlighted text={option.name} typed={text} /></span>
-            <span className="search-drop-count">{recipeCount(option.count)}</span>
-          </>
+          <span className={row}>
+            <Glyph>🥕</Glyph>
+            <span className="min-w-0 truncate"><Highlight text={o.name} query={text} /></span>
+            {count(o.count)}
+          </span>
         );
       case "tag":
         return (
-          <>
-            <span className="search-drop-icon" aria-hidden="true">#</span>
-            <span className="search-drop-name"><Highlighted text={option.name} typed={text} /></span>
-            <span className="search-drop-count">{recipeCount(option.count)}</span>
-          </>
+          <span className={row}>
+            <Glyph>#</Glyph>
+            <span className="min-w-0 truncate"><Highlight text={o.name} query={text} /></span>
+            {count(o.count)}
+          </span>
         );
       case "recipe":
-        return (
-          <span className="search-drop-name"><Highlighted text={option.title} typed={text} /></span>
-        );
+        return <Highlight text={o.title} query={text} />;
       case "text":
-        return <span className="search-drop-name">Search for “{typed}”</span>;
+        // The row Enter also takes, so it reads quieter than the suggestions.
+        return <span className="text-muted-foreground">Search for “{typed}”</span>;
     }
   }
 
-  let index = -1;
   return (
-    <div className="recipe-search">
-      <div
-        className="recipe-search-box"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) input.current?.focus();
-        }}
-      >
-        {tokens.map((t) => (
-          <Chip
-            // An ingredient by its key: its name can arrive late, and two
-            // ingredients can share one.
-            key={t.kind === "ingredient" ? `ingredient:${t.key}` : `${t.kind}:${tokenLabel(t)}`}
-            className="recipe-search-token"
-            title={tokenLabel(t)}
-            removeLabel={`Remove ${tokenLabel(t)}`}
-            onRemove={() => {
-              onChange(without(search, t));
-              input.current?.focus();
-            }}
-          >
-            <span className="recipe-search-token-name">
-              {t.kind === "ingredient" ? `🥕 ${t.name}` : tokenLabel(t)}
-            </span>
-          </Chip>
-        ))}
-        <input
-          ref={input}
-          role="combobox"
-          aria-label="Search recipes"
-          aria-autocomplete="list"
-          aria-expanded={listed}
-          aria-controls={listed ? listId : undefined}
-          aria-activedescendant={listed && active >= 0 ? optionId(active) : undefined}
-          value={draft}
-          placeholder={tokens.length === 0 ? placeholder : ""}
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          onChange={handleChange}
-          onKeyDown={handleKeyDown}
-          onFocus={() => {
-            pressingList.current = false;
-            if (!quietFocus.current) setOpen(true);
-          }}
-          onClick={() => {
-            quietFocus.current = false;
-            setOpen(true);
-          }}
-          onBlur={() => {
-            // A press on a row can take focus on some touch browsers before
-            // its click arrives; closing then would drop the click.
-            if (pressingList.current) {
-              pressingList.current = false;
-              return;
-            }
-            close();
-          }}
-        />
-        {(tokens.length > 0 || draft !== "") && (
+    <Combobox<Entry>
+      ref={input}
+      multiple
+      aria-label="Search recipes"
+      listLabel="Suggestions"
+      placeholder={placeholder}
+      items={groups}
+      // The server has already matched the typing.
+      filter={null}
+      value={tokens.map((token) => ({ kind: "token", token }))}
+      onValueChange={handleValueChange}
+      itemToString={entryText}
+      itemKey={entryKey}
+      renderItem={renderItem}
+      // The Chip cuts a long token short; its title has the whole of it.
+      chipLabel={(e) =>
+        e.kind === "token" && (
+          <span title={tokenLabel(e.token)}>
+            {e.token.kind === "ingredient" ? `🥕 ${e.token.name}` : tokenLabel(e.token)}
+          </span>
+        )
+      }
+      inputValue={draft}
+      // The typing is half the search, filtering the page as it is typed, so
+      // it stays when the list closes, until it is erased or taken.
+      keepInputOnClose
+      onInputValueChange={(text) => {
+        if (text !== "") quietFocus.current = false;
+        onDraft(text);
+      }}
+      open={open}
+      onOpenChange={(next) => setOpen(next && !quietFocus.current)}
+      onItemHighlighted={(entry) => {
+        highlighted.current = entry;
+      }}
+      onCreate={takeText}
+      // Enter searches for the typing as typed, even when it names a tag or a
+      // recipe exactly: a suggestion is only taken when moved to or tapped.
+      createOnExactMatch
+      emptyMessage={typed === "" && recents?.length === 0 ? EMPTY_NOTE : null}
+      autoCorrect="off"
+      spellCheck={false}
+      enterKeyHint="search"
+      onKeyDown={handleKeyDown}
+      onFocus={() => {
+        if (!quietFocus.current) setOpen(true);
+      }}
+      onClick={() => {
+        quietFocus.current = false;
+        setOpen(true);
+      }}
+      className="min-w-0"
+      start={<Magnifier aria-hidden="true" className="size-4" />}
+      end={
+        (tokens.length > 0 || draft !== "") && (
           <button
             type="button"
-            className="recipe-search-clear"
+            className="ml-auto h-6 shrink-0 cursor-pointer rounded-sm px-1.5 text-xs text-muted-foreground hover:text-foreground pointer-coarse:-my-2.5 pointer-coarse:min-h-11 pointer-coarse:min-w-11"
             onClick={() => {
-              onChange(EMPTY_SEARCH);
+              onChange(cleared(search));
               onDraft("");
               input.current?.focus();
             }}
           >
             Clear
           </button>
-        )}
-      </div>
-      {open && (
-        <div
-          className="search-drop"
-          onPointerDown={() => {
-            pressingList.current = true;
-          }}
-          // A press dragged off the dropdown never clicks a row, and must not
-          // leave the next real blur to be swallowed.
-          onPointerUp={() => {
-            pressingList.current = false;
-          }}
-          onPointerCancel={() => {
-            pressingList.current = false;
-          }}
-          // Keeps focus in the field, so the keyboard stays up on a phone and
-          // the field never blurs on the way to the click.
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          {listed && (
-            <ul className="search-drop-list" ref={list} id={listId} role="listbox" aria-label="Suggestions">
-              {rows.map((row) => {
-                if ("heading" in row) {
-                  return (
-                    <li key={row.heading} role="presentation" className="search-drop-heading">
-                      {row.heading}
-                    </li>
-                  );
-                }
-                index += 1;
-                const at = index;
-                return (
-                  <li
-                    key={at}
-                    id={optionId(at)}
-                    role="option"
-                    aria-selected={at === active}
-                    className={[
-                      "search-drop-option",
-                      row.option.kind === "text" ? "search-drop-text" : "",
-                      at === active ? "active" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    onClick={() => {
-                      pressingList.current = false;
-                      choose(row.option);
-                    }}
-                  >
-                    {renderOption(row.option)}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {typed === "" && recents?.length === 0 && (
-            <p className="search-drop-note">
-              Nothing yet. Searches you open a recipe from show up here.
-            </p>
-          )}
-          {typed === "" && (
-            <p className="search-drop-hint">Start typing for recipes, tags and ingredients</p>
-          )}
-        </div>
-      )}
-    </div>
+        )
+      }
+    />
   );
 }

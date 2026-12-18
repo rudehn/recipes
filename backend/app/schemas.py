@@ -167,6 +167,18 @@ class RecipeOut(BaseModel):
     meals: list[Meal]
 
 
+class ServingCost(BaseModel):
+    """What a serving costs at today's prices, over the lines that could be priced.
+
+    `priced` of `total_lines` says how much of the recipe the figure covers,
+    so a serving priced from part of a recipe never reads as the whole.
+    """
+
+    per_serving: float
+    priced: int
+    total_lines: int
+
+
 class RecipeSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -182,6 +194,9 @@ class RecipeSummary(BaseModel):
     # Whole percent off at the chosen store, only on the recipe list and only
     # for a recipe that qualifies as on sale.
     sale_percent: int | None = None
+    # Only on the recipe list, and only for a recipe with servings and at least
+    # one priced line.
+    serving_cost: ServingCost | None = None
 
 
 class RecipePage(BaseModel):

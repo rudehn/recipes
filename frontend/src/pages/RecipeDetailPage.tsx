@@ -218,7 +218,9 @@ export default function RecipeDetailPage() {
       )}
 
       <div className="detail-hero">
-        <RecipePhoto recipe={recipe} />
+        {/* 4:3 beside the text; wider and shorter on a phone, where a 4:3
+            photo the width of the screen left no recipe on the first screen. */}
+        <RecipePhoto recipe={recipe} className="aspect-4/3 rounded-xl shadow-md phone:aspect-video" />
         <div>
           {recipe.description.trim() && (
             <div className="recipe-description">

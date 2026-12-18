@@ -58,6 +58,7 @@ export function recipeSummary(overrides: Partial<RecipeSummary> = {}): RecipeSum
     tags: [],
     meals: [],
     sale_percent: null,
+    serving_cost: null,
     ...overrides,
   };
 }

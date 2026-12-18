@@ -28,6 +28,7 @@ from ..schemas import (
     IngredientKey,
     IngredientName,
     IngredientSuggestion,
+    Meal,
     RecentSearch,
     RecipeAttention,
     RecipeCost,
@@ -131,7 +132,13 @@ def _tag_filter(tags: list[str]) -> list[str]:
     return list(dict.fromkeys(name for name in (t.strip().lower() for t in tags) if name))
 
 
-def _filtered_recipes(q: str, tags: list[str], only: set[int] | None = None) -> Select:
+def _filtered_recipes(
+    q: str,
+    tags: list[str],
+    only: set[int] | None = None,
+    meal: str | None = None,
+    max_minutes: int | None = None,
+) -> Select:
     """Recipes matching the filters, unordered and unpaginated.
 
     Both the page query and the count run off this, so a total can never
@@ -140,10 +147,19 @@ def _filtered_recipes(q: str, tags: list[str], only: set[int] | None = None) -> 
     one result - and each tag is an EXISTS of its own, so a recipe has to
     carry every tag named, not just one of them. `only` restricts the result
     to those ids, and an empty set matches nothing.
+
+    `meal` matches the meals a recipe is for, never its tags. `max_minutes`
+    bounds prep plus cook time, and a recipe with no time at all is left out
+    rather than passed as instant: it has not said it is quick.
     """
     stmt = select(Recipe)
     if only is not None:
         stmt = stmt.where(Recipe.id.in_(only))
+    if meal:
+        stmt = stmt.where(Recipe.meal_rows.any(RecipeMeal.meal == meal))
+    if max_minutes is not None:
+        total = func.coalesce(Recipe.prep_minutes, 0) + func.coalesce(Recipe.cook_minutes, 0)
+        stmt = stmt.where(total > 0, total <= max_minutes)
     for name in tags:
         stmt = stmt.where(Recipe.tag_rows.any(RecipeTag.name == name))
     if q:
@@ -184,22 +200,26 @@ async def _restricted(
     on_sale: bool,
     *,
     sales_wanted: bool = True,
-) -> tuple[Select, dict[int, int] | None]:
-    """Recipes matching every filter, and the sale percentages found on the way.
+    meal: str | None = None,
+    max_minutes: int | None = None,
+) -> tuple[Select, costing.BoxPrices | None]:
+    """Recipes matching every filter, and the box's prices found on the way.
 
     The list, the facets and the suggestions all answer to this, so a count
     the page shows can never disagree with the recipes a click on it lists.
-    Sales are None when there is no sale data, and are only worked out when
-    the caller uses them or the On sale filter needs them: they cost a
-    lookup of every recipe's prices. Without sale data nothing is on sale.
+    The prices are None when there is no price data, and are only worked out
+    when the caller uses them or the On sale filter needs them: they cost a
+    lookup of every recipe's prices. Without price data nothing is on sale.
     """
-    sales = await costing.sale_percentages(session) if sales_wanted or on_sale else None
+    prices = await costing.box_prices(session) if sales_wanted or on_sale else None
+    sales = prices.sales if prices else None
     # Both restrictions apply together: on sale AND using every ingredient.
     only = intersect(
         set(sales or ()) if on_sale else None,
         await recipes_using(session, ingredients) if ingredients else None,
     )
-    return _filtered_recipes(q.strip(), _tag_filter(tags), only), sales
+    filtered = _filtered_recipes(q.strip(), _tag_filter(tags), only, meal, max_minutes)
+    return filtered, prices
 
 
 @router.get("", response_model=RecipePage)
@@ -209,13 +229,18 @@ async def list_recipes(
     ingredient: list[IngredientParam] = Query(default=[], max_length=MAX_INGREDIENT_FILTERS),
     sort: RecipeSort = "title",
     on_sale: bool = False,
+    meal: Meal | None = None,
+    max_minutes: int | None = Query(default=None, ge=1, le=1440),
     today: date | None = None,
     page: int = Query(default=1, ge=1),
     per_page: int = Query(default=DEFAULT_PER_PAGE, ge=1, le=MAX_PER_PAGE),
     session: AsyncSession = Depends(get_session),
 ):
-    filtered, sales = await _restricted(session, q, tag, ingredient, on_sale)
-    sales = sales or {}
+    filtered, prices = await _restricted(
+        session, q, tag, ingredient, on_sale, meal=meal, max_minutes=max_minutes
+    )
+    sales = prices.sales if prices else {}
+    serving_costs = prices.serving_costs if prices else {}
     total = await session.scalar(select(func.count()).select_from(filtered.subquery()))
 
     order = _SORTS[sort]
@@ -253,7 +278,12 @@ async def list_recipes(
     )
     return {
         "items": [
-            RecipeSummary.model_validate(r).model_copy(update={"sale_percent": sales.get(r.id)})
+            RecipeSummary.model_validate(r).model_copy(
+                update={
+                    "sale_percent": sales.get(r.id),
+                    "serving_cost": serving_costs.get(r.id),
+                }
+            )
             for r in result.scalars().all()
         ],
         "total": total or 0,
@@ -300,6 +330,8 @@ async def facets(
     tag: list[TagName] = Query(default=[], max_length=MAX_TAG_FILTERS),
     ingredient: list[IngredientParam] = Query(default=[], max_length=MAX_INGREDIENT_FILTERS),
     on_sale: bool = False,
+    meal: Meal | None = None,
+    max_minutes: int | None = Query(default=None, ge=1, le=1440),
     session: AsyncSession = Depends(get_session),
 ):
     """What the quick row offers within the filters.
@@ -310,7 +342,10 @@ async def facets(
 
     Declared above /{recipe_id} so that path does not swallow "facets".
     """
-    filtered, sales = await _restricted(session, q, tag, ingredient, on_sale)
+    filtered, prices = await _restricted(
+        session, q, tag, ingredient, on_sale, meal=meal, max_minutes=max_minutes
+    )
+    sales = prices.sales if prices else None
     counts = await _tag_counts(session, filtered)
     frequency = await search_history.tag_frequency(session)
     tags = sorted(counts, key=lambda name: (-frequency[name], -counts[name], name))
@@ -348,6 +383,8 @@ async def suggest(
     tag: list[TagName] = Query(default=[], max_length=MAX_TAG_FILTERS),
     ingredient: list[IngredientParam] = Query(default=[], max_length=MAX_INGREDIENT_FILTERS),
     on_sale: bool = False,
+    meal: Meal | None = None,
+    max_minutes: int | None = Query(default=None, ge=1, le=1440),
     session: AsyncSession = Depends(get_session),
 ):
     """Ingredients, tags and recipes whose names contain the typed `text`.
@@ -361,7 +398,9 @@ async def suggest(
     needle = text.strip().casefold()
     if not needle:
         return {"ingredients": [], "tags": [], "recipes": []}
-    filtered, _ = await _restricted(session, q, tag, ingredient, on_sale, sales_wanted=False)
+    filtered, _ = await _restricted(
+        session, q, tag, ingredient, on_sale, sales_wanted=False, meal=meal, max_minutes=max_minutes
+    )
 
     counts = await _tag_counts(session, filtered)
     picked_tags = set(_tag_filter(tag))

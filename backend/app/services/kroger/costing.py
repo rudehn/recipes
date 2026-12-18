@@ -47,6 +47,7 @@ from ...schemas import (
     EntryCost,
     PlanCost,
     RecipeCost,
+    ServingCost,
     StoreOut,
 )
 from .. import settings as settings_service
@@ -366,8 +367,21 @@ async def plan_cost(session: AsyncSession, start: date, end: date) -> PlanCost |
     )
 
 
-async def sale_percentages(session: AsyncSession) -> dict[int, int] | None:
-    """Whole percent off, for each recipe whose ingredients are on offer.
+@dataclass(frozen=True)
+class BoxPrices:
+    """What the whole box costs, worked out in one pass over stored picks.
+
+    `sales` is the whole percent off for each recipe that is on sale.
+    `serving_costs` is what a serving of each recipe costs at today's prices,
+    for the recipes that can be given one. Both are keyed by recipe id.
+    """
+
+    sales: dict[int, int]
+    serving_costs: dict[int, ServingCost]
+
+
+async def box_prices(session: AsyncSession) -> BoxPrices | None:
+    """Sale percentages and the cost of a serving, for every recipe in the box.
 
     A recipe is on sale when the offers take at least `SALE_THRESHOLD` off
     what it costs at regular prices, both costed over the recipe's share of
@@ -376,9 +390,15 @@ async def sale_percentages(session: AsyncSession) -> dict[int, int] | None:
     nothing about a recipe whose other half is unknown. The percent is
     rounded down, so a ribbon never promises more than the shelf gives.
 
+    A serving is the priced lines at today's prices over the recipe's
+    servings. It is given for any recipe with servings and a priced line,
+    whatever the coverage, because the coverage travels with it (ADR 6): the
+    page says "7 of 8 priced" rather than this refusing a figure it could
+    qualify.
+
     Nothing is searched for - products come from stored picks - and the
     prices are asked for promptly or not at all, since this runs on every
-    request that lists recipes. None says there is no sale data (pricing
+    request that lists recipes. None says there is no price data (pricing
     off, no store, Kroger down or slow), which is not the same as nothing
     being on sale; either way the recipe list still loads.
     """
@@ -401,9 +421,19 @@ async def sale_percentages(session: AsyncSession) -> dict[int, int] | None:
     identity = await Identity.of(session)
     picks = await _picks_of(session, recipes, identity)
     sales: dict[int, int] = {}
+    serving_costs: dict[int, ServingCost] = {}
     for recipe in recipes:
         regular = _cost_lines(recipe, found, 1.0, lambda p: p.regular, identity, picks)
         today = _cost_lines(recipe, found, 1.0, lambda p: p.price, identity, picks)
+
+        costs = [t.cost for t in today if t.cost is not None]
+        if recipe.servings and costs:
+            serving_costs[recipe.id] = ServingCost(
+                per_serving=to_cents(sum(costs) / recipe.servings),
+                priced=len(costs),
+                total_lines=len(recipe.ingredients),
+            )
+
         both = [
             (r.cost, t.cost)
             for r, t in zip(regular, today, strict=True)
@@ -417,4 +447,4 @@ async def sale_percentages(session: AsyncSession) -> dict[int, int] | None:
         off = (regular_total - today_total) / regular_total
         if off >= SALE_THRESHOLD:
             sales[recipe.id] = math.floor(off * 100)
-    return sales
+    return BoxPrices(sales=sales, serving_costs=serving_costs)
