@@ -20,12 +20,8 @@ import {
   type RecipeInput,
   type RecipePart,
 } from "../api";
-import {
-  askedImport,
-  ImportBox,
-  type ImportMode,
-  PrefilledNote,
-} from "../components/form/ImportBox";
+import { ImportBox, PrefilledNote } from "../components/form/ImportBox";
+import { askedImport, type ImportMode } from "../components/form/importMode";
 import { MEAL_LABELS, MEALS } from "../components/planner/plan";
 import { TagInput } from "../components/TagInput";
 import { FieldRow } from "../components/ui";
@@ -215,9 +211,9 @@ export default function RecipeFormPage() {
     setRows((rows) => (rows.length > 1 ? rows.filter((_, i) => i !== index) : rows));
   }
 
-  function handleDraft(draft: RecipeDraft, from: ImportMode, missing: RecipePart[]) {
+  function handleDraft(draft: RecipeDraft, from: ImportMode, notFound: RecipePart[]) {
     applyDraft(draft);
-    setMissing(missing);
+    setMissing(notFound);
     if (from === "text") setTextsRead((n) => n + 1);
   }
 

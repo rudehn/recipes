@@ -22,10 +22,15 @@ function formBackend(routes: Routes) {
   return mockBackend({ "GET /api/recipes/tags": [], ...routes });
 }
 
-/** The dashed box a draft is read into, wrapped so the box itself is checked too. */
+/**
+ * The box a draft is read into, found by what it says, wrapped so the box itself is
+ * checked too.
+ */
 function importBox(): HTMLElement {
-  const box = document.querySelector(".border-dashed");
-  expect(box, "no import box on the page").not.toBeNull();
+  const inside =
+    screen.queryByRole("group", { name: "Import a recipe" }) ?? screen.queryByText(/Prefilled from/);
+  const box = inside?.parentElement;
+  expect(box, "no import box on the page").toBeTruthy();
   const wrapper = document.createElement("div");
   wrapper.append(box!.cloneNode(true));
   return wrapper;
@@ -112,7 +117,7 @@ describe("the recipe form's import box", () => {
       "border-dashed",
       "border-input",
       "rounded-lg",
-      "max-w-(--legacy-width-prose)",
+      "max-w-190",
       "mb-6",
     );
   });

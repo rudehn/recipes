@@ -16,16 +16,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { api, type RecipeDraft, type RecipePart } from "../../api";
-
-export type ImportMode = "link" | "text";
-
-/** The import the Add recipe menu asked for, if it asked: `?import=link` or `?import=text`. */
-// Read with the page's own location, so it lives beside the mode it names.
-// eslint-disable-next-line react-refresh/only-export-components
-export function askedImport(search: string): ImportMode | null {
-  const asked = new URLSearchParams(search).get("import");
-  return asked === "link" || asked === "text" ? asked : null;
-}
+import type { ImportMode } from "./importMode";
 
 const IMPORT_MODES: ToggleGroupOption<ImportMode>[] = [
   { value: "link", label: "From a link" },
@@ -49,7 +40,7 @@ function missingNotice(parts: readonly RecipePart[]): string {
 
 /** The form's width, with a gap below it. */
 const BOX =
-  "mb-6 flex max-w-(--legacy-width-prose) flex-col gap-2 rounded-lg border border-dashed " +
+  "mb-6 flex max-w-190 flex-col gap-2 rounded-lg border border-dashed " +
   "border-input bg-card px-5 py-4";
 
 const HINT = "text-sm text-muted-foreground";
@@ -151,7 +142,8 @@ export function ImportBox({
 
   return (
     <div className={BOX}>
-      {/* Hugs its options; on a phone it fills the row and they share it equally. */}
+      {/* Hugs its options; on a phone it fills the row and they share it equally. ToggleGroup's
+          own `fill` is not used: it shares the row by label width, not equally. */}
       <ToggleGroup
         className="self-start phone:self-stretch phone:*:flex-1"
         label="Import a recipe"
