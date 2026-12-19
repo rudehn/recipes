@@ -6,8 +6,6 @@ import {
   Input,
   PageHeader,
   Textarea,
-  ToggleGroup,
-  type ToggleGroupOption,
 } from "@rudehn/ui";
 import { Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -22,6 +20,12 @@ import {
   type RecipeInput,
   type RecipePart,
 } from "../api";
+import {
+  askedImport,
+  ImportBox,
+  type ImportMode,
+  PrefilledNote,
+} from "../components/form/ImportBox";
 import { MEAL_LABELS, MEALS } from "../components/planner/plan";
 import { TagInput } from "../components/TagInput";
 import { FieldRow } from "../components/ui";
@@ -88,48 +92,6 @@ function isWebLink(text: string): boolean {
   }
 }
 
-type ImportMode = "link" | "text";
-
-/** The import the Add recipe menu asked for, if it asked: `?import=link` or `?import=text`. */
-function askedImport(search: string): ImportMode | null {
-  const asked = new URLSearchParams(search).get("import");
-  return asked === "link" || asked === "text" ? asked : null;
-}
-
-const IMPORT_MODES: ToggleGroupOption<ImportMode>[] = [
-  { value: "link", label: "From a link" },
-  { value: "text", label: "From text" },
-];
-
-const MISSING_WORDS: Record<RecipePart, string> = {
-  title: "a title",
-  ingredients: "an ingredients list",
-  instructions: "any steps",
-};
-
-/** "Couldn't find a title or an ingredients list - add them below." */
-function missingNotice(parts: readonly RecipePart[]): string {
-  const words = parts.map((part) => MISSING_WORDS[part]);
-  const list =
-    words.length > 1 ? `${words.slice(0, -1).join(", ")} or ${words[words.length - 1]}` : words[0];
-  const fill = parts.length === 1 && parts[0] === "title" ? "add one below" : "add them below";
-  return `Couldn't find ${list} - ${fill}.`;
-}
-
-/**
- * The draft is of a page already saved. Said with a way to the saved one, and
- * no more than said: a second copy to change is a reasonable thing to want, so
- * the form below stays exactly as usable as it was.
- */
-function AlreadySaved({ recipeId }: { recipeId: number }) {
-  return (
-    <Alert role="status" className="max-w-none">
-      Already in your box. <Link to={`/recipes/${recipeId}`}>Open the saved recipe</Link>, or
-      save a second copy below.
-    </Alert>
-  );
-}
-
 export default function RecipeFormPage() {
   const { id } = useParams();
   const isEdit = id !== undefined;
@@ -167,12 +129,6 @@ export default function RecipeFormPage() {
   // Read once, as the page opens: the menu chose where to start, and the
   // switcher is the cook's from then on.
   const [asked] = useState(() => askedImport(location.search));
-  const [importMode, setImportMode] = useState<ImportMode>(asked ?? "link");
-  const [importUrl, setImportUrl] = useState("");
-  // Kept after reading, so the text can be put right and read again.
-  const [importText, setImportText] = useState("");
-  const [importing, setImporting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
   // What the last text read did not seem to have.
   const [missing, setMissing] = useState<RecipePart[]>([]);
   // Counts texts read, so each one can bring the form it filled into view.
@@ -259,40 +215,10 @@ export default function RecipeFormPage() {
     setRows((rows) => (rows.length > 1 ? rows.filter((_, i) => i !== index) : rows));
   }
 
-  function switchImportMode(mode: ImportMode) {
-    setImportMode(mode);
-    // The reason one way failed says nothing about the other.
-    setImportError(null);
-  }
-
-  async function handleImport() {
-    if (!importUrl.trim()) return;
-    setImporting(true);
-    setImportError(null);
-    try {
-      applyDraft(await api.importRecipe(importUrl.trim()));
-      setMissing([]);
-    } catch (e) {
-      setImportError(e instanceof Error ? e.message : "Import failed.");
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  async function handleReadText() {
-    if (!importText.trim()) return;
-    setImporting(true);
-    setImportError(null);
-    try {
-      const draft = await api.importRecipeText(importText);
-      applyDraft(draft);
-      setMissing(draft.missing);
-      setTextsRead((n) => n + 1);
-    } catch (e) {
-      setImportError(e instanceof Error ? e.message : "Could not read that text.");
-    } finally {
-      setImporting(false);
-    }
+  function handleDraft(draft: RecipeDraft, from: ImportMode, missing: RecipePart[]) {
+    applyDraft(draft);
+    setMissing(missing);
+    if (from === "text") setTextsRead((n) => n + 1);
   }
 
   // Pointed out only while it is still missing, so the notice goes as the
@@ -380,95 +306,16 @@ export default function RecipeFormPage() {
       <PageHeader className="page-header" title={isEdit ? "Edit recipe" : "New recipe"} />
 
       {!isEdit && pickedDraft && (
-        <div className="import-box">
-          <span className="hint">
-            Prefilled from{" "}
-            {pickedDraft.source_url ? (
-              <a href={pickedDraft.source_url} target="_blank" rel="noreferrer noopener">
-                {pickedDraft.source_label}
-              </a>
-            ) : (
-              "a search result"
-            )}
-            . Edit anything you like, then save it to your recipe box.
-          </span>
-          {savedRecipeId !== null && <AlreadySaved recipeId={savedRecipeId} />}
-        </div>
+        <PrefilledNote draft={pickedDraft} savedRecipeId={savedRecipeId} />
       )}
 
       {!isEdit && !pickedDraft && (
-        <div className="import-box">
-          <ToggleGroup
-            className="import-switcher"
-            label="Import a recipe"
-            options={IMPORT_MODES}
-            value={importMode}
-            onValueChange={switchImportMode}
-          />
-          {importMode === "link" ? (
-            <>
-              <div className="import-row">
-                <Input
-                  type="url"
-                  aria-label="Recipe link"
-                  autoFocus={asked === "link"}
-                  placeholder="Paste a recipe URL to import, e.g. https://www.budgetbytes.com/…"
-                  value={importUrl}
-                  onChange={(e) => setImportUrl(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      void handleImport();
-                    }
-                  }}
-                />
-                <Button
-                  variant="primary"
-                  onClick={handleImport}
-                  disabled={importing || !importUrl.trim()}
-                >
-                  {importing ? "Importing…" : "Import"}
-                </Button>
-              </div>
-              <span className="hint">
-                Reads the recipe data most cooking sites embed and fills in the form
-                below for you to review.
-              </span>
-            </>
-          ) : (
-            <>
-              <textarea
-                className="import-text"
-                aria-label="Recipe text"
-                autoFocus={asked === "text"}
-                placeholder="Paste a recipe: a note, a text file, an AI chat"
-                // Grows with what is pasted, up to half a phone's screen;
-                // past that the box scrolls, and can be drawn taller.
-                rows={Math.min(12, Math.max(6, importText.split("\n").length + 1))}
-                value={importText}
-                onChange={(e) => setImportText(e.target.value)}
-              />
-              <div className="import-actions">
-                <span className="hint">
-                  Reads the title, ingredients and steps into the form below for you
-                  to review.
-                </span>
-                <Button
-                  variant="primary"
-                  onClick={handleReadText}
-                  disabled={importing || !importText.trim()}
-                >
-                  {importing ? "Reading…" : "Read recipe"}
-                </Button>
-              </div>
-              {stillMissing.length > 0 && (
-                <Alert role="status" className="max-w-none">{missingNotice(stillMissing)}</Alert>
-              )}
-            </>
-          )}
-          {importError && <Alert variant="destructive" className="max-w-none">{importError}</Alert>}
-          {savedRecipeId !== null && <AlreadySaved recipeId={savedRecipeId} />}
-        </div>
+        <ImportBox
+          asked={asked}
+          savedRecipeId={savedRecipeId}
+          stillMissing={stillMissing}
+          onDraft={handleDraft}
+        />
       )}
 
       <form className="form" onSubmit={handleSubmit}>

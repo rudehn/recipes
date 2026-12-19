@@ -628,7 +628,7 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
   text-align: center;
 }
 
-/* ---------- Tag pills & URL import ---------- */
+/* ---------- Tag pills ---------- */
 
 .tag-pill {
   padding: var(--legacy-space-6) var(--legacy-space-16);
@@ -664,58 +664,6 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
   font-size: var(--legacy-text-xs);
   opacity: 0.55;
 }
-
-.import-box {
-  background: var(--legacy-surface);
-  border: 1px dashed var(--legacy-line);
-  border-radius: var(--legacy-radius-md);
-  padding: var(--legacy-space-16) var(--legacy-space-20);
-  margin-bottom: var(--legacy-space-24);
-  max-width: var(--legacy-width-prose);
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-8);
-}
-
-.import-box .import-row {
-  display: flex;
-  gap: var(--legacy-space-10);
-}
-
-.import-box .import-row input { flex: 1; }
-
-.import-box .import-switcher { align-self: flex-start; }
-
-.import-box .hint {
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-sm);
-}
-
-/* "Prefilled from Budget Bytes" names the page the form will save as the
-   recipe's source, and the reset left that name reading as plain text. */
-.import-box .hint a {
-  color: var(--legacy-accent-ink);
-  text-decoration: underline;
-}
-
-/* Tall enough to read a pasted recipe over before reading it in, and resized
-   only upwards: the box is already the width of the form. */
-.import-box .import-text {
-  display: block;
-  width: 100%;
-  min-height: 9rem;
-  resize: vertical;
-  line-height: var(--legacy-leading-normal);
-}
-
-/* Under the text: what reading it does, and the button that does it. */
-.import-box .import-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-16);
-}
-
-.import-box .import-actions .hint { flex: 1; }
 
 /* ---------- Cook mode ---------- */
 
@@ -3807,27 +3755,6 @@ body.has-install-hint .page {
   .ingredient-row > :nth-child(5) { grid-area: 1 / 4; }
   /* The handle stands the height of both lines, so a thumb finds it. */
   .ingredient-row > .drag-handle { width: 32px; height: 100%; }
-
-  /* Each option a thumb's width, the two together the width of the box. */
-  .import-box .import-switcher { align-self: stretch; }
-
-  .import-switcher > button { flex: 1; }
-
-  /* The URL is the long thing in the row and the button is the short one, so
-     the button gives up its place in the line rather than the field giving up
-     its last twenty characters to a placeholder that reads "Paste a recipe
-     URL to im". */
-  .import-box .import-row { flex-wrap: wrap; }
-
-  .import-box .import-row input { flex: 1 0 100%; }
-
-  .import-box .import-row button { flex: 1; }
-
-  /* The same for reading pasted text: the hint keeps its sentence on as few
-     lines as it can, and the button takes a thumb-wide row under it. */
-  .import-box .import-actions { flex-wrap: wrap; gap: var(--legacy-space-10); }
-
-  .import-box .import-actions button { flex: 1 0 100%; }
 
   /* A field scrolled to - the title, once pasted text has filled it in - is
      brought clear of the tab bar rather than stopping behind it. */
