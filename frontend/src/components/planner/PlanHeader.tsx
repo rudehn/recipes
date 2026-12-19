@@ -157,7 +157,7 @@ export function PhoneHeader({
         <Step weeks={1} onStep={onStep} variant="ghost" />
       </div>
       {totals && <Totals cost={totals} short />}
-      <div className="mt-2.5 flex items-center gap-2">
+      <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {view}
         <div className="ml-auto flex items-center gap-2">
           {labels}

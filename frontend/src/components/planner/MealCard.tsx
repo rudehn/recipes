@@ -57,19 +57,30 @@ function Serves({ meal }: { meal: PlannedMeal }) {
           <Repeat aria-hidden="true" className="size-3" />
         </span>
       )}
-      {serves !== null && <span>Serves {serves}</span>}
+      {serves !== null && <span className="whitespace-nowrap">Serves {serves}</span>}
     </>
   );
 }
 
 /** A planned meal in a day's column: its photo, title, servings and menu. */
-export function MealCard({ meal, dimmed, past, menu, onDrag }: MealProps) {
+export function MealCard({
+  meal,
+  dimmed,
+  past,
+  menu,
+  onDrag,
+  stretch,
+}: MealProps & {
+  /** Whether it is as tall as its row, to line up with the cards beside it. */
+  stretch: boolean;
+}) {
   return (
     <article
       {...dragged(meal, onDrag)}
       data-dimmed={dimmed ? "" : undefined}
       className={cn(
-        "flex grow flex-col overflow-hidden rounded-lg border border-solid border-border bg-card",
+        "flex flex-col overflow-hidden rounded-lg border border-solid border-border bg-card",
+        stretch && "grow",
         onDrag && "cursor-grab",
         dimmed && "opacity-50",
       )}

@@ -78,64 +78,72 @@ export function WeekGrid({
       })}
 
       {/* A fragment, not a wrapper: the cells are the grid's own children. */}
-      {slots.map((meal) => (
-        <Fragment key={meal}>
-          {slots.length > 1 && (
-            <h3 className={cn(KEY, "col-span-full mt-2")}>{MEAL_LABELS[meal]}</h3>
-          )}
-          {days.map((d) => {
-            const iso = toISODate(d);
-            const entries = byCell.get(cellKey(iso, meal)) ?? [];
-            const ref = { date: iso, meal };
-            return (
-              <PlanCell
-                key={iso}
-                {...ref}
-                className={meal === "dinner" ? "min-h-48" : "min-h-16"}
-                marked={Boolean(forOpenNights) && meal === "dinner" && open.has(iso)}
-                target={cellTarget(placing, ref, onPlace)}
-                drop={cellDrop(dragging, ref, onDrop)}
-              >
-                {!loaded && <div className="grow rounded-lg bg-muted" />}
-                {entries.map((e) => (
-                  <MealCard
-                    key={e.key}
-                    meal={e}
-                    dimmed={dimmed.has(e.key)}
-                    past={iso < today}
-                    onDrag={onDrag}
-                    menu={
-                      <MealMenu
-                        {...actions}
-                        meal={e}
-                        cost={costs.entries.get(e.key)}
-                        onStartPlacing={onStartPlacing}
-                      />
-                    }
-                  />
-                ))}
-                {loaded && entries.length === 0 && (
-                  <button
-                    type="button"
-                    aria-label={`Add ${meal}, ${dayName(iso)}`}
-                    onClick={() => onAdd(ref)}
-                    className={cn(
-                      "flex grow cursor-pointer flex-col items-center justify-center gap-2 rounded-lg p-2",
-                      "border border-dashed border-input bg-card text-sm font-medium",
-                      "hover:border-primary hover:bg-accent",
-                      "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2",
-                      iso < today ? "text-muted-foreground" : "text-foreground",
-                    )}
-                  >
-                    <Plus aria-hidden="true" className="size-4 text-primary-text" />
-                    {slots.length === 1 && `Add ${meal}`}
-                  </button>
-                )}
-              </PlanCell>
-            );
-          })}
-        </Fragment>
-      ))}
+      {slots.map((meal) => {
+        // With two dinners on one night, the others' one card would be drawn
+        // twice its height to match.
+        const stretch = days.every(
+          (d) => (byCell.get(cellKey(toISODate(d), meal)) ?? []).length < 2,
+        );
+        return (
+          <Fragment key={meal}>
+            {slots.length > 1 && (
+              <h3 className={cn(KEY, "col-span-full mt-2")}>{MEAL_LABELS[meal]}</h3>
+            )}
+            {days.map((d) => {
+              const iso = toISODate(d);
+              const entries = byCell.get(cellKey(iso, meal)) ?? [];
+              const ref = { date: iso, meal };
+              return (
+                <PlanCell
+                  key={iso}
+                  {...ref}
+                  className={meal === "dinner" ? "min-h-48" : "min-h-16"}
+                  marked={Boolean(forOpenNights) && meal === "dinner" && open.has(iso)}
+                  target={cellTarget(placing, ref, onPlace)}
+                  drop={cellDrop(dragging, ref, onDrop)}
+                >
+                  {!loaded && <div className="grow rounded-lg bg-muted" />}
+                  {entries.map((e) => (
+                    <MealCard
+                      key={e.key}
+                      meal={e}
+                      dimmed={dimmed.has(e.key)}
+                      past={iso < today}
+                      stretch={stretch}
+                      onDrag={onDrag}
+                      menu={
+                        <MealMenu
+                          {...actions}
+                          meal={e}
+                          cost={costs.entries.get(e.key)}
+                          onStartPlacing={onStartPlacing}
+                        />
+                      }
+                    />
+                  ))}
+                  {loaded && entries.length === 0 && (
+                    <button
+                      type="button"
+                      aria-label={`Add ${meal}, ${dayName(iso)}`}
+                      onClick={() => onAdd(ref)}
+                      className={cn(
+                        "flex grow cursor-pointer flex-col items-center justify-center gap-2 rounded-lg p-2",
+                        "border border-dashed border-input bg-card text-sm font-medium",
+                        "hover:border-primary hover:bg-accent",
+                        "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2",
+                        iso < today ? "text-muted-foreground" : "text-foreground",
+                      )}
+                    >
+                      <Plus aria-hidden="true" className="size-4 text-primary-text" />
+                      {slots.length === 1 && `Add ${meal}`}
+                    </button>
+                  )}
+                </PlanCell>
+              );
+            })}
+          </Fragment>
+        );
+      })}
     </div>
   );
 }
