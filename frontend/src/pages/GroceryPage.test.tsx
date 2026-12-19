@@ -108,31 +108,54 @@ describe("GroceryPage", () => {
     expect(summary()).toMatch(/^For meals Aug 3 ·/);
   });
 
-  it("reloads when the shopper changes the date range", async () => {
+  it("asks for the new dates once they are settled, not as they are typed", async () => {
     const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
     const { user } = renderApp(WEEK);
     const dialog = await openDates(user);
+    const [from, to] = [within(dialog).getByLabelText("From"), within(dialog).getByLabelText("To")];
 
-    // A native date picker sets the value outright rather than typing into it.
-    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "2026-07-29" } });
-    await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-29", "2026-08-02"]));
-
-    fireEvent.change(within(dialog).getByLabelText("To"), { target: { value: "2026-07-31" } });
-    await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-29", "2026-07-31"]));
+    fireEvent.change(from, { target: { value: "2026-07-29" } });
+    fireEvent.blur(from);
+    // A date typed at the keyboard is a date after every digit, and each of
+    // these is before From: none of them may drag it back.
+    for (const value of ["2026-01-02", "2026-12-02", "0002-12-25", "0202-12-25", "2026-12-25"]) {
+      fireEvent.change(to, { target: { value } });
+    }
+    expect(from).toHaveValue("2026-07-29");
+    expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1);
 
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-29", "2026-12-25"]));
+    expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2);
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(summary()).toContain("meals Jul 29 - 31");
+    expect(summary()).toContain("meals Jul 29 - Dec 25");
   });
 
-  it("moves the other end along when the dates would cross", async () => {
+  it("shows the other end moving when the dates would cross", async () => {
     const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
     const { user } = renderApp(WEEK);
     const dialog = await openDates(user);
+    const from = within(dialog).getByLabelText("From");
 
-    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "2026-08-10" } });
+    fireEvent.change(from, { target: { value: "2026-08-10" } });
+    fireEvent.blur(from);
+    expect(within(dialog).getByLabelText("To")).toHaveValue("2026-08-16");
 
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-08-10", "2026-08-16"]));
+  });
+
+  it("leaves the dates alone when the dialog is closed without Done", async () => {
+    const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
+    const { user } = renderApp(WEEK);
+    const dialog = await openDates(user);
+    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "2026-07-29" } });
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1);
+    expect(within(await openDates(user)).getByLabelText("From")).toHaveValue("2026-07-27");
   });
 
   it("goes back to this week in one press", async () => {
@@ -149,11 +172,14 @@ describe("GroceryPage", () => {
     const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
     const { user } = renderApp(WEEK);
     const dialog = await openDates(user);
+    const from = within(dialog).getByLabelText("From");
 
-    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "" } });
+    fireEvent.change(from, { target: { value: "" } });
+    fireEvent.blur(from);
 
+    expect(from).toHaveValue("2026-07-27");
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
     expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1);
-    expect(within(dialog).getByLabelText("From")).toHaveValue("2026-07-27");
   });
 
   it("lists what to buy with the amounts each recipe needs", async () => {
@@ -568,7 +594,7 @@ describe("GroceryPage", () => {
     const note = screen.getByText(/set a staple out of stock under/);
     expect(within(note).getByRole("link", { name: "Ingredients" })).toHaveAttribute(
       "href",
-      "/ingredients",
+      "/ingredients?view=staples",
     );
   });
 

@@ -1,4 +1,4 @@
-import { Button, Dialog, cn } from "@rudehn/ui";
+import { Alert, Button, Dialog, cn } from "@rudehn/ui";
 
 import type { CheaperOption, GroceryItem } from "../../api";
 import { LoadFailure } from "../LoadError";
@@ -21,6 +21,7 @@ export function CheaperDialog({
   pending,
   error,
   onRetry,
+  failed,
   onSwitch,
 }: {
   open: boolean;
@@ -30,6 +31,8 @@ export function CheaperDialog({
   pending: boolean;
   error: string | null;
   onRetry: () => void;
+  /** Why the last change did not go through. */
+  failed: string | null;
   onSwitch: (item: GroceryItem, productId: string) => void;
 }) {
   const found = lines.flatMap((item) => {
@@ -45,6 +48,11 @@ export function CheaperDialog({
       title="Cheaper products"
       description="The same thing in another brand or size, for this week's amount."
     >
+      {failed && (
+        <Alert variant="destructive" className="mb-4 max-w-none">
+          {failed}
+        </Alert>
+      )}
       <div aria-live="polite">
         {pending && <p className={NOTE}>Looking for cheaper products…</p>}
         {error && (

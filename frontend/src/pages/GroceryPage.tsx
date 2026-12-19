@@ -95,6 +95,7 @@ export default function GroceryPage() {
   const [picking, setPicking] = useState<GroceryItem | null>(null);
   const { data: pickingShown, dialog: pickerDialog } = useDialogData(picking);
   const { data: reviewing, dialog: reviewDialog } = useDialogData(open === "review");
+  const { data: dating, dialog: datesDialog } = useDialogData(open === "dates");
   const { data: pasting, dialog: pasteDialog } = useDialogData(open === "paste");
 
   const close = useCallback(() => setOpen(null), []);
@@ -120,6 +121,7 @@ export default function GroceryPage() {
   }
 
   function changeRange(nextStart: string, nextEnd: string) {
+    if (nextStart === start && nextEnd === end) return;
     setParams({ start: nextStart, end: nextEnd });
   }
 
@@ -266,7 +268,7 @@ export default function GroceryPage() {
               description={
                 <>
                   Plan some meals for these days, or set a staple out of stock under{" "}
-                  <Link to="/ingredients">Ingredients</Link>, and what you need will show up here.
+                  <Link to="/ingredients?view=staples">Ingredients</Link>, and what you need will show up here.
                 </>
               }
             />
@@ -317,6 +319,8 @@ export default function GroceryPage() {
 
       {reviewing && (
         <CartReview
+          // Begun again for other dates: what it shows is what its button sends.
+          key={`${start}|${end}`}
           {...reviewDialog}
           start={start}
           end={end}
@@ -345,15 +349,18 @@ export default function GroceryPage() {
         pending={trip.cheaperPending}
         error={trip.cheaperError}
         onRetry={trip.reloadCheaper}
+        failed={trip.actionError}
         onSwitch={trip.setProduct}
       />
-      <ChangeDates
-        open={open === "dates"}
-        onOpenChange={(next) => setOpen(next ? "dates" : null)}
-        start={start}
-        end={end}
-        onChange={changeRange}
-      />
+      {dating && (
+        <ChangeDates
+          {...datesDialog}
+          start={start}
+          end={end}
+          onChange={changeRange}
+          onClose={close}
+        />
+      )}
       <NewTripDialog
         open={open === "new-trip"}
         onOpenChange={(next) => setOpen(next ? "new-trip" : null)}

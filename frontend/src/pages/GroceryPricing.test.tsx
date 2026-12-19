@@ -11,6 +11,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { HttpError } from "../test/backend";
 import { groceryItem, groceryList, pricedBackend } from "../test/fixtures";
 import { findLine, haveIt, line } from "../test/groceries";
 import { renderApp } from "../test/render";
@@ -773,10 +774,13 @@ describe("walking the store", () => {
     expect(names()).toEqual(["bread flour", "chicken", "flour"]);
 
     await user.click(haveIt("chicken"));
+    expect(haveIt("chicken")).toHaveFocus();
     release();
 
     await screen.findByRole("heading", { name: "Meat" });
     expect(names()).toEqual(["chicken", "bread flour", "flour"]);
+    // Nor does the keyboard lose its place in the move.
+    expect(haveIt("chicken")).toHaveFocus();
     expect(
       names().filter((name) => haveIt(name).getAttribute("aria-pressed") === "true"),
     ).toEqual(["chicken"]);
@@ -889,6 +893,22 @@ describe("a cheaper product", () => {
       canonical_key: "all-purpose-flour",
       product_id: "0009",
     });
+  });
+
+  it("says in the dialog when the switch did not go through", async () => {
+    pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({ items: [flour] }),
+      "GET /api/grocery-list/cheaper": [cheaperFlour],
+      "PUT /api/pricing/match": new HttpError(503, "Server is restarting"),
+    });
+
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "Find cheaper products" }));
+    const dialog = await screen.findByRole("dialog", { name: "Cheaper products" });
+    await user.click(await within(dialog).findByRole("button", { name: /^Switch flour/ }));
+
+    expect(await within(dialog).findByText("Server is restarting")).toBeInTheDocument();
   });
 
   it("says when there is none", async () => {

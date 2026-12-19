@@ -40,8 +40,8 @@ export function CartReview({
 }: DialogPresence & {
   start: string;
   end: string;
-  /** Resolves once every mark made so far has reached the server, which plans from them. */
-  settled: () => Promise<unknown>;
+  /** Waits for every mark made so far: whether the server, which plans from them, has them all. */
+  settled: () => Promise<boolean>;
   /** When any list last went to the cart. */
   lastSent: string | null;
   modality: Modality;
@@ -55,7 +55,11 @@ export function CartReview({
     reload,
   } = useLoad(
     useCallback(async () => {
-      await settled();
+      if (!(await settled())) {
+        throw new Error(
+          "A Have it mark has not been saved yet, so this could order something you have.",
+        );
+      }
       return api.cartPreview(start, end);
     }, [settled, start, end]),
   );

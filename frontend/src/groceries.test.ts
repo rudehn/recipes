@@ -208,6 +208,10 @@ describe("moveRange", () => {
     });
   });
 
+  it("ignores a year still being typed", () => {
+    expect(moveRange({ start: "2026-12-14", end: "2026-12-20" }, { end: "0202-12-25" })).toBeNull();
+  });
+
   it("ignores a date being cleared", () => {
     expect(moveRange({ start: "2026-12-14", end: "2026-12-20" }, { end: "" })).toBeNull();
   });

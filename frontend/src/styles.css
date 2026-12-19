@@ -2282,6 +2282,35 @@ body.has-install-hint .page {
   border: 1px solid var(--legacy-line-soft);
 }
 
+/* ---------- A week's cost, on the Plan page ---------- */
+
+/* The estimated total. Coverage sits beside it, never under it: the two are
+   one statement, and the number alone would overstate what it covers. */
+.pricing-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--legacy-space-4) var(--legacy-space-12);
+  padding: var(--legacy-space-12) var(--legacy-space-16);
+  background: var(--legacy-surface);
+  border: 1px solid var(--legacy-line-soft);
+  border-radius: var(--legacy-radius-sm);
+  margin-bottom: var(--legacy-space-16);
+}
+
+.pricing-summary .total {
+  font-size: var(--legacy-text-lg);
+  font-weight: var(--legacy-weight-semibold);
+}
+
+.pricing-summary .coverage { font-size: var(--legacy-text-sm); color: var(--legacy-muted); }
+
+.pricing-summary .store {
+  margin-left: auto;
+  font-size: var(--legacy-text-sm);
+  color: var(--legacy-muted);
+}
+
 /* ---------- Choosing a product or a food ---------- */
 
 /* A food to choose, in the picker. The recipe picker's row, with the figure
@@ -2606,6 +2635,8 @@ body.has-install-hint .page {
     padding-inline: var(--legacy-space-16);
     scrollbar-width: none;
   }
+
+  .pricing-summary .store { margin-left: 0; flex: 0 0 100%; }
 }
 
 /* ---------- Styleguide ---------- */

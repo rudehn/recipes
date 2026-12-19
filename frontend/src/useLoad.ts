@@ -80,7 +80,7 @@ export function useLoad<T>(
   const latest = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const reload = useCallback(() => {
+  const run = useCallback(() => {
     const attempt = ++latest.current;
     clearTimeout(retryTimer.current);
     setLoading(true);
@@ -113,7 +113,17 @@ export function useLoad<T>(
     tryLoad(0);
   }, [load]);
 
-  useEffect(reload, [reload]);
+  // The same function throughout, and always of what is on screen now. A write
+  // that finishes after the page has moved on to another week would otherwise
+  // ask again for the week it was made on, and as the newest request silence
+  // the one the page is waiting for.
+  const current = useRef(run);
+  const reload = useCallback(() => current.current(), []);
+
+  useEffect(() => {
+    current.current = run;
+    run();
+  }, [run]);
 
   // A stale request must not resolve into an unmounted page either, and a retry
   // must not outlive the page that wanted it.

@@ -140,4 +140,76 @@ describe("useGroceryTrip", () => {
     expect(backend.requestsTo("PUT /api/pantry/7")[0].body).toEqual({ in_stock: false });
     await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2));
   });
+
+  it("shows the new week when a mark made on the old one lands late", async () => {
+    let land = () => {};
+    const backend = mockBackend({
+      ...BASE,
+      "GET /api/grocery-list": (req: MockRequest) =>
+        groceryList({ items: [groceryItem({ key: "flour", name: start(req)! })] }),
+      "POST /api/grocery-list/mark": () => new Promise((go) => (land = () => go(null))),
+    });
+    const { result, rerender } = trip(A);
+    await waitFor(() => expect(result.current.list).not.toBeNull());
+    act(() => void result.current.mark(flour, "have"));
+    await waitFor(() => expect(backend.requestsTo("POST /api/grocery-list/mark")).toHaveLength(1));
+    rerender(B);
+    await waitFor(() => expect(result.current.list?.items[0].name).toBe(B[0]));
+
+    await act(async () => land());
+
+    await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(3));
+    // Asked again for the week on screen, not the one the mark was made on.
+    expect(start(backend.requestsTo("GET /api/grocery-list")[2])).toBe(B[0]);
+    await waitFor(() => expect(result.current.list?.items[0].name).toBe(B[0]));
+  });
+
+  it("sends refused marks again before saying the marks are settled", async () => {
+    let up = false;
+    mockBackend({
+      ...BASE,
+      "POST /api/grocery-list/mark": () => (up ? null : new HttpError(500, "Down")),
+    });
+    const { result } = trip();
+    await waitFor(() => expect(result.current.list).not.toBeNull());
+    await act(() => result.current.mark(flour, "have"));
+
+    expect(await act(() => result.current.settled())).toBe(false);
+    expect(result.current.unsaved).toBe(1);
+
+    up = true;
+    expect(await act(() => result.current.settled())).toBe(true);
+    expect(result.current.unsaved).toBe(0);
+  });
+
+  it("does not save an old mark over one made since, while saving the rest", async () => {
+    const oats = groceryItem({ key: "oats", name: "oats" });
+    let up = false;
+    const held: (() => void)[] = [];
+    const backend = mockBackend({
+      ...BASE,
+      "GET /api/grocery-list": groceryList({ items: [flour, oats] }),
+      "POST /api/grocery-list/mark": () =>
+        up ? new Promise((go) => held.push(() => go(null))) : new HttpError(500, "Down"),
+    });
+    const { result } = trip();
+    await waitFor(() => expect(result.current.list).not.toBeNull());
+    await act(() => result.current.mark(flour, "have"));
+    await act(() => result.current.mark(oats, "have"));
+
+    up = true;
+    act(() => void result.current.saveUnsaved());
+    await waitFor(() => expect(held).toHaveLength(1));
+    act(() => void result.current.mark(oats, "to_buy"));
+    await act(async () => held[0]());
+    await waitFor(() => expect(held).toHaveLength(2));
+    await act(async () => held[1]());
+
+    await waitFor(() => expect(result.current.unsaved).toBe(0));
+    expect(held).toHaveLength(2);
+    expect(backend.requestsTo("POST /api/grocery-list/mark").at(-1)!.body).toEqual({
+      key: "oats",
+      status: "to_buy",
+    });
+  });
 });

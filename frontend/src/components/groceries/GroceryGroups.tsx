@@ -1,5 +1,5 @@
 import { Card, cn } from "@rudehn/ui";
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 
 import type { CheaperOption, GroceryItem } from "../../api";
 import { counts, type Group } from "../../groceries";
@@ -21,6 +21,15 @@ interface GroupsProps extends LineActions {
  * lines under it. On a phone it runs edge to edge.
  */
 export function GroceryGroups({ groups, phone, ...line }: GroupsProps) {
+  // A line that moves to another group is drawn anew there, which drops the
+  // focus if it was on the line. The prices arriving do that to every line.
+  const focused = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (focused.current && document.activeElement === document.body) {
+      document.getElementById(focused.current)?.focus({ preventScroll: true });
+    }
+  }, [groups]);
+
   return (
     <Card
       as="section"
@@ -30,6 +39,12 @@ export function GroceryGroups({ groups, phone, ...line }: GroupsProps) {
         phone && "rounded-none border-x-0 border-t-0 shadow-none",
         phone && FULL_BLEED,
       )}
+      onFocus={(e) => {
+        focused.current = e.target.id || null;
+      }}
+      onBlur={() => {
+        focused.current = null;
+      }}
     >
       {groups.map(({ heading, items }) => (
         <GroupBand key={heading ?? ""} heading={heading} items={items} phone={phone} {...line} />

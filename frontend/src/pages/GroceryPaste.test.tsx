@@ -332,4 +332,21 @@ describe("pasting a list into the Kroger cart", () => {
 
     expect(screen.getByRole("button", { name: "Find at Kroger" })).toBeDisabled();
   });
+
+  it("sends the text that was reviewed, not what was typed while it was looked up", async () => {
+    let answer: () => void = () => {};
+    const backend = withCart({
+      "POST /api/cart/paste/preview": () =>
+        new Promise((go) => (answer = () => go(pastePlan({ lines: [milk] })))),
+      "POST /api/cart/paste/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+    });
+    const { user } = renderApp(WEEK);
+    await pasteAndFind(user, "milk");
+    await user.type(screen.getByLabelText("Your shopping list"), "{enter}beer");
+    answer();
+    await user.click(await screen.findByRole("button", { name: "Send 1 item to Kroger" }));
+
+    await waitFor(() => expect(backend.requestsTo("POST /api/cart/paste/add")).toHaveLength(1));
+    expect(backend.requestsTo("POST /api/cart/paste/add")[0].body).toMatchObject({ text: "milk" });
+  });
 });

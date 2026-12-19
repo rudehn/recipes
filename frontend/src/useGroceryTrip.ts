@@ -100,7 +100,13 @@ export function useGroceryTrip(start: string, end: string) {
   const canPrice = Boolean(status?.enabled && status.store);
 
   const [marks, setMarks] = useState<Marks>(NONE);
-  const [refused, setRefused] = useState<Marks>(NONE);
+  const [refused, showRefused] = useState<Marks>(NONE);
+  // The same marks for code that runs on after a render, which sends them again.
+  const refusedNow = useRef<Marks>(NONE);
+  const setRefused = useCallback((change: (marks: Marks) => Marks) => {
+    refusedNow.current = change(refusedNow.current);
+    showRefused(refusedNow.current);
+  }, []);
   const [saving, setSaving] = useState(false);
   const action = useAction();
 
@@ -146,10 +152,33 @@ export function useGroceryTrip(start: string, end: string) {
     });
     queue.current = sent;
     return sent;
-  }, []);
+  }, [setRefused]);
 
-  /** Resolves once every mark made so far has been answered for, either way. */
-  const settled = useCallback(() => queue.current, []);
+  /**
+   * Send the refused marks again, leaving out any line marked again since.
+   * Answers whether the server now has every mark made here.
+   */
+  const resend = useCallback(async (): Promise<boolean> => {
+    await queue.current;
+    for (const [itemKey, mark] of refusedNow.current) {
+      if (latest.current.get(itemKey) === mark.seq) await send(itemKey, mark.status);
+    }
+    await queue.current;
+    return refusedNow.current.size === 0;
+  }, [send]);
+
+  /**
+   * Resolves once every mark made so far has been answered for, with the
+   * refused ones tried again: whether the server has them all. What it plans
+   * from its own marks is wrong until it does.
+   */
+  const settled = useCallback(async (): Promise<boolean> => {
+    await queue.current;
+    if (refusedNow.current.size === 0) return true;
+    const all = await resend();
+    if (all) reload();
+    return all;
+  }, [resend, reload]);
 
   /** Say what a line is this trip. On screen at once, so the list feels instant. */
   async function mark(item: GroceryItem, next: GroceryStatus) {
@@ -159,10 +188,9 @@ export function useGroceryTrip(start: string, end: string) {
   /** Send the refused marks again, for when the signal is back. */
   async function saveUnsaved() {
     setSaving(true);
-    const results = [];
-    for (const [itemKey, { status }] of refused) results.push(await send(itemKey, status));
+    const all = await resend();
     setSaving(false);
-    if (results.every(Boolean)) reload();
+    if (all) reload();
   }
 
   /**
@@ -187,7 +215,7 @@ export function useGroceryTrip(start: string, end: string) {
     });
     if (cleared) {
       setMarks(NONE);
-      setRefused(NONE);
+      setRefused(() => NONE);
       reload();
     }
     return cleared;

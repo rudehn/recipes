@@ -86,6 +86,9 @@ export function PasteToCart({
   const box = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(readDraft);
   const [plan, setPlan] = useState<PastePlan | null>(null);
+  // The text the plan is of, which is what is sent: the box can be typed in
+  // while it is looked up, and nothing goes that was not reviewed.
+  const [planned, setPlanned] = useState("");
   const [finding, setFinding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Counts the shopper set by hand, by key. A count back at the worked-out
@@ -110,8 +113,10 @@ export function PasteToCart({
     setFinding(true);
     setError(null);
     try {
-      const next = await api.pastePreview(text);
+      const asked = keep ? planned : text;
+      const next = await api.pastePreview(asked);
       setPlan(next);
+      setPlanned(asked);
       if (!keep) {
         setQuantities(new Map());
         setRemoved(new Set());
@@ -167,12 +172,12 @@ export function PasteToCart({
     setError(null);
     try {
       const result = await api.pasteToCart(
-        text,
+        planned,
         modality,
         Object.fromEntries(quantities),
         [...removed],
       );
-      saveDraft("");
+      if (text === planned) saveDraft("");
       onSent(result);
     } catch (cause) {
       setError(errorMessage(cause, "Nothing was sent to your Kroger cart."));

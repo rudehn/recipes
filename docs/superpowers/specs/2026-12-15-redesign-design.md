@@ -236,6 +236,8 @@ Settled while building (my calls, 2026-12-18):
 - A line's product opens the same dialog as elsewhere.
   It says which recipes the line is for, what is wrong with it, and whether the product was the shopper's own choice, which the list no longer marks with an (!).
 - The review waits for a mark still being saved before it works out the order.
+  A mark the server refused is tried again first, and while one is still not saved nothing can be sent.
+- New dates take effect on Done.
 - The estimate is left out when nothing is priced or nothing is left to buy.
 
 ### Plan (PR 6)

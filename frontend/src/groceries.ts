@@ -164,11 +164,12 @@ type Range = { start: string; end: string };
 /**
  * The range with one end changed. Where the two would cross, the other end
  * moves to keep the range as long as it was, since a range that ends before it
- * starts is no range. Null for a date being cleared on the way to another.
+ * starts is no range. Null for a date not finished: cleared on the way to
+ * another, or with only some of its year typed.
  */
 export function moveRange(range: Range, change: Partial<Range>): Range | null {
   const next = { ...range, ...change };
-  if (!next.start || !next.end) return null;
+  if (next.start < "1000" || next.end < "1000") return null;
   if (next.start <= next.end) return next;
   const days = Math.round(
     (fromISODate(range.end).getTime() - fromISODate(range.start).getTime()) / 86_400_000,
