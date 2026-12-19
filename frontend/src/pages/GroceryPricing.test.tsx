@@ -790,6 +790,32 @@ describe("walking the store", () => {
     });
   });
 
+  it("keeps the keyboard on the product when the one chosen is in another aisle", async () => {
+    let chosen = false;
+    pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": () =>
+        groceryList({
+          items: [
+            chosen ? { ...flour, price: { ...flour.price!, aisle: "BAKERY" } } : flour,
+            meat,
+          ],
+        }),
+      "GET /api/pricing/alternatives": ALTERNATIVES,
+      "PUT /api/pricing/match": () => {
+        chosen = true;
+      },
+    });
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: /^flour: Kroger/ }));
+    await user.click(
+      await within(await picker("flour")).findByRole("button", { name: /Jumbo Yellow Onions/ }),
+    );
+
+    await screen.findByRole("heading", { name: "Bakery" });
+    await waitFor(() => expect(screen.getByRole("button", { name: /^flour: Kroger/ })).toHaveFocus());
+  });
+
   it("claims no total when every line is marked Have it", async () => {
     withList(
       groceryList({
@@ -909,6 +935,28 @@ describe("a cheaper product", () => {
     await user.click(await within(dialog).findByRole("button", { name: /^Switch flour/ }));
 
     expect(await within(dialog).findByText("Server is restarting")).toBeInTheDocument();
+  });
+
+  it("does not show an earlier failure as the switch's", async () => {
+    pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({
+        items: [flour],
+        in_pantry: [groceryItem({ key: "rice", name: "rice", from_pantry: true, pantry_item_id: 7 })],
+      }),
+      "GET /api/grocery-list/cheaper": [cheaperFlour],
+      "PUT /api/pantry/7": new HttpError(503, "Server is restarting"),
+    });
+
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "Show 1" }));
+    await user.click(screen.getByRole("button", { name: "Need it: rice" }));
+    await screen.findByText("Server is restarting");
+    await user.click(await screen.findByRole("button", { name: "Find cheaper products" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Cheaper products" });
+    await within(dialog).findByText("flour");
+    expect(screen.queryByText("Server is restarting")).not.toBeInTheDocument();
   });
 
   it("says when there is none", async () => {

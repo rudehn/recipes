@@ -10,7 +10,7 @@ import { NoteMark } from "../NoteMark";
 import { money } from "../planner/plan";
 import { ProductImage } from "../ProductImage";
 import { CheaperMark } from "./CheaperMark";
-import { BAND, DETAIL, RULED, TEXT_BUTTON, haveItId } from "./styles";
+import { BAND, DETAIL, RULED, TEXT_BUTTON, haveItId, productId } from "./styles";
 import { Uses } from "./Uses";
 
 /** What a line can do; the page does it. */
@@ -201,6 +201,7 @@ export function WideLine(props: LineProps) {
             {(price || !pending) && (
               <button
                 type="button"
+                id={productId(item.key)}
                 aria-label={productName(item)}
                 className={cn(
                   "flex min-h-11 min-w-0 items-center gap-2.5 rounded-sm text-left hover:underline",
@@ -279,6 +280,7 @@ export function PhoneLine(props: LineProps) {
             <div className={cn(DETAIL, "flex min-w-0 items-center gap-2")}>
               <button
                 type="button"
+                id={productId(item.key)}
                 aria-label={productName(item)}
                 className={cn(
                   "relative flex min-w-0 rounded-sm text-left",

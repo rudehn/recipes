@@ -65,8 +65,8 @@ function storeOrder(order: Order) {
 
 const loadCart = () => api.cartStatus();
 
-/** What is open over the page. One at a time: two would each have a send button. */
-type Open = "review" | "paste" | "cheaper" | "dates" | "new-trip" | null;
+/** What is open over the page, beside the review and the choice of a product. */
+type Open = "paste" | "cheaper" | "dates" | "new-trip" | null;
 
 /**
  * The grocery list, first on its page and in the order the store is walked,
@@ -94,7 +94,10 @@ export default function GroceryPage() {
   const [modality, setModality] = useState<Modality>("DELIVERY");
   const [picking, setPicking] = useState<GroceryItem | null>(null);
   const { data: pickingShown, dialog: pickerDialog } = useDialogData(picking);
-  const { data: reviewing, dialog: reviewDialog } = useDialogData(open === "review");
+  // The dates the review was opened for, and kept for as long as it is open. A
+  // press of Back under it changes the list, never what its button sends.
+  const [review, setReview] = useState<{ start: string; end: string } | null>(null);
+  const { data: reviewing, dialog: reviewDialog } = useDialogData(review);
   const { data: dating, dialog: datesDialog } = useDialogData(open === "dates");
   const { data: pasting, dialog: pasteDialog } = useDialogData(open === "paste");
 
@@ -144,8 +147,15 @@ export default function GroceryPage() {
     }));
   }
 
+  function openCheaper() {
+    // It says there when a switch fails, so nothing from before it is left to say.
+    trip.clearActionError();
+    setOpen("cheaper");
+  }
+
   function onSent(result: CartResult) {
     setOpen(null);
+    setReview(null);
     setSent(result);
     reloadCart();
   }
@@ -161,7 +171,7 @@ export default function GroceryPage() {
   const connected = Boolean(cart?.configured && cart.connected);
   const tools: Tool[] = [
     ...(stacked && connected && lines.length > 0
-      ? [{ icon: ShoppingCart, label: "Review and send to cart", onSelect: () => setOpen("review") }]
+      ? [{ icon: ShoppingCart, label: "Review and send to cart", onSelect: () => setReview({ start, end }) }]
       : []),
     ...(phone && hasAisles
       ? [
@@ -174,7 +184,7 @@ export default function GroceryPage() {
       ? [{ icon: CalendarDays, label: "Change dates", onSelect: () => setOpen("dates") }]
       : []),
     ...(canPrice && lines.length > 0
-      ? [{ icon: Tag, label: "Find cheaper products", onSelect: () => setOpen("cheaper") }]
+      ? [{ icon: Tag, label: "Find cheaper products", onSelect: openCheaper }]
       : []),
     ...(connected
       ? [{ icon: ClipboardList, label: "Paste a list for the cart", onSelect: () => setOpen("paste") }]
@@ -302,7 +312,7 @@ export default function GroceryPage() {
               cart={cart}
               modality={modality}
               onModality={setModality}
-              onReview={() => setOpen("review")}
+              onReview={() => setReview({ start, end })}
             />
             {list.in_pantry.length > 0 && (
               <StaplesCard
@@ -320,17 +330,14 @@ export default function GroceryPage() {
 
       {reviewing && (
         <CartReview
-          // Begun again for other dates: what it shows is what its button sends.
-          key={`${start}|${end}`}
           {...reviewDialog}
-          start={start}
-          end={end}
+          {...reviewing}
           settled={trip.settled}
           lastSent={cart?.last_sent_at ?? null}
           modality={modality}
           onModality={setModality}
           onSent={onSent}
-          onClose={close}
+          onClose={() => setReview(null)}
         />
       )}
       {pasting && (

@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 
 import { api, type CartLine, type CartPlan, type CartResult, type Modality } from "../../api";
 import { formatWhen } from "../../dates";
+import { rangeLabel } from "../../home";
 import { unsizedLabel } from "../../issues";
 import { dialogPresence, type DialogPresence } from "../../useDialogData";
 import { errorMessage, useLoad } from "../../useLoad";
@@ -112,6 +113,7 @@ export function CartReview({
   return (
     <Dialog
       title="Review and send to cart"
+      description={`For meals ${rangeLabel(start, end)}.`}
       {...dialogPresence({ open, onOpenChangeComplete })}
       className="sm:max-w-2xl"
       // Held open while it sends: what went is the one thing that cannot be looked up later.

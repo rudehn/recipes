@@ -645,13 +645,13 @@ describe("sending the grocery list to a Kroger cart", () => {
     expect(await screen.findByText(/can't size 9 cups against 10 oz/)).toBeInTheDocument();
   });
 
-  it("never offers to send a week other than the one on screen", async () => {
-    let failing = false;
+  it("stays with the dates it was opened for, and one send, when Back is pressed under it", async () => {
+    let answer: () => void = () => {};
     const backend = withCart({
       "GET /api/cart/preview": (req: MockRequest) =>
-        failing
-          ? new HttpError(502, "Could not reach Kroger")
-          : cartPlan({ lines: [cartLine({ name: req.searchParams.get("start")! })] }),
+        cartPlan({ lines: [cartLine({ name: req.searchParams.get("start")! })] }),
+      "POST /api/cart/add": () =>
+        new Promise((go) => (answer = () => go(new HttpError(502, "Could not reach Kroger")))),
     });
     let goBack = () => {};
     function Back() {
@@ -674,17 +674,24 @@ describe("sending the grocery list to a Kroger cart", () => {
     const dialog = await openReview(user);
     await within(dialog).findByText("2026-07-29");
 
-    failing = true;
-    act(() => goBack());
+    expect(dialog).toHaveTextContent("For meals Jul 29 - Aug 2.");
+    const lists = () => backend.requestsTo("GET /api/grocery-list");
+    const asked = lists().length;
 
-    await waitFor(() =>
-      expect(backend.requestsTo("GET /api/cart/preview").at(-1)!.searchParams.get("start")).toBe(
-        "2026-07-27",
-      ),
-    );
-    expect(await screen.findByText(/Could not reach Kroger/)).toBeInTheDocument();
-    expect(screen.queryByText("2026-07-29")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Send/ })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Send 1 item to Kroger" }));
+    act(() => goBack());
+    await waitFor(() => expect(lists().length).toBeGreaterThan(asked));
+
+    // The same review, still sending: no second order, and nothing of another week.
+    expect(within(dialog).getByRole("button", { name: "Sending…" })).toBeDisabled();
+    expect(within(dialog).getByText("2026-07-29")).toBeInTheDocument();
+    expect(backend.requestsTo("GET /api/cart/preview")).toHaveLength(1);
+    expect(backend.requestsTo("POST /api/cart/add")[0].body).toMatchObject({ start: "2026-07-29" });
+
+    // And a failure is said where it was asked for.
+    answer();
+    expect(await within(dialog).findByText("Could not reach Kroger")).toBeInTheDocument();
+    expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(1);
   });
 
   it("orders nothing while a mark the server refused is still not saved", async () => {

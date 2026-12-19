@@ -26,3 +26,6 @@ export const BAND = "pr-(--legacy-page-gutter-right) pl-(--legacy-page-gutter-le
 
 /** The id of a line's Have it button, for the focus to come back to after an undo. */
 export const haveItId = (key: string) => `have-it-${key}`;
+
+/** The id of a line's product button, for the same reason. */
+export const productId = (key: string) => `product-${key}`;

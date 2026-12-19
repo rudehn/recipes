@@ -229,6 +229,7 @@ Settled while building (my calls, 2026-12-18):
 - At 1140px and below the estimate and the staples stack under the list, and the tools move into the header's menu with Review and send to cart among them.
 - Delivery is the default, though the board draws Pickup pressed: it is how this household orders.
 - The cart review, the pasted list and the cheaper products each open in a dialog.
+  The review keeps to the dates it was opened for, and names them.
   What a send did stays on the page, above the list, until Done.
 - Staples to restock are in the list in aisle order, saying "Staple, out of stock" where other lines name recipes.
 - Start a new trip asks first, since it clears every mark and the record of what was sent.

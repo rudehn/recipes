@@ -257,6 +257,7 @@ export function useGroceryTrip(start: string, end: string) {
     settled,
     reload,
     actionError: action.error,
+    clearActionError: action.clear,
   };
 }
 

@@ -40,7 +40,9 @@ export function GroceryGroups({ groups, phone, ...line }: GroupsProps) {
         phone && FULL_BLEED,
       )}
       onFocus={(e) => {
-        focused.current = e.target.id || null;
+        // A link or a Fix has no id of its own, so the line's button stands in.
+        focused.current =
+          e.target.id || e.target.closest("li")?.querySelector("button[aria-pressed]")?.id || null;
       }}
       onBlur={() => {
         focused.current = null;
