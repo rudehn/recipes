@@ -12,10 +12,10 @@
  *   with it, which is what stopped being true once the alpha was copied out
  *   by hand in five places.
  *
- * Component geometry - the 34px brand mark, the 19px checkbox, the grid track
- * minimums - is deliberately NOT tokenized. Those are the dimensions of one
- * specific thing, not shared decisions, and hoisting them here would suggest
- * a relationship between them that does not exist.
+ * Component geometry - the 19px checkbox, the grid track minimums - is
+ * deliberately NOT tokenized. Those are the dimensions of one specific thing,
+ * not shared decisions, and hoisting them here would suggest a relationship
+ * between them that does not exist.
  */
 :root {
   /* Tells the browser which way round its own controls go. Without it the
@@ -24,15 +24,12 @@
   color-scheme: light;
 
   /* ---------- Surfaces ---------- */
-  /* --legacy-bg is the single source for the app's chrome colour: vite.config.ts
-     reads it out of this file at build time and writes it into index.html's
-     theme-color and the web manifest, so those cannot drift from it. */
-  --legacy-bg: #f7f2ea;
+  /* The ground every page stands on: the design system's, which changes with the
+     theme itself, so the dark block below has no copy. themeColors.ts resolves
+     the same token for index.html's theme-color and the web manifest. */
+  --legacy-bg: var(--background);
   --legacy-surface: #fffdf9;
   --legacy-surface-2: #f3ebdf;
-  /* The app icon's cream ground. Not --legacy-bg: it stays cream in the dark theme
-     too, so the header's mark is the same tile as the home-screen icon. */
-  --legacy-icon-ground: #f7f2ea;
   /* A surface carrying a hint of warmth, for "this one is today". */
   --legacy-surface-tint: #fffaf3;
   /* A raised element sitting on a coloured track, e.g. a switch knob. */
@@ -92,10 +89,6 @@
   --legacy-note: #f2bd2c;
   --legacy-note-ink: #3d2b00;
   --legacy-note-line: #9a6b00;
-
-  /* ---------- Overlays ---------- */
-  /* The sticky topbar, translucent over whatever scrolls beneath it. */
-  --legacy-bg-blur: color-mix(in srgb, var(--legacy-bg) 92%, transparent);
 
   /* ---------- Elevation ---------- */
   /* One warm shadow colour, four weights of it. */
@@ -175,7 +168,7 @@
   --legacy-tap: 44px;
   --legacy-tabbar: 56px;
   /* How far below the window's top something scrolled to has to land to be
-     clear of the sticky topbar - 73px at its tallest - with room to breathe.
+     clear of the sticky topbar - 61px tall - with room to breathe.
      A token for the same reason: the rows scrolled to, the sections linked
      to and the planner's sticky Picks strip all have to agree on it, and
      RecipeDetailPage reads it back, through a row's scroll margin, to judge
@@ -196,7 +189,8 @@
   --legacy-z-hint: 30;
 
   /* ---------- Content measure ---------- */
-  --legacy-width-page: 1120px;
+  /* 1120px of content, the board's measure, between two 24px gutters. */
+  --legacy-width-page: 1168px;
   /* The planner's page, wide enough for the Picks panel beside the week:
      WEEK_GRID + PICKS_PANEL in layout.ts, which layout.test.ts holds it to. */
   --legacy-width-planner: 1380px;
@@ -231,7 +225,6 @@
   :root {
     color-scheme: dark;
 
-    --legacy-bg: #191713;
     --legacy-surface: #221f1a;
     --legacy-surface-2: #2d2922;
     --legacy-surface-tint: #2a2318;
@@ -283,7 +276,7 @@
   }
 }
 
-/* --legacy-line-soft, --legacy-bg-blur and --legacy-green-wash are absent above on purpose: they
+/* --legacy-line-soft and --legacy-green-wash are absent above on purpose: they
    are color-mix() of tokens this block already replaces, so they follow on
    their own. Restating them here would put back exactly the duplication the
    derivation removed. */
@@ -292,9 +285,8 @@
   box-sizing: border-box;
 }
 
-/* The design system sets a background on html, which stops the body's
-   background reaching the canvas, so the old sheet paints it until the app
-   shell moves. */
+/* A background on html, which the design system sets too, stops the body's
+   reaching the canvas, so the canvas is painted here: the same ground. */
 html {
   background: var(--legacy-bg);
 }
@@ -464,135 +456,6 @@ p:where(.text-muted-foreground, .text-destructive-text) { margin: 0; }
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-}
-
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: var(--legacy-z-topbar);
-  background: var(--legacy-bg-blur);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--legacy-line);
-}
-
-.topbar-inner {
-  max-width: var(--legacy-width-page);
-  margin: 0 auto;
-  padding: var(--legacy-space-16) var(--legacy-space-24);
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-32);
-}
-
-.brand {
-  font-family: var(--legacy-font-display);
-  font-size: var(--legacy-text-xl);
-  font-weight: var(--legacy-weight-bold);
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-10);
-}
-
-/* The app icon's pot on its cream tile. The tile is the light page's colour,
-   so a hairline ring keeps its edge visible there. */
-.brand .mark {
-  display: block;
-  box-sizing: border-box;
-  width: 34px;
-  height: 34px;
-  padding: var(--legacy-space-2);
-  border-radius: var(--legacy-radius-sm);
-  background: var(--legacy-icon-ground);
-  box-shadow: 0 0 0 1px var(--legacy-line), var(--legacy-shadow);
-}
-
-.nav {
-  display: flex;
-  gap: var(--legacy-space-4);
-  margin-left: auto;
-}
-
-.nav a {
-  padding: var(--legacy-space-8) var(--legacy-space-16);
-  border-radius: var(--legacy-radius-pill);
-  color: var(--legacy-ink-soft);
-  font-weight: var(--legacy-weight-medium);
-  transition: background var(--legacy-transition), color var(--legacy-transition);
-}
-
-.nav a:hover { background: var(--legacy-surface-2); }
-
-.nav a.active {
-  background: var(--legacy-selected);
-  color: var(--legacy-selected-ink);
-}
-
-/* The glyph belongs to the tab bar alone: in the top bar there is room for
-   words, and a picture beside a word it already says is decoration. */
-.nav .nav-glyph { display: none; }
-
-/*
- * The same five links along the bottom of a phone screen.
- *
- * They measure 387px as a row of pills, which is wider than the screen they
- * were on - the last section was simply off it, and every page in the app
- * inherited the horizontal scroll. Down here they divide the width instead of
- * competing for it, and land under the thumb rather than at the far corner
- * from it, which is where a list you tap while cooking should be.
- *
- * Fixed to the viewport, which is why App.tsx renders it outside the header:
- * the top bar's backdrop-filter makes that element a containing block for
- * anything fixed inside it, so a tab bar left in there would pin itself to the
- * header instead of to the bottom of the screen.
- */
-.tabbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: var(--legacy-z-topbar);
-  display: flex;
-  background: var(--legacy-bg-blur);
-  backdrop-filter: blur(10px);
-  border-top: 1px solid var(--legacy-line);
-  /* The home indicator's strip, on the phones that have one. */
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-.tabbar a {
-  flex: 1;
-  min-width: 0;
-  min-height: var(--legacy-tabbar);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--legacy-space-2);
-  /* Hardly any at the sides: the label is centred, and every pixel of the
-     fifth goes to it, so "Ingredients" still fits whole on a 375px phone. */
-  padding: var(--legacy-space-6) var(--legacy-space-2);
-  color: var(--legacy-muted);
-  font-size: var(--legacy-text-2xs);
-  font-weight: var(--legacy-weight-semibold);
-  transition: color var(--legacy-transition);
-}
-
-/* Colour rather than a filled pill: five filled pills in a row would be five
-   things shouting, and the one that matters is the one you are on. */
-.tabbar a.active { color: var(--legacy-accent-ink); }
-
-.tabbar .nav-glyph {
-  font-size: var(--legacy-text-lg);
-  line-height: 1;
-}
-
-/* Long enough to clip at a fifth of a narrow phone, and a half-word is worse
-   than a short one - so they shrink instead. */
-.tabbar .nav-label {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .page {
@@ -1662,10 +1525,9 @@ body.has-install-hint .page {
 
 /* The planner is the one page wider than the rest, by the Picks panel, and
    is whatever it shows - a failed first load too - so the width does not
-   jump. The topbar widens with it, so its brand and its sections keep to
-   the page's edges as they do everywhere else. */
-.page:has(> .planner-page),
-.shell:has(.planner-page) .topbar-inner { max-width: var(--legacy-width-planner); }
+   jump. The header widens with it (components/shell/Shell.tsx), so its brand
+   and Settings keep to the page's edges as they do everywhere else. */
+.page:has(> .planner-page) { max-width: var(--legacy-width-planner); }
 
 /*
  * The Picks panel and the week, side by side. The second column may shrink
@@ -3277,31 +3139,18 @@ body.has-install-hint .page {
  *
  * A media query cannot read a custom property, so this width is written out
  * rather than named - the one duplication the token layer cannot absorb.
- * layout.ts holds the same number for App and PlannerPage, which change their
+ * layout.ts holds the same number for Shell and PlannerPage, which change their
  * markup here rather than their styling, and layout.test.ts fails if the two
  * ever drift apart.
  *
  * What follows is not a narrower copy of the desktop layout. Three things
  * genuinely change: fields stop being small enough for iOS to zoom the page
  * on, controls grow to fingertip size, and anything laid out as columns
- * becomes rows. The navigation's own move to the bottom of the screen is in
- * the tab bar rules above, since it is a layout in its own right.
+ * becomes rows. The navigation's own move to the bottom of the screen is
+ * components/shell/TabBar.tsx, since it is a layout in its own right.
  */
 @media (max-width: 720px) {
   /* ----------------------------------------------------------- shell --- */
-
-  /* The name comes back: with the sections along the bottom, the top bar is a
-     title bar, and hiding the app's name in it was paying for room it no
-     longer needs. */
-  .topbar-inner {
-    padding-top: var(--legacy-space-12);
-    padding-bottom: var(--legacy-space-12);
-    /* viewport-fit=cover puts the page under the notch in landscape. Every
-       edge the content can reach owes the inset. */
-    padding-left: max(var(--legacy-space-16), env(safe-area-inset-left));
-    padding-right: max(var(--legacy-space-16), env(safe-area-inset-right));
-    gap: var(--legacy-space-12);
-  }
 
   /* Named, so a part that runs edge to edge (the recipe page's photo and
      cards) gives back exactly this padding, inset and all; on the root, so a
@@ -3372,8 +3221,6 @@ body.has-install-hint .page {
    * of text grow as far as that line allows, which still clears the 24px a
    * small target has to by a wide margin - the servings steppers were 16px.
    */
-  .brand { min-height: var(--legacy-tap); }
-
   .serv { gap: var(--legacy-space-8); }
 
   .serv button {

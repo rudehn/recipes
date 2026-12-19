@@ -89,7 +89,7 @@ describe("NoteMark", () => {
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
         this: HTMLElement,
       ) {
-        if (this.classList.contains("tabbar")) return { top: 700 } as DOMRect;
+        if (this.dataset.slot === "tab-bar") return { top: 700 } as DOMRect;
         const height = this.classList.contains("note-popover") ? 120 : 16;
         return { top, bottom: top + height, left: 40, right: 56, width: 16, height, x: 40, y: top, toJSON() {} } as DOMRect;
       });
@@ -117,7 +117,7 @@ describe("NoteMark", () => {
     it("stays clear of the tab bar along the bottom", async () => {
       place(600);
       const bar = document.createElement("nav");
-      bar.className = "tabbar";
+      bar.dataset.slot = "tab-bar";
       document.body.append(bar);
       renderInRouter(<NoteMark note={NOTE} name="soba noodles" />);
 

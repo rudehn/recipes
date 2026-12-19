@@ -12,10 +12,12 @@
  * the token block. If CSS linting grows beyond this, stylelint with a custom
  * plugin is the upgrade path.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const FILE = fileURLToPath(new URL("../src/styles.css", import.meta.url));
+const SRC = fileURLToPath(new URL("../src", import.meta.url));
+const FILE = join(SRC, "styles.css");
 
 /** Properties whose every value should come from the space scale. */
 const SPACING = /^(padding|margin|gap|row-gap|column-gap)(-top|-right|-bottom|-left)?$/;
@@ -58,9 +60,9 @@ for (const match of scannable.matchAll(COLOUR)) {
   });
 }
 
-// Only flag px inside spacing properties. Component geometry (a 34px brand
-// mark, a 19px checkbox, grid track minimums) is deliberately not tokenized:
-// those are one thing's dimensions, not a shared decision.
+// Only flag px inside spacing properties. Component geometry (a 19px
+// checkbox, grid track minimums) is deliberately not tokenized: those are one
+// thing's dimensions, not a shared decision.
 const DECL = /(^|[;{])\s*([a-z-]+)\s*:\s*([^;{}]+)/g;
 for (const match of scannable.matchAll(DECL)) {
   const [, , prop, value] = match;
@@ -81,8 +83,17 @@ for (const match of scannable.matchAll(DECL)) {
 // padding a scale out to look regular, and they read later as though the app
 // uses a rung it has never once stood on. Single use is fine and common -
 // there is only one modal scrim - so only zero is a defect.
+//
+// A component's Tailwind classes reach for tokens too - max-w-(--legacy-width-page),
+// calc(var(--legacy-tabbar)+...) - so its source counts as well as the sheet's
+// rules. A test's does not: it only repeats what a component says.
+const components = readdirSync(SRC, { recursive: true })
+  .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+  .map((name) => readFileSync(join(SRC, name), "utf8"));
 const referenced = new Set(
-  [...source.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]),
+  [source, ...components].flatMap((text) =>
+    [...text.matchAll(/\(\s*(--[\w-]+)/g)].map((m) => m[1]),
+  ),
 );
 // A theme redeclares names the base block already introduced, so a token
 // counts as used if anything references it anywhere.

@@ -139,6 +139,10 @@ describe("layout", () => {
     expect(token("width-planner")).toBe(WEEK_GRID + PICKS_PANEL);
   });
 
+  it("gives a page the board's 1120px of content between its gutters", () => {
+    expect(token("width-page") - 2 * space(24)).toBe(1120);
+  });
+
   it("puts the phone below the width the week grid needs", () => {
     expect(PHONE).toBeLessThan(WEEK_GRID);
   });

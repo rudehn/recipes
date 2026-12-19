@@ -13,7 +13,7 @@ import tokenGroups, { type Token, type TokenGroup } from "virtual:design-tokens"
  */
 
 const isColour = (value: string) =>
-  /^(#|rgb|hsl|color-mix|linear-gradient)/.test(value);
+  /^(#|rgb|hsl|color-mix|linear-gradient|var\(--background\))/.test(value);
 
 /** A token's name or value as the app has always shown it, without --legacy-. */
 const unprefixed = (text: string) => text.replaceAll("--legacy-", "--");

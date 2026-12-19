@@ -161,17 +161,15 @@ describe("the Recipes page's old rules", () => {
 describe("the phone's edges", () => {
   it("pays the safe-area inset on everything the content reaches", () => {
     const phone = mediaBlock(below(PHONE));
-    // The top bar and the page are the two elements that span the full width,
+    // The header and the page are the two elements that span the full width,
     // so in landscape on a notched phone they are the two that run under it.
+    // The header pays it in its own classes (ShellStyles.test.tsx).
     const ruleOf = (selector: string) => {
       const name = selector.replace(".", "\\.");
       const rule = new RegExp(`(?:^|[\\s}])${name}\\s*\\{([^}]*)\\}`).exec(phone);
       expect(rule, `the phone block has no ${selector} rule`).not.toBeNull();
       return rule![1];
     };
-    const bar = ruleOf(".topbar-inner");
-    expect(bar).toContain("env(safe-area-inset-left)");
-    expect(bar).toContain("env(safe-area-inset-right)");
     // The page's padding is named on the root, so a popup drawn outside the
     // page can keep to it too; the names carry the insets.
     const page = ruleOf(".page");
@@ -182,19 +180,36 @@ describe("the phone's edges", () => {
     expect(root).toMatch(/--legacy-page-gutter-right:[^;]*env\(safe-area-inset-right\)/);
   });
 
-  it("keeps the tab bar clear of the home indicator", () => {
-    const bar = /\.tabbar\s*\{([^}]*)\}/.exec(css);
-    expect(bar).not.toBeNull();
-    expect(bar![1]).toContain("env(safe-area-inset-bottom)");
-  });
-
   it("leaves the page room to scroll clear of the tab bar", () => {
-    // Both read --legacy-tabbar, so the bar's height and the room left for it cannot
-    // be changed apart.
-    expect(css).toMatch(/\.tabbar a\s*\{[^}]*min-height:\s*var\(--legacy-tabbar\)/);
+    // The bar's tabs read --legacy-tabbar too (ShellStyles.test.tsx), so its
+    // height and the room left for it cannot be changed apart.
+    expect(token("--legacy-tabbar")).toBe(56);
     expect(mediaBlock(below(PHONE))).toMatch(
       /\.page\s*\{[^}]*padding-bottom:[^;]*var\(--legacy-tabbar\)/,
     );
+  });
+});
+
+/**
+ * The header and the tab bar are drawn in Tailwind by components/shell, so the
+ * old sheet keeps only the frame they stand in: .shell and .page.
+ */
+describe("the old shell rules", () => {
+  it("has no rule left for the header, its brand, the nav or the tab bar", () => {
+    const gone = ["topbar", "topbar-inner", "brand", "mark", "word", "nav", "nav-glyph", "nav-label", "tabbar"];
+    expect(classNamesIn(css).filter((name) => gone.includes(name))).toEqual([]);
+  });
+
+  it("keeps the hooks other rules select on", () => {
+    expect(css).toMatch(/\.page:has\(> \.planner-page\)\s*\{[^}]*max-width:\s*var\(--legacy-width-planner\)/);
+    expect(css).toMatch(/body\.has-install-hint \.page\s*\{/);
+  });
+});
+
+/** The ground under every screen is the design system's, light and dark alike. */
+describe("the ground", () => {
+  it("is the background token, declared once so the dark theme follows it", () => {
+    expect(css.match(/--legacy-bg:[^;]*;/g)).toEqual(["--legacy-bg: var(--background);"]);
   });
 });
 
@@ -396,7 +411,10 @@ describe("the old stylesheet's custom properties", () => {
   it("are all named --legacy-, so none can collide with the design system's", () => {
     const declared = [...css.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]);
     const used = [...css.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]);
-    expect([...declared, ...used].filter((name) => !name.startsWith("--legacy-"))).toEqual([]);
+    const foreign = (names: string[]) => names.filter((name) => !name.startsWith("--legacy-"));
+    expect(foreign(declared)).toEqual([]);
+    // The ground is the one thing the old sheet takes from the design system.
+    expect(foreign(used)).toEqual(["--background"]);
   });
 });
 
