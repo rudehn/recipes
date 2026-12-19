@@ -50,7 +50,9 @@ export function GroceriesCard({
         Groceries
       </h2>
       {failure}
-      {!failure && toBuy === null && <p className={cn(LINE, "min-h-25 phone:min-h-35")}>Loading…</p>}
+      {!failure && toBuy === null && (
+        <p className={cn(LINE, "min-h-25 phone:min-h-35")}>Loading…</p>
+      )}
       {!failure && toBuy !== null && (
         <>
           {toBuy > 0 ? (
@@ -61,7 +63,8 @@ export function GroceriesCard({
           ) : (
             <p className="m-0 text-base text-foreground">Nothing to buy for {range}</p>
           )}
-          {toBuy > 0 && (pricing === undefined ? PENDING_LINE : pricing && <Estimate {...pricing} />)}
+          {toBuy > 0 && pricing === undefined && PENDING_LINE}
+          {toBuy > 0 && pricing && <Estimate {...pricing} />}
           {lastSentAt === undefined
             ? PENDING_LINE
             : lastSentAt && (
@@ -83,19 +86,29 @@ export function GroceriesCard({
   );
 }
 
-/** About what the list costs, with how much of it that covers when it is not all. */
+/**
+ * About what the list costs, with how much of it that covers when it is not
+ * all. Nothing when none of it is priced: "$0.00" would read as free.
+ */
 function Estimate({ store, total, saved, priced, total_lines }: GroceryPricing) {
+  if (priced === 0) return null;
   return (
     <p className={LINE}>
       About {money(total)} at {store.name}
       {saved > 0 && (
         <>
-          , <span className="whitespace-nowrap text-success-text">{money(saved)} off with offers</span>
+          ,{" "}
+          <span className="whitespace-nowrap text-success-text">
+            {money(saved)} off with offers
+          </span>
         </>
       )}
       {priced < total_lines && (
         <>
-          , <span className="whitespace-nowrap">{priced} of {total_lines} priced</span>
+          ,{" "}
+          <span className="whitespace-nowrap">
+            {priced} of {total_lines} priced
+          </span>
         </>
       )}
     </p>

@@ -284,6 +284,17 @@ describe("HomePage", () => {
       expect(groceries()).not.toHaveTextContent("off with offers");
     });
 
+    it("gives no estimate when nothing is priced", async () => {
+      backend({
+        "GET /api/grocery-list/prices": pricing({ total: 0, saved: 0, priced: 0 }),
+        "GET /api/cart/status": cartStatus({ last_sent_at: "2026-12-13T17:00:00" }),
+      });
+      renderApp("/");
+      await within(groceries()).findByText(/^Sent to/);
+      await waitFor(() => expect(groceries().querySelector("[aria-hidden]")).toBeNull());
+      expect(groceries()).not.toHaveTextContent(/About|\$|priced/);
+    });
+
     it("names both months when the week runs over one", async () => {
       vi.setSystemTime(new Date(2026, 11, 30, 17, 0));
       backend();
@@ -341,6 +352,25 @@ describe("HomePage", () => {
         "href",
         "/plan",
       );
+    });
+
+    it.each([1280, 390])("says how many more dinners a night has, at %ipx", async (width) => {
+      setViewportWidth(width);
+      backend({
+        "GET /api/meal-plan": [
+          ...PLAN,
+          dinner(14, salmon),
+          dinner(16, salmon),
+          dinner(16, burgers),
+        ],
+      });
+      renderApp("/");
+
+      const one = await within(week()).findByText("And 1 more");
+      expect(nights()[0]).toContainElement(one);
+      expect(nights()[2]).toContainElement(within(week()).getByText("And 2 more"));
+      expect(within(week()).getAllByText(/^And/)).toHaveLength(2);
+      expect(within(week()).queryByRole("link", { name: /^And/ })).toBeNull();
     });
 
     it("says a past night had no dinner, not that it is open", async () => {
@@ -468,7 +498,7 @@ describe("HomePage", () => {
   });
 
   describe("when a load fails", () => {
-    it("says the plan could not load, where it is needed, and tries again", async () => {
+    it("says the plan could not load once, in Tonight, and tries again", async () => {
       let down = true;
       backend({
         "GET /api/meal-plan": () => (down ? new HttpError(500, "Database is down") : PLAN),
@@ -478,9 +508,9 @@ describe("HomePage", () => {
       expect(
         await within(tonight()).findByRole("heading", { name: "Couldn't load your plan" }),
       ).toBeVisible();
-      expect(
-        within(week()).getByRole("heading", { name: "Couldn't load your plan" }),
-      ).toBeVisible();
+      expect(screen.getAllByRole("alert")).toHaveLength(1);
+      expect(screen.queryByRole("heading", { name: "This week" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Open the plan" })).toBeNull();
       expect(
         screen.queryByText(/Nothing planned|Open night|No dinner planned/),
       ).toBeNull();
@@ -490,6 +520,7 @@ describe("HomePage", () => {
       await user.click(within(tonight()).getByRole("button", { name: "Try again" }));
       expect(await within(tonight()).findByRole("link", { name: bowls.title })).toBeVisible();
       expect(screen.queryByText("Couldn't load your plan")).toBeNull();
+      expect(nights()).toHaveLength(7);
     });
 
     it("says the list could not load, and leaves the box out of Tonight", async () => {
@@ -546,6 +577,49 @@ describe("HomePage", () => {
       expect(tonight()).toHaveTextContent("Tonight, Wednesday Dec 16 · dinner");
       expect(tonight()).not.toHaveTextContent("$");
       expect(nights()[1]).not.toHaveTextContent("tonight");
+    });
+
+    it("asks for everything again, though the week is the same", async () => {
+      const paths = [
+        "/api/meal-plan",
+        "/api/grocery-list",
+        "/api/grocery-list/prices",
+        "/api/meal-plan/picks",
+        "/api/ingredients",
+        "/api/cart/status",
+        "/api/pantry",
+        "/api/recipes/:id/cost",
+      ];
+      // The same dinner both nights, so its cost is not asked for as a new recipe's.
+      const server = backend({ "GET /api/meal-plan": [dinner(15, bowls), dinner(16, bowls)] });
+      renderApp("/");
+      await screen.findByText("ground turkey · ginger");
+      for (const path of paths) expect(server.requestsTo(`GET ${path}`), path).toHaveLength(1);
+
+      wakeAt(new Date(2026, 11, 16, 7, 0));
+      // Yesterday's answers are not shown as today's while the new ones load.
+      expect(groceries()).not.toHaveTextContent("to buy");
+      await screen.findByText("ground turkey · ginger");
+      for (const path of paths) {
+        await waitFor(() => expect(server.requestsTo(`GET ${path}`), path).toHaveLength(2));
+      }
+      const asked = server.requestsTo("GET /api/meal-plan").map((r) => r.searchParams.toString());
+      expect(asked).toEqual(Array(2).fill("start=2026-12-14&end=2026-12-20"));
+    });
+
+    it("does not show last week's failure as this week's", async () => {
+      vi.setSystemTime(new Date(2026, 11, 20, 17, 0));
+      backend({
+        "GET /api/meal-plan": (req: MockRequest) =>
+          req.searchParams.get("start") === "2026-12-14" ? new HttpError(500, "Down") : never(),
+      });
+      renderApp("/");
+      await within(tonight()).findByRole("alert");
+
+      wakeAt(new Date(2026, 11, 21, 7, 0));
+      expect(tonight()).toHaveTextContent("Tonight, Monday Dec 21 · dinner");
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(tonight()).toHaveTextContent("Loading…");
     });
 
     it("asks for the new week, and shows none of the old one's answers as its own", async () => {

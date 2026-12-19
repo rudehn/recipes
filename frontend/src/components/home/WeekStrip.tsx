@@ -1,5 +1,5 @@
-import { Card, TextLink, cn } from "@rudehn/ui";
-import { useId, type ReactNode } from "react";
+import { TextLink, cn } from "@rudehn/ui";
+import { useId } from "react";
 import { Link } from "react-router-dom";
 
 import type { Night } from "../../home";
@@ -20,15 +20,12 @@ export function WeekStrip({
   nights,
   loaded,
   suggestions,
-  failure,
 }: {
   nights: Night[];
   /** Whether the plan behind `nights` has arrived. */
   loaded: boolean;
   /** How many suggestions are waiting on the plan. */
   suggestions: number;
-  /** In place of the nights, when the plan could not be loaded. */
-  failure: ReactNode;
 }) {
   const headingId = useId();
   const rows = useMediaQuery(below(WEEK_GRID));
@@ -38,7 +35,7 @@ export function WeekStrip({
     : undefined;
 
   return (
-    <section aria-labelledby={headingId} aria-busy={!failure && !loaded} className="mt-8">
+    <section aria-labelledby={headingId} aria-busy={!loaded} className="mt-8">
       <div className="mb-3 flex items-center justify-between gap-4">
         <h2 id={headingId} className={TITLE}>
           This week
@@ -50,33 +47,32 @@ export function WeekStrip({
           Open the plan
         </TextLink>
       </div>
-      {failure ? (
-        <Card>{failure}</Card>
-      ) : (
-        <ul
-          aria-labelledby={headingId}
-          className={cn(
-            "m-0 list-none p-0",
-            rows ? "flex flex-col gap-2" : "grid grid-cols-7 items-start gap-3",
-          )}
-        >
-          {nights.map((night) => (
-            <NightItem
-              key={night.date}
-              night={night}
-              loaded={loaded}
-              suggestions={night.date === firstOpen ? suggestions : 0}
-              row={rows}
-            />
-          ))}
-        </ul>
-      )}
+      <ul
+        aria-labelledby={headingId}
+        className={cn(
+          "m-0 list-none p-0",
+          rows ? "flex flex-col gap-2" : "grid grid-cols-7 items-start gap-3",
+        )}
+      >
+        {nights.map((night) => (
+          <NightItem
+            key={night.date}
+            night={night}
+            loaded={loaded}
+            suggestions={night.date === firstOpen ? suggestions : 0}
+            row={rows}
+          />
+        ))}
+      </ul>
     </section>
   );
 }
 
+/** A small line under what a night holds. */
+const ASIDE = "m-0 text-xs text-muted-foreground";
+
 function NightItem({
-  night: { date, state, dinner },
+  night: { date, state, dinner, more },
   loaded,
   suggestions,
   row,
@@ -98,7 +94,8 @@ function NightItem({
     <li
       className={cn(
         "relative min-w-0 rounded-lg border border-border bg-card",
-        "has-[a[data-cover]:focus-visible]:outline-2 has-[a[data-cover]:focus-visible]:outline-offset-2",
+        "has-[a[data-cover]:focus-visible]:outline-2",
+        "has-[a[data-cover]:focus-visible]:outline-offset-2",
         "has-[a[data-cover]:focus-visible]:outline-ring",
         row ? "flex items-center gap-3 p-2 pr-4" : "flex flex-col overflow-hidden",
         open && !past && "border-dashed border-input",
@@ -150,13 +147,14 @@ function NightItem({
             </Link>
           </p>
         )}
+        {more > 0 && <p className={ASIDE}>And {more} more</p>}
         {open && (
           <p className={cn(words, !past && "font-semibold")}>
             {past ? "No dinner planned" : "Open night"}
           </p>
         )}
         {suggestions > 0 && (
-          <p className="m-0 text-xs text-muted-foreground">
+          <p className={ASIDE}>
             {suggestions} suggestion{suggestions === 1 ? "" : "s"} waiting on the plan
           </p>
         )}

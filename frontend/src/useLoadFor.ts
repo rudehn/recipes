@@ -1,10 +1,11 @@
 /**
- * `useLoad` for data that belongs to something: a week, a recipe.
+ * `useLoad` for data that belongs to something: a day, a recipe.
  *
- * `useLoad` keeps its last answer up while the next one is asked for, which is
- * right for a reload and wrong when what is asked about has changed: last
- * week's plan is not this week's. Here an answer is remembered with the key it
- * was asked for, and is nobody's once the key has moved on.
+ * `useLoad` keeps its last answer, or its last failure, up while the next one
+ * is asked for, which is right for a reload and wrong when what is asked about
+ * has changed: last week's plan is not this week's, and nor is its failure.
+ * Here both belong to the key they were asked for, and a key with neither yet
+ * is loading, from the first render that has it.
  */
 
 import { useCallback } from "react";
@@ -16,8 +17,13 @@ export function useLoadFor<K, T>(
   key: K,
   load: (key: K) => Promise<T>,
 ): Pick<Load<T>, "data" | "error" | "loading" | "reload"> {
-  const { data, error, loading, reload } = useLoad(
-    useCallback(async () => ({ key, answer: await load(key) }), [key, load]),
-  );
-  return { data: data && data.key === key ? data.answer : null, error, loading, reload };
+  const ask = useCallback(async () => ({ key, answer: await load(key) }), [key, load]);
+  const { data, error, loading, settledBy, reload } = useLoad(ask);
+  const settled = settledBy === ask;
+  return {
+    data: data && data.key === key ? data.answer : null,
+    error: settled ? error : null,
+    loading: loading || !settled,
+    reload,
+  };
 }

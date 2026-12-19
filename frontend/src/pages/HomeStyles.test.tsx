@@ -120,5 +120,7 @@ describe("the Home page", () => {
     renderApp("/");
     const review = await screen.findByRole("link", { name: "Review them" });
     expect(review).toHaveClass("pointer-coarse:text-base", "after:-inset-3");
+    // On a line of its own there, not 16px in the middle of a smaller sentence.
+    expect(review).toHaveClass("inline-block", "pointer-coarse:block", "pointer-coarse:w-fit");
   });
 });

@@ -10,11 +10,12 @@ export const TITLE = "m-0 font-sans text-xl font-semibold tracking-normal text-f
 
 /**
  * A link inside a line of text. Its hit area reaches past the words, so it is
- * a full touch target without setting the lines apart.
+ * a full touch target without setting the lines apart. On touch its 16px would
+ * jar in the middle of smaller text, so there it takes a line of its own.
  */
 export const INLINE_LINK = cn(
   "relative inline-block after:absolute after:-inset-3 after:content-['']",
-  "pointer-coarse:text-base",
+  "pointer-coarse:block pointer-coarse:w-fit pointer-coarse:text-base",
 );
 
 /** The dots of a joined line held to the words before them, so no wrapped line starts with one. */

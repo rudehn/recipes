@@ -1,5 +1,5 @@
 import { cn } from "@rudehn/ui";
-import { useCallback, useMemo } from "react";
+import { useMemo } from "react";
 
 import { api } from "../api";
 import { GroceriesCard } from "../components/home/GroceriesCard";
@@ -18,20 +18,23 @@ import {
   weekNights,
 } from "../home";
 import { WEEK_GRID, below } from "../layout";
-import { useLoad } from "../useLoad";
 import { useLoadFor } from "../useLoadFor";
 import { useMediaQuery } from "../useMediaQuery";
 import { useToday } from "../useToday";
 
-/** The week a Monday starts, as the backend's range. */
-const weekOf = (monday: string) => thisWeek(fromISODate(monday));
+/** The week around a day, as the backend's range. */
+const weekOf = (day: string) => thisWeek(fromISODate(day));
 
-// Each week's loads, by its Monday.
-const loadPlan = (monday: string) => api.listMealPlan(monday, weekOf(monday).end);
-const loadList = (monday: string) => api.groceryList(monday, weekOf(monday).end);
-const loadPrices = (monday: string) => api.groceryPrices(monday, weekOf(monday).end);
-const loadIngredients = (monday: string) => api.listIngredients(weekOf(monday));
-const loadPicks = (monday: string) => api.listPicks(monday);
+// What the page asks for on a day. All of it is the day's, the week's loads and
+// those that take no date alike, so a tablet left open overnight asks again in
+// the morning rather than showing yesterday's list.
+const loadPlan = (day: string) => api.listMealPlan(weekOf(day).start, weekOf(day).end);
+const loadList = (day: string) => api.groceryList(weekOf(day).start, weekOf(day).end);
+const loadPrices = (day: string) => api.groceryPrices(weekOf(day).start, weekOf(day).end);
+const loadIngredients = (day: string) => api.listIngredients(weekOf(day));
+const loadPicks = (day: string) => api.listPicks(weekOf(day).start);
+const loadCart = (_day: string) => api.cartStatus();
+const loadStaples = (_day: string) => api.listPantry();
 
 /** A recipe's cost; nothing to ask when there is no recipe. */
 const loadCost = async (recipeId: number | null) =>
@@ -51,15 +54,15 @@ const settled = <T,>({ data, loading }: { data: T | null; loading: boolean }) =>
  */
 export default function HomePage() {
   const today = useToday();
-  const { start, end } = thisWeek(fromISODate(today));
+  const { start, end } = weekOf(today);
 
-  const plan = useLoadFor(start, loadPlan);
-  const list = useLoadFor(start, loadList);
-  const prices = useLoadFor(start, loadPrices);
-  const picks = useLoadFor(start, loadPicks);
-  const ingredients = useLoadFor(start, loadIngredients);
-  const cart = useLoad(useCallback(() => api.cartStatus(), []));
-  const pantry = useLoad(useCallback(() => api.listPantry(), []));
+  const plan = useLoadFor(today, loadPlan);
+  const list = useLoadFor(today, loadList);
+  const prices = useLoadFor(today, loadPrices);
+  const picks = useLoadFor(today, loadPicks);
+  const ingredients = useLoadFor(today, loadIngredients);
+  const cart = useLoadFor(today, loadCart);
+  const pantry = useLoadFor(today, loadStaples);
 
   const meals = plan.data;
   const dinner = meals && tonightsDinner(meals, today);
@@ -127,12 +130,14 @@ export default function HomePage() {
           lastSentAt={cartNow && cartNow.last_sent_at}
         />
       </div>
-      <WeekStrip
-        nights={nights}
-        loaded={meals !== null}
-        failure={planFailure}
-        suggestions={meals && picks.data ? waitingSuggestions(picks.data, meals) : 0}
-      />
+      {/* Without the plan there is no week to show, and Tonight has said so. */}
+      {!planFailure && (
+        <WeekStrip
+          nights={nights}
+          loaded={meals !== null}
+          suggestions={meals && picks.data ? waitingSuggestions(picks.data, meals) : 0}
+        />
+      )}
       <HomeNotes
         out={(pantry.data ?? []).filter((p) => !p.in_stock).map((p) => p.name)}
         look={look}
