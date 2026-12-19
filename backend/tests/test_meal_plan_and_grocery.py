@@ -1,3 +1,6 @@
+import asyncio
+
+
 async def make_recipe(client, title, ingredients):
     resp = await client.post(
         "/api/recipes",
@@ -530,3 +533,12 @@ async def test_a_staple_cannot_be_renamed_into_another_but_can_be_respelled(clie
     assert refused.json()["detail"] == "Egg is already a staple."
     assert respelled.status_code == 200
     assert respelled.json()["name"] == "Eggs"
+
+
+async def test_two_phones_can_mark_one_line_at_once(client):
+    """Both find no mark and both go to store one; the second used to fail."""
+    mark = {"key": "flour", "status": "have"}
+    answers = await asyncio.gather(
+        *(client.post("/api/grocery-list/mark", json=mark) for _ in range(6))
+    )
+    assert [answer.status_code for answer in answers] == [204] * 6
