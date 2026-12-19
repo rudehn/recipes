@@ -239,9 +239,6 @@ describe("the planner's old address", () => {
     renderApp("/planner?label=3");
 
     expect(await screen.findByRole("heading", { name: "Plan" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Dad" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(await screen.findByRole("button", { name: "Labels: Dad" })).toBeVisible();
   });
 });

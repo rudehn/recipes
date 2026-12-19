@@ -9,13 +9,13 @@ import { costLabel, isFloor, money, type Costed } from "./plan";
  * the title and the accessible name. The role is what lets that name be read
  * at all; a label on a plain span is one assistive tech may skip.
  */
-export function PlanFigure({ cost }: { cost: Costed }) {
-  const floor = isFloor(cost);
+export function PlanFigure({ cost, estimate = false }: { cost: Costed; estimate?: boolean }) {
   const label = costLabel(cost);
   return (
-    <span className="plan-cost" role="img" aria-label={label} title={label}>
+    <span className="tabular-nums" role="img" aria-label={label} title={label}>
+      {estimate && "est. "}
       {money(cost.total)}
-      {floor && "+"}
+      {isFloor(cost) && "+"}
     </span>
   );
 }

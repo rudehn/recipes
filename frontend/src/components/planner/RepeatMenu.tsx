@@ -1,4 +1,5 @@
-import { Button } from "@rudehn/ui";
+import { Button, cn } from "@rudehn/ui";
+import { Check } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import {
@@ -11,6 +12,16 @@ import {
   shortWeekday,
   weekdayOf,
 } from "./plan";
+import { CHOICE, CHOICE_ROW, DETAIL } from "./styles";
+
+/** The tick's column, kept by every choice so their names line up. */
+function Tick({ on }: { on: boolean }) {
+  return (
+    <span aria-hidden="true" className="inline-flex w-4 shrink-0 text-primary-text">
+      {on && <Check className="size-4" />}
+    </span>
+  );
+}
 
 /**
  * The days a meal repeats on. `current` is the repeat's weekdays (0 is
@@ -60,12 +71,13 @@ export function RepeatMenu({
       setCustom(next);
     };
     return (
-      <div className="repeat-menu" role="group" aria-label="Repeat on" ref={root}>
-        <div className="repeat-weekdays">
+      <div className="flex flex-col gap-1" role="group" aria-label="Repeat on" ref={root}>
+        <div className="grid grid-cols-7 gap-1">
           {EVERY_DAY.map((weekday) => (
             <button
               key={weekday}
               type="button"
+              className={cn(CHOICE, "px-0 text-xs")}
               aria-label={WEEKDAY_NAMES[weekday]}
               aria-pressed={custom.has(weekday)}
               onClick={() => toggle(weekday)}
@@ -74,7 +86,7 @@ export function RepeatMenu({
             </button>
           ))}
         </div>
-        <p className="repeat-summary">
+        <p className={cn(DETAIL, "my-2")}>
           {chosen.length === 0
             ? "Choose at least one day"
             : // A custom set that is one of the patterns reads as that pattern.
@@ -82,7 +94,7 @@ export function RepeatMenu({
           {/* The meal the days are chosen from keeps its own day either
               way, as a one-off where the days leave it out. */}
           {chosen.length > 0 && !custom.has(own) && (
-            <span className="repeat-summary-note">This {WEEKDAY_NAMES[own]} stays as it is</span>
+            <span className="block">This {WEEKDAY_NAMES[own]} stays as it is</span>
           )}
         </p>
         <Button
@@ -98,8 +110,8 @@ export function RepeatMenu({
   }
 
   return (
-    <div className="repeat-menu" role="group" aria-label="Repeat" ref={root}>
-      {past && <p className="repeat-summary">That day has passed</p>}
+    <div className="flex flex-col gap-1" role="group" aria-label="Repeat" ref={root}>
+      {past && <p className={DETAIL}>That day has passed</p>}
       {patterns.map((p) =>
         p.weekdays === null && current !== null ? (
           // On a repeated meal this one ends the repeat, which its name alone
@@ -107,16 +119,17 @@ export function RepeatMenu({
           <button
             key={p.name}
             type="button"
-            className="repeat-choice"
+            className={CHOICE_ROW}
             aria-pressed={false}
             aria-labelledby={`${ids}-name`}
             aria-describedby={`${ids}-note`}
             disabled={past}
             onClick={() => onChoose(null)}
           >
-            <span className="repeat-choice-text">
+            <Tick on={false} />
+            <span className="flex flex-col">
               <span id={`${ids}-name`}>{p.name}</span>
-              <span id={`${ids}-note`} className="repeat-choice-note">
+              <span id={`${ids}-note`} className="text-xs text-muted-foreground">
                 Stops repeating after {dayName(day)}
               </span>
             </span>
@@ -125,22 +138,24 @@ export function RepeatMenu({
           <button
             key={p.name}
             type="button"
-            className="repeat-choice"
+            className={CHOICE_ROW}
             aria-pressed={sameWeekdays(p.weekdays, current)}
             disabled={past}
             onClick={() => onChoose(p.weekdays)}
           >
+            <Tick on={sameWeekdays(p.weekdays, current)} />
             {p.weekdays === null ? p.name : `${p.name}${since}`}
           </button>
         ),
       )}
       <button
         type="button"
-        className="repeat-choice"
+        className={CHOICE_ROW}
         aria-pressed={isCustom}
         disabled={past}
         onClick={() => setCustom(new Set(current ?? [own]))}
       >
+        <Tick on={isCustom} />
         Custom…
       </button>
     </div>

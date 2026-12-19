@@ -7,12 +7,10 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest";
 
 import { DRAG_QUIET_MS, PLACING_TYPE } from "../components/planner/placing";
-import { PICKS_PANEL, WEEK_GRID } from "../layout";
 import { mockBackend, type MockRequest } from "../test/backend";
 import { plannedMeal, page, recipeSummary } from "../test/fixtures";
 import { NOW, cell, onWednesday } from "../test/planner";
 import { renderApp } from "../test/render";
-import { setViewportWidth } from "../test/viewport";
 
 onWednesday();
 
@@ -36,13 +34,13 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "Actions for Banana bread" }));
-      await user.click(screen.getByRole("menuitem", { name: "Move to…" }));
+      await user.click(screen.getByRole("button", { name: "Move to…" }));
 
       expect(screen.getByRole("status")).toHaveTextContent(
         "Choose a day and meal for Banana bread",
       );
       // Every cell but the meal's own, which is no place to move it to.
-      expect(document.querySelectorAll(".drop-target")).toHaveLength(27);
+      expect(document.querySelectorAll("[data-target]")).toHaveLength(27);
       expect(within(cell("dinner", 2)).queryByRole("button", { name: /^Move/ })).toBeNull();
       await user.click(screen.getByRole("button", { name: "Move Banana bread on Fri lunch" }));
 
@@ -50,7 +48,7 @@ describe("PlannerPage", () => {
       const [request] = backend.requestsTo("PATCH /api/meal-plan/:id");
       expect(request.params.id).toBe("3");
       expect(request.body).toEqual({ plan_date: "2026-07-31", meal: "lunch" });
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
       await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(2));
     });
 
@@ -85,13 +83,18 @@ describe("PlannerPage", () => {
         expect(document.activeElement).toHaveAccessibleName(name);
       }
 
-      // Copy to…: the menu's fourth item.
-      actions.focus();
-      await user.keyboard("{Enter}");
-      await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
-      expect(screen.getByRole("menuitem", { name: "Copy to…" })).toHaveFocus();
-      await user.keyboard("{Enter}");
-      expect(actions).toHaveFocus();
+      /** Opens the meal's controls and presses one of them, by keys alone. */
+      async function choose(name: string) {
+        actions.focus();
+        await user.keyboard("{Enter}");
+        const control = await screen.findByRole("button", { name });
+        for (let i = 0; i < 20 && document.activeElement !== control; i++) await user.tab();
+        expect(control).toHaveFocus();
+        await user.keyboard("{Enter}");
+        await waitFor(() => expect(actions).toHaveFocus());
+      }
+
+      await choose("Copy to…");
       await tabTo("Copy Weeknight chicken curry on Sat dinner");
       await user.keyboard("{Enter}");
 
@@ -107,17 +110,13 @@ describe("PlannerPage", () => {
       await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(2));
 
       // Move to…, and Escape lets go of it before anything is written.
-      actions.focus();
-      await user.keyboard("{Enter}{ArrowDown}{ArrowDown}{Enter}");
+      await choose("Move to…");
       expect(screen.getByRole("status")).toHaveTextContent("Weeknight chicken curry");
       await user.keyboard("{Escape}");
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
-      expect(document.querySelector(".drop-target")).toBeNull();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
+      expect(document.querySelector("[data-target]")).toBeNull();
 
-      actions.focus();
-      await user.keyboard("{Enter}{ArrowDown}{ArrowDown}");
-      expect(screen.getByRole("menuitem", { name: "Move to…" })).toHaveFocus();
-      await user.keyboard("{Enter}");
+      await choose("Move to…");
       await tabTo("Move Weeknight chicken curry on Sun dinner");
       await user.keyboard("{Enter}");
 
@@ -172,7 +171,7 @@ describe("PlannerPage", () => {
       fireEvent.dragStart(source, { dataTransfer: dt });
       fireEvent.dragEnter(target, { dataTransfer: dt, altKey });
       fireEvent.dragOver(target, { dataTransfer: dt, altKey });
-      const hovered = { highlighted: target.classList.contains("drop-over"), effect: dt.dropEffect };
+      const hovered = { highlighted: target.hasAttribute("data-over"), effect: dt.dropEffect };
       fireEvent.drop(target, { dataTransfer: dt, altKey });
       fireEvent.dragEnd(source, { dataTransfer: dt });
       return hovered;
@@ -198,7 +197,7 @@ describe("PlannerPage", () => {
         recipe_id: 5,
       });
       await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(2));
-      expect(document.querySelector(".drop-over")).toBeNull();
+      expect(document.querySelector("[data-over]")).toBeNull();
     });
 
     it("plans a search result dropped on a cell, with the selected label", async () => {
@@ -383,7 +382,7 @@ describe("PlannerPage", () => {
       expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(0);
       expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(1);
       expect(within(cell("dinner", 2)).getByText("Banana bread")).toBeVisible();
-      expect(document.querySelector(".drop-over")).toBeNull();
+      expect(document.querySelector("[data-over]")).toBeNull();
     });
 
     it("picks a meal up from anywhere but its menu", async () => {
@@ -396,29 +395,14 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
       const card = draggable(await screen.findByText("Banana bread"));
       await user.click(screen.getByRole("button", { name: "Actions for Banana bread" }));
-      await user.click(screen.getByRole("menuitem", { name: /^Labels/ }));
+      await user.click(await screen.findByRole("button", { name: "+ New" }));
 
       fireEvent.pointerDown(screen.getByPlaceholderText(/New label/));
       expect(card).toHaveAttribute("draggable", "false");
-      fireEvent.pointerDown(screen.getByRole("link", { name: "Banana bread" }));
+      fireEvent.pointerDown(
+        within(card).getByRole("link", { name: "Banana bread", hidden: true }),
+      );
       expect(card).toHaveAttribute("draggable", "true");
-    });
-
-    it("puts the opened panel away once a pick is picked up, so every cell can be reached", async () => {
-      setViewportWidth(WEEK_GRID + PICKS_PANEL);
-      mockBackend({
-        "GET /api/meal-plan": [],
-        "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
-      });
-      const { user } = renderApp("/plan");
-      const toggle = await screen.findByRole("button", { name: "Picks" });
-      await user.click(toggle);
-      const picks = screen.getByRole("list", { name: "This week's picks" });
-      const pick = draggable(await within(picks).findByText("Weeknight chicken curry"));
-
-      fireEvent.dragStart(pick, { dataTransfer: dataTransfer() });
-
-      await waitFor(() => expect(toggle).toHaveAttribute("aria-expanded", "false"));
     });
 
     it("ends a drag whose row went away while it was dragged, at the pointer's next move", async () => {
@@ -437,27 +421,27 @@ describe("PlannerPage", () => {
       await user.type(within(panel).getByRole("combobox", { name: "Search recipes" }), "banana");
       const results = await within(panel).findByRole("list", { name: "Search results" });
       const row = draggable(await within(results).findByText("Banana bread"));
-      const body = document.querySelector(".planner-body")!;
+      const body = document.querySelector(".planner-page")!;
 
       const dt = dataTransfer();
       fireEvent.dragStart(row, { dataTransfer: dt });
       // Keys only, so the pointer stays where it was: the box still has focus.
       await user.keyboard("{Backspace>6/}curry");
       await waitFor(() => expect(row).not.toBeInTheDocument());
-      expect(body).toHaveClass("dragging");
+      expect(body).toHaveAttribute("data-dragging");
 
       // A pointer event while the drag's own events still come is not its
       // end: a browser may send one as a drag starts.
       vi.setSystemTime(NOW.getTime() + DRAG_QUIET_MS);
       fireEvent.dragOver(cell("dinner", 0), { dataTransfer: dt });
       fireEvent.pointerMove(body);
-      expect(body).toHaveClass("dragging");
+      expect(body).toHaveAttribute("data-dragging");
 
       // Once they have stopped, it is.
       vi.setSystemTime(NOW.getTime() + 2 * DRAG_QUIET_MS + 1);
       fireEvent.pointerMove(body);
 
-      expect(body).not.toHaveClass("dragging");
+      expect(body).not.toHaveAttribute("data-dragging");
       fireEvent.drop(cell("lunch", 0), { dataTransfer: plannerDrag() });
       await act(async () => {});
       expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(0);
@@ -478,7 +462,7 @@ describe("PlannerPage", () => {
       for (const types of [["Files"], ["text/plain"]]) {
         const foreign = { ...dataTransfer(), types };
         expect(fireEvent.dragOver(target, { dataTransfer: foreign })).toBe(true);
-        expect(target).not.toHaveClass("drop-over");
+        expect(target).not.toHaveAttribute("data-over");
         fireEvent.drop(target, { dataTransfer: foreign });
       }
 
@@ -496,11 +480,11 @@ describe("PlannerPage", () => {
       const title = await within(picks).findByText("Weeknight chicken curry");
 
       await user.click(title);
-      expect(document.querySelectorAll(".drop-target")).toHaveLength(28);
+      expect(document.querySelectorAll("[data-target]")).toHaveLength(28);
       fireEvent.dragStart(draggable(title), { dataTransfer: dataTransfer() });
 
-      expect(document.querySelector(".drop-target")).toBeNull();
-      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+      expect(document.querySelector("[data-target]")).toBeNull();
+      expect(screen.getByRole("status")).toBeEmptyDOMElement();
     });
   });
 });

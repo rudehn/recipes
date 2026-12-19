@@ -60,11 +60,17 @@ describe("PlannerPage", () => {
         recipe: recipeSummary({ id: 7, title: "Plain rice" }),
       });
 
-      it("shows no filter row until a label exists", async () => {
+      /** Opens the label choices and gives them back. */
+      async function openLabels(user: ReturnType<typeof renderApp>["user"], name = "Labels") {
+        await user.click(await screen.findByRole("button", { name }));
+        return screen.findByRole("dialog", { name: "Show meals for" });
+      }
+
+      it("shows no label choices until a label exists", async () => {
         mockBackend({ "GET /api/labels": [], "GET /api/meal-plan": [plainMeal] });
         renderApp("/plan");
         await screen.findByText("Plain rice");
-        expect(screen.queryByRole("button", { name: "Everything" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Labels/ })).not.toBeInTheDocument();
       });
 
       it("dims unlabelled meals, hides other labels' and keeps the choice in the URL", async () => {
@@ -74,14 +80,17 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
         await screen.findByText("Plain rice");
-        expect(screen.getByRole("button", { name: "Everything" })).toHaveAttribute("aria-pressed", "true");
+        const choices = await openLabels(user);
+        expect(within(choices).getByRole("radio", { name: "Everything" })).toBeChecked();
 
-        await user.click(screen.getByRole("button", { name: "Dad" }));
+        await user.click(within(choices).getByRole("radio", { name: "Dad" }));
+        // The button says which label's meals these are.
+        expect(screen.getByRole("button", { name: "Labels: Dad", hidden: true })).toBeVisible();
         expect(screen.getByText("Dad curry")).toBeVisible();
         expect(screen.queryByText("Kids pasta")).not.toBeInTheDocument();
         const rice = screen.getByText("Plain rice");
-        expect(rice.closest(".plan-entry")).toHaveClass("dimmed");
-        expect(screen.getByText("Dad curry").closest(".plan-entry")).not.toHaveClass("dimmed");
+        expect(rice.closest("article")).toHaveAttribute("data-dimmed");
+        expect(screen.getByText("Dad curry").closest("article")).not.toHaveAttribute("data-dimmed");
 
         await user.click(screen.getByRole("checkbox", { name: "Include unlabelled meals" }));
         expect(screen.queryByText("Plain rice")).not.toBeInTheDocument();
@@ -92,12 +101,10 @@ describe("PlannerPage", () => {
           "GET /api/labels": labelRows,
           "GET /api/meal-plan": [dadMeal, kidsMeal, plainMeal],
         });
-        renderApp("/plan?label=1&unlabelled=0");
-        // The chips wait on the labels request, which may land after the week.
-        expect(await screen.findByRole("button", { name: "Dad" })).toHaveAttribute(
-          "aria-pressed",
-          "true",
-        );
+        const { user } = renderApp("/plan?label=1&unlabelled=0");
+        // The choices wait on the labels request, which may land after the week.
+        const choices = await openLabels(user, "Labels: Dad");
+        expect(within(choices).getByRole("radio", { name: "Dad" })).toBeChecked();
         await screen.findByText("Dad curry");
         expect(screen.getByRole("checkbox", { name: "Include unlabelled meals" })).not.toBeChecked();
         expect(screen.queryByText("Plain rice")).not.toBeInTheDocument();
@@ -109,10 +116,7 @@ describe("PlannerPage", () => {
           "GET /api/meal-plan": [dadMeal, kidsMeal],
         });
         renderApp("/plan?label=99");
-        expect(await screen.findByRole("button", { name: "Everything" })).toHaveAttribute(
-          "aria-pressed",
-          "true",
-        );
+        expect(await screen.findByRole("button", { name: "Labels" })).toBeVisible();
         expect(await screen.findByText("Kids pasta")).toBeVisible();
         expect(screen.getByText("Dad curry")).toBeVisible();
       });
@@ -133,12 +137,12 @@ describe("PlannerPage", () => {
         expect(await screen.findByText("Dad curry")).toBeVisible();
         expect(screen.queryByText("Kids pasta")).not.toBeInTheDocument();
 
-        await user.click(within(cell("lunch", 4)).getByRole("button", { name: "+ Add" }));
+        await user.click(await within(cell("lunch", 4)).findByRole("button", { name: /^Add lunch/ }));
         await user.click(await screen.findByRole("button", { name: /Weeknight chicken curry/ }));
         await waitFor(() => expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(1));
         expect(backend.requestsTo("POST /api/meal-plan")[0].body).toMatchObject({ label_ids: [1] });
         release();
-        await screen.findByRole("button", { name: "Dad" });
+        await screen.findByRole("button", { name: "Labels: Dad", hidden: true });
       });
 
       it("labels a meal added while a label is selected, and not otherwise", async () => {
@@ -149,9 +153,9 @@ describe("PlannerPage", () => {
           "POST /api/meal-plan": plannedMeal({ recipe: curry }),
         });
         const { user } = renderApp("/plan?label=2");
-        await screen.findByRole("button", { name: "Kids" });
+        await screen.findByRole("button", { name: "Labels: Kids" });
 
-        await user.click(within(cell("lunch", 4)).getByRole("button", { name: "+ Add" }));
+        await user.click(await within(cell("lunch", 4)).findByRole("button", { name: /^Add lunch/ }));
         await user.click(await screen.findByRole("button", { name: /Weeknight chicken curry/ }));
         await waitFor(() => expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(1));
         expect(backend.requestsTo("POST /api/meal-plan")[0].body).toMatchObject({ label_ids: [2] });
@@ -165,17 +169,17 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
         await screen.findByText("Kids pasta");
-        await user.click(screen.getByRole("button", { name: "Dad" }));
+        await user.click(within(await openLabels(user)).getByRole("radio", { name: "Dad" }));
 
-        expect(await screen.findByText(/est\. \$12\.50 to cook/)).toBeVisible();
-        expect(screen.getByRole("link", { name: /Grocery list/ })).toHaveAttribute(
+        expect(await screen.findByText("$12.50")).toBeVisible();
+        expect(screen.getByRole("link", { name: /Grocery list/, hidden: true })).toHaveAttribute(
           "href",
           "/groceries?start=2026-07-27&end=2026-08-02",
         );
       });
     });
 
-    it("labels a one-off meal once the checklist closes", async () => {
+    it("labels a one-off meal once its controls close", async () => {
       const backend = mockBackend({
         "GET /api/labels": [
           { ...dad, meals: 0 },
@@ -193,9 +197,8 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "Actions for Weeknight chicken curry" }));
-      await user.click(screen.getByRole("menuitem", { name: "Labels…" }));
-      await user.click(await screen.findByRole("checkbox", { name: "Dad" }));
-      await user.click(screen.getByRole("checkbox", { name: "Kids" }));
+      await user.click(await screen.findByRole("button", { name: "Dad" }));
+      await user.click(screen.getByRole("button", { name: "Kids" }));
       expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(0);
       await user.keyboard("{Escape}");
 
@@ -206,7 +209,7 @@ describe("PlannerPage", () => {
       expect(await within(cell("dinner", 0)).findByText("Kids")).toBeInTheDocument();
     });
 
-    it("makes a new label from the checklist and ticks it", async () => {
+    it("makes a new label from a meal's controls and puts it on the meal", async () => {
       const backend = mockBackend({
         "GET /api/labels": [{ ...dad, meals: 0 }],
         "POST /api/labels": { id: 9, name: "Guests" },
@@ -221,13 +224,14 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "Actions for Weeknight chicken curry" }));
-      await user.click(screen.getByRole("menuitem", { name: "Labels…" }));
+      await user.click(await screen.findByRole("button", { name: "+ New" }));
       await user.type(await screen.findByRole("textbox", { name: "New label" }), "Guests{Enter}");
 
-      expect(await screen.findByRole("checkbox", { name: "Guests" })).toBeChecked();
+      expect(await screen.findByRole("button", { name: "Guests", pressed: true })).toBeVisible();
       expect(backend.requestsTo("POST /api/labels")[0].body).toEqual({ name: "Guests" });
 
-      await user.click(screen.getByRole("button", { name: "Done" }));
+      // The first puts the field away, the second the controls.
+      await user.keyboard("{Escape}{Escape}");
       await waitFor(() => expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(1));
       expect(backend.requestsTo("PATCH /api/meal-plan/:id")[0].body).toEqual({ label_ids: [9] });
     });

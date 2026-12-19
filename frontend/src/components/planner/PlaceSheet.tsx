@@ -1,4 +1,4 @@
-import { Button, Dialog } from "@rudehn/ui";
+import { Alert, Button, Dialog } from "@rudehn/ui";
 import { useState } from "react";
 
 import type { Meal, RecipeSummary } from "../../api";
@@ -57,19 +57,20 @@ export function PlaceSheet({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
+      className="font-sans tracking-normal"
       footer={
-        <Button className="place-sheet-place" variant="primary" disabled={!date || placing} onClick={place}>
+        <Button className="flex-1" variant="primary" disabled={!date || placing} onClick={place}>
           Place
         </Button>
       }
     >
-      <div className="place-sheet">
+      <div className="flex flex-col gap-3">
         <CellChooser days={days} date={date} meal={meal} onDate={setDate} onMeal={setMeal} />
 
         {failed && error && (
-          <p className="place-sheet-error" role="alert">
+          <Alert variant="destructive" className="max-w-none">
             {error}
-          </p>
+          </Alert>
         )}
       </div>
     </Dialog>

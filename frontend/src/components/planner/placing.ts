@@ -10,7 +10,8 @@ import { formatDay, fromISODate } from "../../dates";
  * holds one while it is in the air.
  */
 export type Placing =
-  | { kind: "recipe"; recipe: RecipeSummary }
+  /** `suggestion` for one the app chose, whose week's open nights are then marked. */
+  | { kind: "recipe"; recipe: RecipeSummary; suggestion?: boolean }
   | { kind: "meal"; meal: PlannedMeal; copy: boolean };
 
 /** A day's one meal slot, the way a cell names where it is. */

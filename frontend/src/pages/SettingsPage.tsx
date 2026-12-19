@@ -235,7 +235,7 @@ const meals = (n: number) => `${n} meal${n === 1 ? "" : "s"}`;
 
 /**
  * The labels the Plan puts on meals: renamed or deleted here, and made
- * from a meal's checklist on the Plan.
+ * from a meal's controls on the Plan.
  *
  * Deleting takes the label off every meal that has it, which nothing on the
  * screen shows, so the confirmation says how many that is.

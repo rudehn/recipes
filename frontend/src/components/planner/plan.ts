@@ -1,13 +1,11 @@
 import type {
   DayCost,
   EntryCost,
-  Label,
   Meal,
   PlannedMeal,
-  Scope,
 } from "../../api";
 import { formatDate, formatDay, fromISODate, toISODate } from "../../dates";
-import type { MealChange } from "./mealEdits";
+import type { MealActions } from "./MealControls";
 import type { CellRef, Placing } from "./placing";
 
 export const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
@@ -154,33 +152,6 @@ export const dayName = (iso: string) => {
   return `${formatDay(d)}, ${formatDate(d)}`;
 };
 
-/**
- * What either layout can do to an entry already in a cell, handed to every
- * cell as one object.
- *
- * A repeated meal's changes and removal carry the owner's answer to Just this
- * day or From this day on, which a one-off's leave out (see usePendingEdit).
- */
-export interface EntryActions {
-  onRemove: (meal: PlannedMeal, scope?: Scope) => void;
-  /** Steps a one-off meal's servings, saved as they are tapped. */
-  onStepServings: (meal: PlannedMeal, delta: number) => void;
-  /** Saves a change to a meal's servings or labels; answers whether it went through. */
-  onChange: (
-    meal: PlannedMeal,
-    change: MealChange,
-    scope?: Scope,
-  ) => Promise<boolean>;
-  /** Repeats a meal on these weekdays from its day on; null for its day alone. */
-  onRepeat: (meal: PlannedMeal, weekdays: number[] | null) => void;
-  /** Makes a label, answering it, or rejecting with the reason it was refused. */
-  onCreateLabel: (name: string) => Promise<Label>;
-  /** Starts placing a meal (moving or copying it) by a press on a cell. */
-  onPlacing: (placing: Placing) => void;
-  /** Starts dragging a meal off the plan, or ends a drag with null. */
-  onDrag: (placing: Placing | null) => void;
-}
-
 /** A figure and how much of it is priced, which a day and a meal both carry. */
 export type Costed = Pick<DayCost, "total" | "priced" | "total_lines">;
 
@@ -208,16 +179,29 @@ export function costLabel(cost: Costed): string {
 export const priced = (cost: Costed | undefined): cost is Costed =>
   cost !== undefined && cost.priced > 0;
 
+/** What the week's grid and its agenda are both given. */
 export interface LayoutProps {
+  /** The week's seven days, Monday first. */
   days: Date[];
+  /** Today, ISO. */
+  today: string;
+  /** Whether the week's meals are in: until then no night is known to be open. */
+  loaded: boolean;
+  /** The slots shown: dinner alone, or all four. */
+  slots: Meal[];
+  /** The meals shown, after any label filter. */
   byCell: Cells;
+  /** The nights with no dinner, whatever the filter shows. */
+  open: Set<string>;
   costs: Costs;
   /** The keys of meals shown dimmed, which are otherwise as usable as any. */
   dimmed: Set<string>;
-  /** Every label, for the meals' checklists. */
-  labels: Label[];
-  /** What can be done to the meals in the cells. */
-  actions: EntryActions;
+  /** What can be done to a meal from its controls. */
+  actions: MealActions;
+  /** Starts placing a meal (moving or copying it) by a press on a cell. */
+  onStartPlacing: (meal: PlannedMeal, copy: boolean) => void;
+  /** Starts dragging a meal off the plan, or ends a drag with null. */
+  onDrag: (placing: Placing | null) => void;
   /** Opens the picker on the day and meal that asked for it. */
   onAdd: (cell: CellRef) => void;
   /** What is being placed, while the cells are its targets; null otherwise. */
@@ -229,3 +213,6 @@ export interface LayoutProps {
   /** Puts what is being dragged on the cell it was let go on; Alt held copies a meal. */
   onDrop: (cell: CellRef, altKey: boolean) => void;
 }
+
+/** What a meal serves as planned: its own count, or its recipe's; null for neither. */
+export const servesOf = (meal: PlannedMeal) => meal.servings ?? meal.recipe.servings;

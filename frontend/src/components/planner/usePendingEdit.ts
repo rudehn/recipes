@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 
 import type { PlannedMeal, Scope } from "../../api";
 import { allowsFrom, asksScope } from "./mealEdits";
@@ -6,7 +6,7 @@ import { allowsFrom, asksScope } from "./mealEdits";
 /** An edit to a meal, held while a repeated meal's question is asked. */
 export interface Edit {
   meal: PlannedMeal;
-  /** What is about to change, said as a question: "Which days get ×6?". */
+  /** What is about to change, said as a question: "Remove it from which days?". */
   ask: string;
   /**
    * Makes the edit: a one-off's with no scope, a repeated meal's only ever
@@ -35,37 +35,18 @@ export interface ScopeQuestion {
  * A one-off's edit is made at once, as it has nothing to ask. A repeated
  * meal's is held, and `question` asks Just this day or From this day on
  * until it is answered or cancelled. One edit is held at a time: proposing
- * another, or `withdraw`, lets the held one go unasked.
- *
- * `settle` waits that long before proposing, and each proposal meanwhile
- * starts the wait again, so a burst of taps asks once, after they rest.
+ * another lets the held one go unasked.
  */
 export function usePendingEdit() {
   const [held, setHeld] = useState<Edit | null>(null);
-  const resting = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  useEffect(() => () => clearTimeout(resting.current), []);
-
-  /** Lets go of a waiting or held edit, unmade and without its cancel. */
-  const withdraw = useCallback(() => {
-    clearTimeout(resting.current);
-    resting.current = undefined;
-    setHeld(null);
-  }, []);
-
-  const propose = useCallback(
-    (edit: Edit, { settle }: { settle?: number } = {}) => {
-      withdraw();
-      const now = () => {
-        resting.current = undefined;
-        if (asksScope(edit.meal)) setHeld(edit);
-        else edit.commit();
-      };
-      if (settle === undefined) now();
-      else resting.current = setTimeout(now, settle);
-    },
-    [withdraw],
-  );
+  function propose(edit: Edit) {
+    if (asksScope(edit.meal)) setHeld(edit);
+    else {
+      setHeld(null);
+      edit.commit();
+    }
+  }
 
   const question: ScopeQuestion | null = held && {
     text: held.ask,
@@ -81,5 +62,5 @@ export function usePendingEdit() {
     },
   };
 
-  return { propose, withdraw, question };
+  return { propose, question };
 }

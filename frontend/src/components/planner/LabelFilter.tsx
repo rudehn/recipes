@@ -1,72 +1,73 @@
-import { useLayoutEffect, useRef } from "react";
+import { Button, Checkbox, Popover, RadioGroup, cn } from "@rudehn/ui";
+import { Tag } from "lucide-react";
 
 import type { Label } from "../../api";
 import { EVERYTHING, type LabelFilter } from "./plan";
 
+const ALL = "all";
+
 /**
- * The row of chips above the week: Everything, then each label, one selected
- * at a time. With a label selected, a checkbox keeps the unlabelled meals in
- * view (dimmed) or hides them. It scrolls sideways within itself when the
- * labels do not fit, so the page never does.
+ * Whose meals the week shows: everything, or one label's. With a label chosen
+ * the unlabelled meals stay in view, dimmed, or are hidden too. The button
+ * names the label, so a week with meals missing says why.
  */
-export function LabelFilterBar({
+export function LabelFilterMenu({
   labels,
   filter,
   onChange,
+  compact = false,
 }: {
   labels: Label[];
   filter: LabelFilter;
   onChange: (f: LabelFilter) => void;
+  /** The icon alone, where there is no room for the word. */
+  compact?: boolean;
 }) {
-  const row = useRef<HTMLDivElement>(null);
-  // The selected chip is kept in sight within the row: a reload with a label
-  // far along it would otherwise have the choice scrolled off the side of a
-  // phone. The row scrolls, never the page, which the agenda may just have
-  // put at today.
-  useLayoutEffect(() => {
-    const chips = row.current;
-    const chip = chips?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!chips || !chip) return;
-    const edge = parseFloat(getComputedStyle(chips).paddingLeft) || 0;
-    const outer = chips.getBoundingClientRect();
-    const inner = chip.getBoundingClientRect();
-    if (inner.left < outer.left + edge) chips.scrollLeft -= outer.left + edge - inner.left;
-    else if (inner.right > outer.right - edge) chips.scrollLeft += inner.right - (outer.right - edge);
-  }, [filter.label, labels]);
-
+  const chosen = labels.find((l) => l.id === filter.label);
+  const name = chosen ? `Labels: ${chosen.name}` : "Labels";
+  const on = chosen && "[--button-fill:var(--accent)] [--button-edge:var(--primary)]";
   return (
-    <div className="label-filter">
-      <div className="label-filter-chips" role="group" aria-label="Show meals for" ref={row}>
-        <button
-          type="button"
-          className={`tag-pill${filter.label === null ? " active" : ""}`}
-          aria-pressed={filter.label === null}
-          onClick={() => onChange(EVERYTHING)}
-        >
-          Everything
-        </button>
-        {labels.map((l) => (
-          <button
-            key={l.id}
-            type="button"
-            className={`tag-pill${filter.label === l.id ? " active" : ""}`}
-            aria-pressed={filter.label === l.id}
-            onClick={() => onChange({ label: l.id, unlabelled: filter.unlabelled })}
-          >
-            {l.name}
-          </button>
-        ))}
-      </div>
-      {filter.label !== null && (
-        <label className="label-filter-unlabelled">
-          <input
-            type="checkbox"
+    <Popover
+      title="Show meals for"
+      align="end"
+      className="max-h-(--available-height) w-64 overflow-y-auto font-sans tracking-normal"
+      trigger={
+        compact ? (
+          <Button variant="outline" size="icon" aria-label={name} className={cn(on)}>
+            <Tag aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button variant="outline" className={cn("max-w-60", on)}>
+            <Tag aria-hidden="true" />
+            <span className="truncate">{name}</span>
+          </Button>
+        )
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <RadioGroup
+          label="Meals"
+          value={filter.label === null ? ALL : String(filter.label)}
+          onValueChange={(value) =>
+            onChange(
+              value === ALL
+                ? EVERYTHING
+                : { label: Number(value), unlabelled: filter.unlabelled },
+            )
+          }
+          options={[
+            { value: ALL, label: "Everything" },
+            ...labels.map((l) => ({ value: String(l.id), label: l.name })),
+          ]}
+        />
+        {chosen && (
+          <Checkbox
+            label="Include unlabelled meals"
             checked={filter.unlabelled}
-            onChange={(e) => onChange({ ...filter, unlabelled: e.target.checked })}
+            onCheckedChange={(unlabelled) => onChange({ ...filter, unlabelled })}
           />
-          Include unlabelled meals
-        </label>
-      )}
-    </div>
+        )}
+      </div>
+    </Popover>
   );
 }

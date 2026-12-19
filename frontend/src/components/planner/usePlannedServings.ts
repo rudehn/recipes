@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { PlannedMeal, Scope } from "../../api";
+import type { PlannedMeal } from "../../api";
 import type { Action } from "../../useAction";
-import { asksScope, mealEdits, type EditOutcome, type MealChange } from "./mealEdits";
-import { usePendingEdit } from "./usePendingEdit";
+import { mealEdits, type EditOutcome } from "./mealEdits";
 
 /**
  * A count as it is stored. The recipe's own count is null, so a later edit to
@@ -11,9 +10,6 @@ import { usePendingEdit } from "./usePendingEdit";
  */
 export const asStored = (meal: PlannedMeal, count: number) =>
   count === meal.recipe.servings ? null : count;
-
-/** How long a repeated meal's taps must rest before they are asked about. */
-export const SETTLE_MS = 800;
 
 /**
  * One-off meals' servings, stepped a tap at a time and saved one write at a
@@ -29,8 +25,8 @@ export const SETTLE_MS = 800;
  * can never land after a newer one, and a burst of taps costs two writes
  * rather than one each.
  *
- * A repeated meal's taps are held by its own card instead (see
- * useServingsStepper), as they wait on a question before anything is saved.
+ * A repeated meal's taps are held by its controls instead (see MealControls),
+ * as they wait on a question before anything is saved.
  */
 export function usePlannedServings(
   run: Action["run"],
@@ -109,67 +105,4 @@ export function usePlannedServings(
   );
 
   return { shown, step };
-}
-
-/**
- * One meal's servings stepper, in its card.
- *
- * A one-off's taps go to `stepOneOff`, which saves them as they come. A
- * repeated meal has a question to ask before it can save anything (Just this
- * day, or From this day on), and asking it on every tap would make a stepper
- * unusable. So its count is held here, shown but not saved, and proposed
- * once the taps have rested for SETTLE_MS; a tap meanwhile puts the question
- * away until they rest again, and taps that end where they began ask
- * nothing. A saved count stays on screen until the week comes back with the
- * meal, since the write answers nothing to draw instead.
- */
-export function useServingsStepper(
-  meal: PlannedMeal,
-  stepOneOff: (meal: PlannedMeal, delta: number) => void,
-  change: (meal: PlannedMeal, change: MealChange, scope?: Scope) => Promise<boolean>,
-) {
-  const [held, setHeld] = useState<{ count: number; landed: PlannedMeal | null } | null>(null);
-  const pending = usePendingEdit();
-  // The meal as last drawn, which a saved count waits to be replaced.
-  const latest = useRef(meal);
-  useEffect(() => {
-    latest.current = meal;
-  });
-
-  // The week has come back: a saved count gives way to the meal as loaded.
-  if (held?.landed && held.landed !== meal) setHeld(null);
-
-  async function save(count: number, scope?: Scope) {
-    const ok = await change(meal, { servings: asStored(meal, count) }, scope);
-    // Unless it was stepped again since, which is newer than this answer.
-    setHeld((h) =>
-      h?.count !== count || h.landed ? h : ok ? { count, landed: latest.current } : null,
-    );
-  }
-
-  function step(delta: number) {
-    if (!asksScope(meal)) return stepOneOff(meal, delta);
-    const base = held?.count ?? meal.servings ?? meal.recipe.servings;
-    if (base == null) return;
-    const count = Math.max(1, base + delta);
-    if (asStored(meal, count) === meal.servings) {
-      pending.withdraw();
-      setHeld(null);
-      return;
-    }
-    setHeld({ count, landed: null });
-    pending.propose(
-      {
-        meal,
-        ask: `Which days get ×${count}?`,
-        commit: (scope) => void save(count, scope),
-        cancel: () => setHeld(null),
-      },
-      { settle: SETTLE_MS },
-    );
-  }
-
-  const count = held?.count ?? meal.servings ?? meal.recipe.servings;
-  const stored = held ? asStored(meal, held.count) : meal.servings;
-  return { count, overridden: stored != null, step, question: pending.question };
 }

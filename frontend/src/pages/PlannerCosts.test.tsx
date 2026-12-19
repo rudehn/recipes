@@ -31,9 +31,9 @@ describe("PlannerPage", () => {
       });
       renderApp("/plan");
 
-      expect(await screen.findByText("est. $61.20 to cook")).toBeInTheDocument();
-      expect(screen.getByText("40 of 44 ingredients priced")).toBeInTheDocument();
-      expect(screen.getByText("about $84.10 to shop for, in whole packages")).toBeInTheDocument();
+      expect((await screen.findByText("$61.20")).closest("p")).toHaveTextContent(
+        "est. $61.20 to cook, 40 of 44 lines priced$84.10 to shop, in whole packages",
+      );
     });
 
     it("asks again when a meal is added, since the answer changed", async () => {
@@ -49,7 +49,7 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
       await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan/cost")).toHaveLength(1));
 
-      await user.click(within(cell("dinner", 0)).getByRole("button", { name: "+ Add" }));
+      await user.click(await within(cell("dinner", 0)).findByRole("button", { name: /^Add dinner/ }));
       await user.click(await screen.findByRole("button", { name: /Weeknight chicken curry/ }));
 
       await waitFor(() =>
@@ -70,9 +70,9 @@ describe("PlannerPage", () => {
       expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
     });
 
-    /** The heading of one day, in either layout. */
+    /** The head of one day's column. */
     function dayHead(dayIndex: number): HTMLElement {
-      return document.querySelectorAll<HTMLElement>(".day-head")[dayIndex];
+      return document.querySelectorAll<HTMLElement>("[data-day]")[dayIndex];
     }
 
     it("heads each day with what its meals cost", async () => {
@@ -110,7 +110,7 @@ describe("PlannerPage", () => {
       expect(figure).toHaveAttribute("title", "at least $6.20, 9 of 11 ingredients priced");
     });
 
-    it("puts each meal's cost on the line with its servings", async () => {
+    it("puts each meal's cost on the line with its servings in its controls", async () => {
       mockBackend({
         "GET /api/meal-plan": [
           plannedMeal({ entry_id: 3, plan_date: "2026-07-27", meal: "breakfast" }),
@@ -124,20 +124,19 @@ describe("PlannerPage", () => {
           ],
         }),
       });
-      renderApp("/plan");
+      const { user } = renderApp("/plan");
 
-      const breakfast = await within(cell("breakfast", 0)).findByRole("img", {
-        name: "$2.90, 3 of 3 ingredients priced",
-      });
-      const dinner = within(cell("dinner", 0)).getByRole("img", {
-        name: "at least $6.20, 4 of 6 ingredients priced",
-      });
-      expect(breakfast.parentElement).toContainElement(
-        within(cell("breakfast", 0)).getByRole("button", { name: "More servings" }),
-      );
-      expect(dinner.parentElement).toContainElement(
-        within(cell("dinner", 0)).getByRole("button", { name: "More servings" }),
-      );
+      for (const [meal, figure] of [
+        ["breakfast", "$2.90, 3 of 3 ingredients priced"],
+        ["dinner", "at least $6.20, 4 of 6 ingredients priced"],
+      ] as const) {
+        await user.click(await within(cell(meal, 0)).findByRole("button", { name: /^Actions/ }));
+        const controls = await screen.findByRole("dialog", { name: `Monday ${meal}` });
+        expect(within(controls).getByRole("img", { name: figure })).toBeVisible();
+        expect(within(controls).getByRole("button", { name: "More servings" })).toBeVisible();
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      }
     });
 
     it("still costs a meal whose recipe has no serving count", async () => {
@@ -150,12 +149,12 @@ describe("PlannerPage", () => {
           entries: [{ key: "e3", total: 3.1, priced: 2, total_lines: 2 }],
         }),
       });
-      renderApp("/plan");
+      const { user } = renderApp("/plan");
+      await user.click(await within(cell("dinner", 0)).findByRole("button", { name: /^Actions/ }));
 
+      const controls = await screen.findByRole("dialog", { name: "Monday dinner" });
       expect(
-        await within(cell("dinner", 0)).findByRole("img", {
-          name: "$3.10, 2 of 2 ingredients priced",
-        }),
+        await within(controls).findByRole("img", { name: "$3.10, 2 of 2 ingredients priced" }),
       ).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "More servings" })).not.toBeInTheDocument();
     });
@@ -201,14 +200,13 @@ describe("PlannerPage", () => {
         },
       });
       const { user } = renderApp("/plan");
-      await within(cell("dinner", 0)).findByRole("img", {
-        name: "$4.00, 2 of 2 ingredients priced",
-      });
+      await within(dayHead(0)).findByRole("img", { name: "$4.00, 2 of 2 ingredients priced" });
 
-      await user.click(screen.getByRole("button", { name: "More servings" }));
+      await user.click(within(cell("dinner", 0)).getByRole("button", { name: /^Actions/ }));
+      await user.click(await screen.findByRole("button", { name: "More servings" }));
 
       expect(
-        await within(cell("dinner", 0)).findByRole("img", {
+        await within(dayHead(0)).findByRole("img", {
           name: "$5.00, 2 of 2 ingredients priced",
         }),
       ).toBeInTheDocument();
@@ -223,24 +221,38 @@ describe("PlannerPage", () => {
           entries: [{ key: "e3", total: 6.2, priced: 9, total_lines: 11 }],
         }),
       });
-      const { user } = renderApp("/plan");
+      renderApp("/plan");
 
-      // Wednesday, the third card, and today.
+      // Wednesday, the third day, and today. With one meal its figure is the
+      // day's, and is said once.
       await screen.findByText("Weeknight chicken curry");
-      const wednesday = document.querySelectorAll<HTMLElement>(".agenda-day")[2];
-      const head = within(wednesday).getByRole("heading");
+      const wednesday = document.querySelectorAll<HTMLElement>("li[data-day]")[2];
+      expect(within(wednesday).getByRole("heading", { level: 2 })).toHaveTextContent("Today · Jul 29");
       expect(
-        await within(head).findByRole("img", {
+        await within(wednesday).findByRole("img", {
           name: "at least $6.20, 9 of 11 ingredients priced",
         }),
-      ).toBeInTheDocument();
-      expect(within(head).getByText("Today")).toBeVisible();
-      // On a phone the meal's own figure is in its sheet, beside its servings.
-      await user.click(within(wednesday).getByRole("button", { name: "Weeknight chicken curry" }));
-      const sheet = await screen.findByRole("dialog", { name: "Wednesday dinner" });
-      expect(
-        within(sheet).getByRole("img", { name: "at least $6.20, 9 of 11 ingredients priced" }),
-      ).toBeInTheDocument();
+      ).toHaveTextContent("$6.20+");
+    });
+
+    it("adds up a day of several meals in the agenda", async () => {
+      setViewportWidth(375);
+      mockBackend({
+        "GET /api/meal-plan": [
+          plannedMeal({ entry_id: 3, plan_date: "2026-07-29", meal: "lunch" }),
+          plannedMeal({ entry_id: 4, plan_date: "2026-07-29" }),
+        ],
+        "GET /api/meal-plan/cost": planCost({
+          days: [{ plan_date: "2026-07-29", total: 9.1, priced: 7, total_lines: 7 }],
+          entries: [
+            { key: "e3", total: 2.9, priced: 3, total_lines: 3 },
+            { key: "e4", total: 6.2, priced: 4, total_lines: 4 },
+          ],
+        }),
+      });
+      renderApp("/plan");
+      const figure = await screen.findByRole("img", { name: "$9.10, 7 of 7 ingredients priced" });
+      expect(figure.closest("h2")).toHaveTextContent(/^Today · Jul 29\$9\.10$/);
     });
   });
 });

@@ -2,14 +2,11 @@
  * The week's picks beside the planner, and placing them with a press.
  */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import type { RecipeSummary } from "../api";
-import { PHONE, PICKS_PANEL, WEEK_GRID } from "../layout";
+import { PHONE, WEEK_GRID } from "../layout";
 import { mockBackend, type MockRequest } from "../test/backend";
 import { plannedMeal, page, recipeSummary } from "../test/fixtures";
 import { cell, onWednesday } from "../test/planner";
@@ -40,7 +37,7 @@ describe("PlannerPage", () => {
         "POST /api/meal-plan/picks": pick(curry),
       });
       const { user } = renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      await screen.findByText("Jul 27 - Aug 2");
 
       // Typed and not entered: the typing searches on its own.
       await user.type(within(panel()).getByRole("combobox", { name: "Search recipes" }), "curry");
@@ -66,7 +63,7 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await user.click(await within(panel()).findByRole("button", { name: /^Weeknight chicken curry/ }));
-      expect(document.querySelectorAll(".plan-cell.drop-target")).toHaveLength(28);
+      expect(document.querySelectorAll("[data-target]")).toHaveLength(28);
       await user.click(
         screen.getByRole("button", { name: "Place Weeknight chicken curry on Wed dinner" }),
       );
@@ -77,41 +74,26 @@ describe("PlannerPage", () => {
         meal: "dinner",
         recipe_id: 5,
       });
-      await waitFor(() => expect(document.querySelector(".drop-target")).toBeNull());
+      await waitFor(() => expect(document.querySelector("[data-target]")).toBeNull());
     });
 
     /* The cell's target lies over its meals, so a press cannot reach them;
        Tab must not either, or it would walk through links and menus a press
        cannot touch before reaching the next target. */
     it("takes the meals under the targets out of reach while placing", async () => {
-      const style = document.createElement("style");
-      style.textContent = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
-      document.head.append(style);
-      try {
         mockBackend({
           "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-29", recipe: bread })],
           "GET /api/meal-plan/picks": [pick(curry)],
         });
         const { user } = renderApp("/plan");
-        const meal = (await screen.findByRole("link", { name: "Banana bread" })).closest(
-          ".plan-entry",
-        )!;
-        const add = within(cell("dinner", 2)).getByRole("button", { name: "+ Add" });
-        expect(meal).not.toHaveAttribute("inert");
-        expect(getComputedStyle(add).visibility).not.toBe("hidden");
+        const meal = await screen.findByRole("link", { name: "Banana bread" });
+        expect(meal.closest("[inert]")).toBeNull();
 
         await user.click(within(picks()).getByRole("button", { name: /^Weeknight chicken curry/ }));
-        expect(meal).toHaveAttribute("inert");
-        // Hidden rather than gone, so the cell keeps its size.
-        expect(getComputedStyle(add).visibility).toBe("hidden");
-        expect(add).not.toHaveAttribute("style");
+        expect(meal.closest("[inert]")).not.toBeNull();
 
         await user.click(screen.getByRole("button", { name: "Cancel" }));
-        expect(meal).not.toHaveAttribute("inert");
-        expect(getComputedStyle(add).visibility).not.toBe("hidden");
-      } finally {
-        style.remove();
-      }
+        expect(meal.closest("[inert]")).toBeNull();
     });
 
     it("places a pick with the selected label", async () => {
@@ -145,7 +127,9 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
       await screen.findByRole("link", { name: "Banana bread" });
 
-      await user.click(within(panel()).getByRole("button", { name: /^Weeknight chicken curry/ }));
+      await user.click(
+        await within(panel()).findByRole("button", { name: /^Weeknight chicken curry/ }),
+      );
 
       // The meal is still shown, and only the cell answers a press.
       const wed = cell("dinner", 2);
@@ -165,12 +149,12 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan/picks": [pick(curry), pick(bread)],
       });
       renderApp("/plan");
+      await screen.findByRole("list", { name: "This week's picks" });
 
-      const placed = (await within(picks()).findByText("Weeknight chicken curry")).closest("li")!;
-      await waitFor(() => expect(placed).toHaveClass("placed"));
-      expect(placed).toHaveTextContent("Wed, Fri");
-      const left = within(picks()).getByText("Banana bread").closest("li")!;
-      expect(left).not.toHaveClass("placed");
+      const placed = await within(picks()).findByText("Weeknight chicken curry");
+      await waitFor(() => expect(placed).toHaveClass("text-muted-foreground"));
+      expect(placed.closest("li")).toHaveTextContent("Wed, Fri");
+      expect(within(picks()).getByText("Banana bread")).not.toHaveClass("text-muted-foreground");
     });
 
     it("cancels placing with Escape", async () => {
@@ -185,13 +169,13 @@ describe("PlannerPage", () => {
       expect(choose).toHaveAttribute("aria-pressed", "true");
       await user.keyboard("{Escape}");
       expect(choose).toHaveAttribute("aria-pressed", "false");
-      expect(document.querySelector(".drop-target")).toBeNull();
+      expect(document.querySelector("[data-target]")).toBeNull();
 
       // Pressing the pick again is the other way out.
       await user.click(choose);
-      expect(document.querySelectorAll(".drop-target")).toHaveLength(28);
+      expect(document.querySelectorAll("[data-target]")).toHaveLength(28);
       await user.click(choose);
-      expect(document.querySelector(".drop-target")).toBeNull();
+      expect(document.querySelector("[data-target]")).toBeNull();
       expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(0);
     });
 
@@ -204,10 +188,12 @@ describe("PlannerPage", () => {
             : [pick(bread, "2026-08-03")],
       });
       const { user } = renderApp("/plan");
+      await screen.findByRole("list", { name: "This week's picks" });
       expect(await within(picks()).findByText("Weeknight chicken curry")).toBeVisible();
 
       await user.click(screen.getByRole("button", { name: "Next week" }));
 
+      await waitFor(() => expect(picks()).toBeVisible());
       expect(await within(picks()).findByText("Banana bread")).toBeVisible();
       expect(within(picks()).queryByText("Weeknight chicken curry")).not.toBeInTheDocument();
       expect(backend.requestsTo("GET /api/meal-plan/picks").at(-1)!.searchParams.get("week")).toBe(
@@ -215,40 +201,15 @@ describe("PlannerPage", () => {
       );
     });
 
-    it("collapses the panel where it and the grid do not both fit", async () => {
-      setViewportWidth(WEEK_GRID + PICKS_PANEL);
-      mockBackend({
-        "GET /api/meal-plan": [],
-        "GET /api/meal-plan/picks": [pick(curry)],
-      });
-      const { user } = renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
-
-      const toggle = screen.getByRole("button", { name: "Picks" });
-      expect(toggle).toHaveAttribute("aria-expanded", "false");
-      expect(screen.queryByRole("complementary", { name: "Picks" })).not.toBeInTheDocument();
-      expect(document.querySelector(".week-grid")).not.toBeNull();
-
-      await user.click(toggle);
-      expect(toggle).toHaveAttribute("aria-expanded", "true");
-      expect(await within(picks()).findByText("Weeknight chicken curry")).toBeVisible();
-
-      // Choosing a pick puts the panel away, so the whole grid can be chosen from.
-      await user.click(within(panel()).getByRole("button", { name: /^Weeknight chicken curry/ }));
-      expect(toggle).toHaveAttribute("aria-expanded", "false");
-      expect(
-        screen.getByRole("button", { name: "Place Weeknight chicken curry on Mon breakfast" }),
-      ).toBeVisible();
-    });
-
-    it("shows the panel beside the grid where both fit", async () => {
-      setViewportWidth(WEEK_GRID + PICKS_PANEL + 1);
-      mockBackend({ "GET /api/meal-plan": [], "GET /api/meal-plan/picks": [] });
-      renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
-
-      expect(panel()).toBeVisible();
-      expect(screen.queryByRole("button", { name: "Picks" })).not.toBeInTheDocument();
+    it("keeps the panel beside the week at every width but a phone's", async () => {
+      for (const width of [PHONE + 1, WEEK_GRID, WEEK_GRID + 1]) {
+        setViewportWidth(width);
+        mockBackend({ "GET /api/meal-plan": [], "GET /api/meal-plan/picks": [] });
+        const { unmount } = renderApp("/plan");
+        await screen.findByText("Jul 27 - Aug 2");
+        expect(panel()).toBeVisible();
+        unmount();
+      }
     });
 
     it("keeps picks within reach over a tablet's agenda", async () => {
@@ -259,9 +220,8 @@ describe("PlannerPage", () => {
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
       });
       const { user } = renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      await screen.findByText("Jul 27 - Aug 2");
 
-      await user.click(screen.getByRole("button", { name: "Picks" }));
       await user.click(await within(panel()).findByRole("button", { name: /^Weeknight chicken curry/ }));
       await user.click(
         screen.getByRole("button", { name: "Place Weeknight chicken curry on Thu snack" }),
@@ -282,10 +242,10 @@ describe("PlannerPage", () => {
         "POST /api/meal-plan": plannedMeal({ recipe: bread }),
       });
       const { user } = renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      await screen.findByText("Jul 27 - Aug 2");
 
-      await user.click(within(cell("lunch", 1)).getByRole("button", { name: "+ Add" }));
-      const dialog = await screen.findByRole("dialog", { name: "Add to lunch" });
+      await user.click(await within(cell("lunch", 1)).findByRole("button", { name: /^Add lunch/ }));
+      const dialog = await screen.findByRole("dialog", { name: "Add to Tuesday lunch" });
       // Escape puts the suggestions away and leaves the dialog open.
       await user.type(
         within(dialog).getByRole("combobox", { name: "Search recipes" }),

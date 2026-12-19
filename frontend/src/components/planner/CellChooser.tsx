@@ -1,9 +1,11 @@
+import { cn } from "@rudehn/ui";
 import { useId } from "react";
 
 import type { Meal } from "../../api";
 import { formatDate, formatWeekday, toISODate } from "../../dates";
 import { capitalized } from "../../text";
 import { MEALS } from "./plan";
+import { CHOICE, KEY } from "./styles";
 
 /**
  * A cell of the week chosen on a phone: a day of the week and a meal, as
@@ -29,10 +31,10 @@ export function CellChooser({
   const mealId = useId();
   return (
     <>
-      <h4 className="place-sheet-key" id={dayId}>
+      <h4 className={KEY} id={dayId}>
         Day
       </h4>
-      <div className="place-days" role="group" aria-labelledby={dayId}>
+      <div className="grid grid-cols-7 gap-1" role="group" aria-labelledby={dayId}>
         {days.map((d) => {
           const iso = toISODate(d);
           const weekday = formatWeekday(d);
@@ -40,27 +42,27 @@ export function CellChooser({
             <button
               key={iso}
               type="button"
-              className="place-chip place-day"
+              className={cn(CHOICE, "min-h-14 flex-col gap-0.5 px-0")}
               aria-label={`${weekday}, ${formatDate(d)}`}
               aria-pressed={date === iso}
               onClick={() => onDate(iso)}
             >
-              <span className="place-day-letter">{weekday[0]}</span>
-              <span className="place-day-date">{d.getDate()}</span>
+              <span>{weekday[0]}</span>
+              <span className="text-xs font-normal tabular-nums">{d.getDate()}</span>
             </button>
           );
         })}
       </div>
 
-      <h4 className="place-sheet-key" id={mealId}>
+      <h4 className={KEY} id={mealId}>
         Meal
       </h4>
-      <div className="place-meals" role="group" aria-labelledby={mealId}>
+      <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby={mealId}>
         {MEALS.map((m) => (
           <button
             key={m}
             type="button"
-            className="place-chip"
+            className={CHOICE}
             aria-pressed={meal === m}
             onClick={() => onMeal(m)}
           >

@@ -28,8 +28,6 @@ function edit(meal: PlannedMeal, ask = "Which days?"): Edit {
   return { meal, ask, commit: vi.fn(), cancel: vi.fn() };
 }
 
-const tick = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
-
 describe("usePendingEdit", () => {
   it("makes a one-off's edit at once, with nothing to ask", () => {
     const { result } = renderHook(() => usePendingEdit());
@@ -84,7 +82,7 @@ describe("usePendingEdit", () => {
     expect(result.current.question!.allowFrom).toBe(true);
   });
 
-  it("lets a held edit go unasked when another is proposed, or it is withdrawn", () => {
+  it("lets a held edit go unasked when another is proposed", () => {
     const { result } = renderHook(() => usePendingEdit());
     const first = edit(repeatDay("2026-07-30"), "Remove it from which days?");
     const second = edit(repeatDay("2026-07-30"), "Which days get these changes?");
@@ -93,66 +91,9 @@ describe("usePendingEdit", () => {
     act(() => result.current.propose(second));
     expect(result.current.question!.text).toBe("Which days get these changes?");
 
-    act(() => result.current.withdraw());
-    expect(result.current.question).toBeNull();
-    for (const e of [first, second]) {
-      expect(e.commit).not.toHaveBeenCalled();
-      expect(e.cancel).not.toHaveBeenCalled();
-    }
-  });
-
-  describe("settled", () => {
-    it("asks once, after the proposals have rested", () => {
-      const { result } = renderHook(() => usePendingEdit());
-      const meal = repeatDay("2026-07-30");
-
-      act(() => result.current.propose(edit(meal, "×5"), { settle: 800 }));
-      tick(500);
-      // A proposal before the last has rested starts the wait again.
-      act(() => result.current.propose(edit(meal, "×6"), { settle: 800 }));
-      tick(799);
-      expect(result.current.question).toBeNull();
-
-      tick(1);
-      expect(result.current.question!.text).toBe("×6");
-    });
-
-    it("puts a question away while the next proposal rests", () => {
-      const { result } = renderHook(() => usePendingEdit());
-      const meal = repeatDay("2026-07-30");
-
-      act(() => result.current.propose(edit(meal, "×5"), { settle: 800 }));
-      tick(800);
-      act(() => result.current.propose(edit(meal, "×6"), { settle: 800 }));
-      expect(result.current.question).toBeNull();
-
-      tick(800);
-      expect(result.current.question!.text).toBe("×6");
-    });
-
-    it("makes a one-off's edit once it has rested", () => {
-      const { result } = renderHook(() => usePendingEdit());
-      const e = edit(oneOff);
-
-      act(() => result.current.propose(e, { settle: 800 }));
-      expect(e.commit).not.toHaveBeenCalled();
-      tick(800);
-      expect(e.commit).toHaveBeenCalledOnce();
-    });
-
-    it("drops an edit still resting when withdrawn, or when the hook goes", () => {
-      const { result, unmount } = renderHook(() => usePendingEdit());
-      const withdrawn = edit(oneOff);
-      const unmounted = edit(oneOff);
-
-      act(() => result.current.propose(withdrawn, { settle: 800 }));
-      act(() => result.current.withdraw());
-      act(() => result.current.propose(unmounted, { settle: 800 }));
-      unmount();
-      tick(800);
-
-      expect(withdrawn.commit).not.toHaveBeenCalled();
-      expect(unmounted.commit).not.toHaveBeenCalled();
-    });
+    act(() => result.current.question!.choose("day"));
+    expect(second.commit).toHaveBeenCalledExactlyOnceWith("day");
+    expect(first.commit).not.toHaveBeenCalled();
+    expect(first.cancel).not.toHaveBeenCalled();
   });
 });

@@ -5,12 +5,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { PHONE } from "../layout";
 import { mockBackend } from "../test/backend";
 import { plannedMeal, recipeSummary } from "../test/fixtures";
 import { cell, onWednesday } from "../test/planner";
 import { renderApp } from "../test/render";
-import { setViewportWidth } from "../test/viewport";
 
 onWednesday();
 
@@ -37,57 +35,6 @@ describe("PlannerPage", () => {
       );
     }
 
-    /* Beside the title the menu took a third of a grid card's width from
-       every line of it, so "Weeknight" broke mid-word and a ↻ was left on a
-       line of its own. It shares the stepper's line there instead; with no
-       stepper, a line of its own would be an empty one, so it keeps to the
-       title's. */
-    it("puts a grid meal's menu on its stepper's line, or its title's when it has no stepper", async () => {
-      mockBackend({
-        "GET /api/meal-plan": [
-          plannedMeal({ plan_date: "2026-07-30", recipe: curry }),
-          plannedMeal({
-            plan_date: "2026-07-31",
-            recipe: recipeSummary({ id: 6, title: "Plain rice", servings: null }),
-          }),
-        ],
-      });
-      renderApp("/plan");
-
-      const link = await screen.findByRole("link", { name: "Weeknight chicken curry" });
-      expect(link.parentElement).not.toContainElement(
-        screen.getByRole("button", { name: "Actions for Weeknight chicken curry" }),
-      );
-      expect(
-        screen
-          .getByRole("button", { name: "Actions for Weeknight chicken curry" })
-          .closest(".plan-entry-meta"),
-      ).toContainElement(screen.getByRole("button", { name: "More servings" }));
-
-      const rice = screen.getByRole("link", { name: "Plain rice" });
-      expect(rice.parentElement).toContainElement(
-        screen.getByRole("button", { name: "Actions for Plain rice" }),
-      );
-      expect(rice.closest(".plan-entry")!.querySelector(".plan-entry-meta")).toBeNull();
-    });
-
-    /* The agenda's titles have the room the grid's do not, and a menu at the
-       end of the stepper's line would hold the cost off the card's edge. */
-    it("keeps an agenda meal's menu on its title's line", async () => {
-      setViewportWidth(PHONE + 1);
-      mockBackend({ "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-30", recipe: curry })] });
-      renderApp("/plan");
-
-      const link = await screen.findByRole("link", { name: "Weeknight chicken curry" });
-      expect(link.parentElement).toContainElement(
-        screen.getByRole("button", { name: "Actions for Weeknight chicken curry" }),
-      );
-      expect(screen.getByRole("button", { name: "More servings" }).closest(".plan-entry-meta"))
-        .not.toContainElement(
-          screen.getByRole("button", { name: "Actions for Weeknight chicken curry" }),
-        );
-    });
-
     it("marks a repeated meal and leaves a one-off plain", async () => {
       mockBackend({
         "GET /api/meal-plan": [
@@ -101,18 +48,7 @@ describe("PlannerPage", () => {
       renderApp("/plan");
       await screen.findByText("Plain rice");
 
-      const repeated = within(cell("dinner", 3)).getByText("Weeknight chicken curry");
-      expect(repeated.closest(".plan-entry")).toHaveClass("repeated");
-      expect(within(cell("dinner", 3)).getByLabelText("Repeats")).toHaveTextContent("↻");
-      // Joined to the title's first word, so a narrow card never leaves the
-      // ↻ alone on a line above it.
-      expect(within(cell("dinner", 3)).getByLabelText("Repeats").nextSibling).toHaveTextContent(
-        /^\u2060Weeknight chicken curry$/,
-        { normalizeWhitespace: false },
-      );
-
-      const plain = screen.getByText("Plain rice").closest(".plan-entry")!;
-      expect(plain).not.toHaveClass("repeated");
+      expect(within(cell("dinner", 3)).getByRole("img", { name: "Repeats" })).toBeVisible();
       expect(within(cell("dinner", 4)).queryByLabelText("Repeats")).not.toBeInTheDocument();
     });
 
@@ -129,7 +65,7 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await openMenu(user);
-      await user.click(screen.getByRole("menuitem", { name: "Repeat…" }));
+      await user.click(screen.getByRole("button", { name: /^Repeat/ }));
       await user.click(screen.getByRole("button", { name: "Every Wednesday" }));
 
       await waitFor(() =>
@@ -150,7 +86,7 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await openMenu(user);
-      await user.click(screen.getByRole("menuitem", { name: "Repeat…" }));
+      await user.click(screen.getByRole("button", { name: /^Repeat/ }));
       await user.click(screen.getByRole("button", { name: "Weekdays from Thu, Jul 30 on" }));
 
       await waitFor(() =>
@@ -174,7 +110,7 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await openMenu(user);
-      await user.click(screen.getByRole("menuitem", { name: "Repeat…" }));
+      await user.click(screen.getByRole("button", { name: /^Repeat/ }));
       await user.click(screen.getByRole("button", { name: "Just this day" }));
 
       await waitFor(() =>
@@ -194,7 +130,7 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await openMenu(user);
-      await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+      await user.click(screen.getByRole("button", { name: /^Remove from/ }));
       expect(backend.requestsTo("DELETE /api/meal-plan/repeats/:id/days/:day")).toHaveLength(0);
       expect(screen.getByRole("button", { name: "Just this day" })).toBeInTheDocument();
       await user.click(screen.getByRole("button", { name: "From Thu, Jul 30 on" }));
@@ -216,15 +152,15 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await openMenu(user);
-      await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+      await user.click(screen.getByRole("button", { name: /^Remove from/ }));
       await user.click(screen.getByRole("button", { name: "Cancel" }));
 
       expect(screen.queryByRole("button", { name: "Just this day" })).not.toBeInTheDocument();
-      expect(screen.getByText("Weeknight chicken curry")).toBeInTheDocument();
+      expect(cell("dinner", 3)).toHaveTextContent("Weeknight chicken curry");
       expect(backend.requestsTo("DELETE /api/meal-plan/repeats/:id/days/:day")).toHaveLength(0);
     });
 
-    it("labels a repeated meal once, after the checklist closes and the question is answered", async () => {
+    it("labels a repeated meal once, after its controls close and the question is answered", async () => {
       const dad = { id: 1, name: "Dad" };
       const kids = { id: 2, name: "Kids" };
       const backend = mockBackend({
@@ -239,10 +175,9 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await openMenu(user);
-      await user.click(screen.getByRole("menuitem", { name: "Labels…" }));
-      await user.click(await screen.findByRole("checkbox", { name: "Dad" }));
-      await user.click(screen.getByRole("checkbox", { name: "Kids" }));
-      await user.click(screen.getByRole("button", { name: "Done" }));
+      await user.click(await screen.findByRole("button", { name: "Dad" }));
+      await user.click(screen.getByRole("button", { name: "Kids" }));
+      await user.keyboard("{Escape}");
       expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")).toHaveLength(0);
 
       await user.click(screen.getByRole("button", { name: "Just this day" }));
@@ -256,22 +191,23 @@ describe("PlannerPage", () => {
       expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(0);
     });
 
-    /* The taps' rest, the count shown meanwhile and the question's other
-       answers are useServingsStepper's own tests; this is the cell's wiring. */
-    it("asks once the servings taps on a repeated meal have rested, and saves the answer", async () => {
+    it("asks once about a repeated meal's servings as its controls close, and saves the answer", async () => {
       const backend = mockBackend({
         "GET /api/meal-plan": [repeatDay("2026-07-30")],
         "PATCH /api/meal-plan/repeats/:id/days/:day": undefined,
         "PATCH /api/meal-plan/:id": undefined,
       });
       const { user } = renderApp("/plan");
+      await openMenu(user);
       const more = await screen.findByRole("button", { name: "More servings" });
 
       await user.click(more);
       await user.click(more);
-      expect(screen.getByText("×6")).toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Servings" })).toHaveValue("6");
+      expect(screen.queryByRole("group", { name: /^Which days/ })).not.toBeInTheDocument();
+      await user.keyboard("{Escape}");
 
-      const prompt = await screen.findByRole("group", { name: "Which days get ×6?" });
+      const prompt = await screen.findByRole("group", { name: "Which days get these changes?" });
       expect(within(prompt).getByRole("button", { name: "From Thu, Jul 30 on" })).toBeInTheDocument();
       expect(backend.requestsTo("PATCH /api/meal-plan/repeats/:id/days/:day")).toHaveLength(0);
       await user.click(within(prompt).getByRole("button", { name: "Just this day" }));
@@ -284,7 +220,7 @@ describe("PlannerPage", () => {
         servings: 6,
       });
       expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(0);
-      expect(screen.queryByRole("group", { name: "Which days get ×6?" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Which days get these changes?" })).not.toBeInTheDocument();
     });
 
     it("does not offer From this day on for a past day", async () => {
@@ -293,13 +229,13 @@ describe("PlannerPage", () => {
       const { user } = renderApp("/plan");
 
       await openMenu(user);
-      const repeat = screen.getByRole("menuitem", { name: "Repeat…" });
+      const repeat = screen.getByRole("button", { name: /^Repeat/ });
       expect(repeat).toHaveAttribute("aria-disabled", "true");
-      expect(repeat).toHaveAttribute("title", "That day has passed");
+      expect(repeat).toHaveAccessibleDescription("That day has passed");
       await user.click(repeat);
       expect(screen.queryByRole("button", { name: /^Every/ })).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+      await user.click(screen.getByRole("button", { name: /^Remove from/ }));
       expect(screen.getByRole("button", { name: "Just this day" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: /^From/ })).not.toBeInTheDocument();
     });

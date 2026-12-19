@@ -6,6 +6,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { MEAL_LABELS } from "../components/planner/plan";
 import { HttpError, mockBackend } from "../test/backend";
 import { plannedMeal, page, recipeSummary } from "../test/fixtures";
 import { MEAL_ORDER, cell, loadedRange, onWednesday } from "../test/planner";
@@ -20,39 +21,39 @@ describe("PlannerPage", () => {
 
     await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(1));
     expect(loadedRange(backend)).toEqual(["2026-07-27", "2026-08-02"]);
-    expect(screen.getByText("Jul 27 – Aug 2, 2026")).toBeInTheDocument();
+    expect(screen.getByText("Jul 27 - Aug 2")).toBeInTheDocument();
 
-    const dayHeads = document.querySelectorAll(".day-head .dow");
-    expect([...dayHeads].map((d) => d.textContent)).toEqual([
-      "Mon",
-      "Tue",
-      "Wed",
-      "Thu",
-      "Fri",
-      "Sat",
-      "Sun",
+    const heads = document.querySelectorAll("[data-day] h2");
+    expect([...heads].map((h) => h.textContent)).toEqual([
+      "MonJul 27",
+      "TueJul 28",
+      "TodayJul 29",
+      "ThuJul 30",
+      "FriJul 31",
+      "SatAug 1",
+      "SunAug 2",
     ]);
   });
 
   it("marks today's column", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
     renderApp("/plan");
-    await screen.findByText("Jul 27 – Aug 2, 2026");
+    await screen.findByText("Jul 27 - Aug 2");
 
-    const today = document.querySelectorAll(".day-head.today");
+    const today = document.querySelectorAll('[aria-current="date"]');
     expect(today).toHaveLength(1);
     expect(today[0]).toHaveTextContent("Jul 29");
   });
 
-  it("has a row for every meal of the day", async () => {
+  it("has a row for every meal of the day in All meals", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
     renderApp("/plan");
-    await screen.findByText("Jul 27 – Aug 2, 2026");
+    await screen.findByText("Jul 27 - Aug 2");
 
-    expect([...document.querySelectorAll(".meal-label")].map((l) => l.textContent)).toEqual(
-      MEAL_ORDER,
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(
+      MEAL_ORDER.map((meal) => MEAL_LABELS[meal]),
     );
-    expect(document.querySelectorAll(".plan-cell")).toHaveLength(28);
+    expect(document.querySelectorAll("[data-cell]")).toHaveLength(28);
   });
 
   it("puts a planned meal in its own day and meal cell", async () => {
@@ -90,7 +91,7 @@ describe("PlannerPage", () => {
   it("steps back and forward a week at a time", async () => {
     const backend = mockBackend({ "GET /api/meal-plan": [] });
     const { user } = renderApp("/plan");
-    await screen.findByText("Jul 27 – Aug 2, 2026");
+    await screen.findByText("Jul 27 - Aug 2");
 
     await user.click(screen.getByRole("button", { name: "Previous week" }));
     await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-20", "2026-07-26"]));
@@ -103,7 +104,7 @@ describe("PlannerPage", () => {
   it("comes back to this week", async () => {
     const backend = mockBackend({ "GET /api/meal-plan": [] });
     const { user } = renderApp("/plan");
-    await screen.findByText("Jul 27 – Aug 2, 2026");
+    await screen.findByText("Jul 27 - Aug 2");
 
     await user.click(screen.getByRole("button", { name: "Previous week" }));
     await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-20", "2026-07-26"]));
@@ -115,7 +116,7 @@ describe("PlannerPage", () => {
   it("carries the week being viewed into the grocery list", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
     const { user } = renderApp("/plan");
-    await screen.findByText("Jul 27 – Aug 2, 2026");
+    await screen.findByText("Jul 27 - Aug 2");
 
     await user.click(screen.getByRole("button", { name: "Next week" }));
 
@@ -133,10 +134,10 @@ describe("PlannerPage", () => {
       "POST /api/meal-plan": plannedMeal({ recipe: curry }),
     });
     const { user } = renderApp("/plan");
-    await screen.findByText("Jul 27 – Aug 2, 2026");
+    await screen.findByText("Jul 27 - Aug 2");
 
-    await user.click(within(cell("lunch", 4)).getByRole("button", { name: "+ Add" }));
-    expect(await screen.findByRole("heading", { name: "Add to lunch" })).toBeVisible();
+    await user.click(await within(cell("lunch", 4)).findByRole("button", { name: /^Add lunch/ }));
+    expect(await screen.findByRole("heading", { name: "Add to Friday lunch" })).toBeVisible();
     await user.click(await screen.findByRole("button", { name: /Weeknight chicken curry/ }));
 
     await waitFor(() => expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(1));
@@ -155,13 +156,13 @@ describe("PlannerPage", () => {
       "POST /api/meal-plan": plannedMeal({ recipe: curry }),
     });
     const { user } = renderApp("/plan");
-    await screen.findByText("Jul 27 – Aug 2, 2026");
+    await screen.findByText("Jul 27 - Aug 2");
 
-    await user.click(within(cell("dinner", 0)).getByRole("button", { name: "+ Add" }));
+    await user.click(await within(cell("dinner", 0)).findByRole("button", { name: /^Add dinner/ }));
     await user.click(await screen.findByRole("button", { name: /Weeknight chicken curry/ }));
 
     await waitFor(() =>
-      expect(screen.queryByRole("heading", { name: "Add to dinner" })).not.toBeInTheDocument(),
+      expect(screen.queryByRole("heading", { name: "Add to Monday dinner" })).not.toBeInTheDocument(),
     );
     expect(backend.requestsTo("GET /api/meal-plan").length).toBeGreaterThan(1);
   });
@@ -178,7 +179,7 @@ describe("PlannerPage", () => {
     await user.click(
       await screen.findByRole("button", { name: "Actions for Weeknight chicken curry" }),
     );
-    await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: /^Remove from/ }));
 
     await waitFor(() =>
       expect(backend.requestsTo("DELETE /api/meal-plan/:id")).toHaveLength(1),
@@ -189,7 +190,7 @@ describe("PlannerPage", () => {
   it("no longer has a Copy last week button", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
     renderApp("/plan");
-    await screen.findByText("Jul 27 – Aug 2, 2026");
+    await screen.findByText("Jul 27 - Aug 2");
 
     expect(screen.queryByRole("button", { name: /Copy last week/ })).not.toBeInTheDocument();
   });
@@ -202,7 +203,7 @@ describe("PlannerPage", () => {
       await screen.findByRole("heading", { name: /Couldn't load your meal plan/ }),
     ).toBeInTheDocument();
     expect(screen.getByText(/^Database is down\. Nothing has been lost/)).toBeInTheDocument();
-    expect(document.querySelectorAll(".plan-cell")).toHaveLength(0);
+    expect(document.querySelectorAll("[data-cell]")).toHaveLength(0);
   });
 
   it("keeps the planner's wider page when its first load fails", async () => {
@@ -226,7 +227,7 @@ describe("PlannerPage", () => {
 
     await user.click(screen.getByRole("button", { name: /try again/i }));
 
-    await waitFor(() => expect(document.querySelectorAll(".plan-cell")).toHaveLength(28));
+    await waitFor(() => expect(document.querySelectorAll("[data-cell]")).toHaveLength(28));
     expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(2);
   });
 
@@ -240,13 +241,13 @@ describe("PlannerPage", () => {
       "POST /api/meal-plan": new HttpError(503, "Server is restarting"),
     });
     const { user } = renderApp("/plan");
-    await screen.findByText("Jul 27 – Aug 2, 2026");
+    await screen.findByText("Jul 27 - Aug 2");
 
-    await user.click(within(cell("dinner", 0)).getByRole("button", { name: "+ Add" }));
+    await user.click(await within(cell("dinner", 0)).findByRole("button", { name: /^Add dinner/ }));
     await user.click(await screen.findByRole("button", { name: /Weeknight chicken curry/ }));
 
     expect(await screen.findByText("Server is restarting")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Add to dinner" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Add to Monday dinner" })).toBeVisible();
   });
 
   it("says so when a planned meal could not be removed", async () => {
@@ -259,7 +260,7 @@ describe("PlannerPage", () => {
     await screen.findByText("Weeknight chicken curry");
 
     await user.click(within(cell("dinner", 0)).getByRole("button", { name: /actions for/i }));
-    await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: /^Remove from/ }));
 
     expect(await screen.findByText("Server is restarting")).toBeInTheDocument();
     expect(screen.getByText("Weeknight chicken curry")).toBeInTheDocument();
@@ -279,10 +280,10 @@ describe("PlannerPage", () => {
     await screen.findByText("Weeknight chicken curry");
 
     await user.click(within(cell("dinner", 0)).getByRole("button", { name: /actions for/i }));
-    await user.click(screen.getByRole("menuitem", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: /^Remove from/ }));
 
     expect(await screen.findByText(/Showing the last version that loaded/)).toBeInTheDocument();
-    expect(document.querySelectorAll(".plan-cell")).toHaveLength(28);
+    expect(document.querySelectorAll("[data-cell]")).toHaveLength(28);
     expect(screen.queryByText(/Couldn't load your meal plan/)).not.toBeInTheDocument();
   });
 });
