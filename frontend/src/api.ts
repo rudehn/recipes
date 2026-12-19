@@ -802,13 +802,15 @@ export type Modality = "PICKUP" | "DELIVERY";
  * `last_sent_at` is load bearing rather than informational. Kroger's cart
  * cannot be read back and nothing can be removed from it, so sending twice
  * orders twice, and knowing the first one went is the only thing that
- * prevents it.
+ * prevents it. `list_sent_at` is when the grocery list itself last went this
+ * trip: a pasted list does not count, and a new trip clears it.
  */
 export interface CartStatus {
   configured: boolean;
   connected: boolean;
   connected_at: string | null;
   last_sent_at: string | null;
+  list_sent_at: string | null;
   /**
    * The callback the server will hand Kroger, and the exact string that has to
    * be registered on the Kroger app. Empty when unconfigured.

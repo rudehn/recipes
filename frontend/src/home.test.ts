@@ -6,6 +6,8 @@ import {
   lookLine,
   namesLine,
   rangeLabel,
+  sentForWeek,
+  staplesToBuy,
   stillToGet,
   tonightMeta,
   tonightsDinner,
@@ -78,6 +80,54 @@ describe("toBuyCount", () => {
       in_pantry: [groceryItem()],
     });
     expect(toBuyCount(list)).toBe(3);
+  });
+});
+
+describe("staplesToBuy", () => {
+  const staple = (name: string, overrides = {}) =>
+    groceryItem({ name, from_pantry: true, ...overrides });
+
+  it("names the staples to buy from both sections, by name", () => {
+    const list = groceryList({
+      items: [staple("tortillas"), groceryItem({ name: "kale" }), staple("Butter")],
+      pantry_restock: [staple("eggs"), staple("2% milk")],
+    });
+    expect(staplesToBuy(list)).toEqual(["2% milk", "Butter", "eggs", "tortillas"]);
+  });
+
+  it("leaves out one marked Have it, and one in stock", () => {
+    const list = groceryList({
+      items: [staple("rice", { status: "have" })],
+      in_pantry: [staple("olive oil")],
+      pantry_restock: [staple("eggs", { status: "have" })],
+    });
+    expect(staplesToBuy(list)).toEqual([]);
+  });
+});
+
+describe("sentForWeek", () => {
+  const MONDAY = "2026-12-14";
+  /** A local time, as the server would give it. */
+  const at = (...when: [number, number, number, number, number]) => new Date(...when).toISOString();
+
+  it("keeps a send from the day before the week, as the board has it", () => {
+    const sent = at(2026, 11, 13, 17, 0);
+    expect(sentForWeek(sent, MONDAY)).toBe(sent);
+  });
+
+  it("keeps a send from within the week", () => {
+    const sent = at(2026, 11, 16, 9, 0);
+    expect(sentForWeek(sent, MONDAY)).toBe(sent);
+  });
+
+  it("keeps one from seven days before its Monday, and drops one from the day before that", () => {
+    const first = at(2026, 11, 7, 0, 0);
+    expect(sentForWeek(first, MONDAY)).toBe(first);
+    expect(sentForWeek(at(2026, 11, 6, 23, 59), MONDAY)).toBeNull();
+  });
+
+  it("is null when the list was never sent", () => {
+    expect(sentForWeek(null, MONDAY)).toBeNull();
   });
 });
 

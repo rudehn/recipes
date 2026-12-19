@@ -34,6 +34,28 @@ export function toBuyCount(list: GroceryList): number {
   return [...list.items, ...list.pantry_restock].filter((i) => i.status === "to_buy").length;
 }
 
+/**
+ * The staples the list will buy, by name. Read from the list and not from the
+ * staples' own stock: one marked Have it is not bought, in stock or out.
+ */
+export function staplesToBuy(list: GroceryList): string[] {
+  return [...list.items, ...list.pantry_restock]
+    .filter((i) => i.from_pantry && i.status === "to_buy")
+    .map((i) => i.name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * When the list was sent, if that can be this week's shop: no more than seven
+ * days before the week's Monday, so a Sunday's send for the week ahead counts
+ * and one from a trip long done does not.
+ */
+export function sentForWeek(sentAt: string | null, monday: string): string | null {
+  if (sentAt === null) return null;
+  const earliest = toISODate(addDays(fromISODate(monday), -7));
+  return toISODate(new Date(sentAt)) >= earliest ? sentAt : null;
+}
+
 /** A range of days in short: "Dec 14 - 20", or "Dec 28 - Jan 3" over a month's end. */
 export function rangeLabel(start: string, end: string): string {
   const [from, to] = [fromISODate(start), fromISODate(end)];
