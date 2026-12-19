@@ -30,7 +30,7 @@ export const DETAIL_CARD = cn(
  * (its home-indicator inset included, as the bar's own padding has it) rather
  * than behind it.
  */
-export const ABOVE_TAB_BAR =
+const ABOVE_TAB_BAR =
   "phone:scroll-mb-[calc(var(--legacy-tabbar)+env(safe-area-inset-bottom))]";
 
 /**

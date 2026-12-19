@@ -26,7 +26,7 @@ export default function RecipeFormPage() {
 
       {waiting ? (
         <p className="m-0 py-8 text-center text-muted-foreground">Loading recipe…</p>
-      ) : isEdit && !loaded ? (
+      ) : isEdit && (stored.error || !loaded) ? (
         <LoadFailure
           what="this recipe"
           message={stored.error ?? ""}

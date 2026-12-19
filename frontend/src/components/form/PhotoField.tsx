@@ -3,7 +3,7 @@
  */
 
 import { Button, cn, Fieldset } from "@rudehn/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * The address of a chosen file's preview, made once per file and let go when the
@@ -41,6 +41,7 @@ export function PhotoField({
   const chosen = useObjectUrl(file);
   const shown = file ? chosen : url;
   const hasPhoto = file !== null || url !== null;
+  const input = useRef<HTMLInputElement>(null);
 
   return (
     <Fieldset legend="Photo">
@@ -70,6 +71,7 @@ export function PhotoField({
             )}
           >
             <input
+              ref={input}
               type="file"
               className="sr-only"
               accept="image/jpeg,image/png,image/webp"
@@ -78,7 +80,15 @@ export function PhotoField({
             {hasPhoto ? "Replace photo" : "Choose photo"}
           </Button>
           {hasPhoto && (
-            <Button variant="destructive" size="sm" onClick={onRemove}>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                // An input that keeps its file does not report the same one chosen again.
+                if (input.current) input.current.value = "";
+                onRemove();
+              }}
+            >
               Remove photo
             </Button>
           )}

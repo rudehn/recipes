@@ -5,7 +5,13 @@ import { MemoryRouter, useNavigate } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RecipeInput, RecipePart } from "../api";
-import { HttpError, mockBackend, type MockBackend, type MockRequest, type Routes } from "../test/backend";
+import {
+  HttpError,
+  mockBackend,
+  type MockBackend,
+  type MockRequest,
+  type Routes,
+} from "../test/backend";
 import { pastedRecipeDraft, recipe, recipeDraft, tagCount } from "../test/fixtures";
 import App from "../App";
 import { renderApp, type AppRender } from "../test/render";
@@ -336,7 +342,9 @@ describe("RecipeFormPage: editing a recipe", () => {
     });
     const { user } = renderApp("/recipes/7/edit");
     const meals = await screen.findByRole("group", { name: "Meals" });
-    await waitFor(() => expect(within(meals).getByRole("checkbox", { name: "Dinner" })).toBeChecked());
+    await waitFor(() =>
+      expect(within(meals).getByRole("checkbox", { name: "Dinner" })).toBeChecked(),
+    );
     expect(within(meals).getByRole("checkbox", { name: "Breakfast" })).not.toBeChecked();
     expect(within(meals).getByRole("checkbox", { name: "Lunch" })).not.toBeChecked();
     expect(within(meals).getByRole("checkbox", { name: "Snack" })).not.toBeChecked();
@@ -688,7 +696,9 @@ describe("RecipeFormPage: importing from a URL", () => {
     await user.click(screen.getByRole("button", { name: "Import" }));
 
     const meals = screen.getByRole("group", { name: "Meals" });
-    await waitFor(() => expect(within(meals).getByRole("checkbox", { name: "Breakfast" })).toBeChecked());
+    await waitFor(() =>
+      expect(within(meals).getByRole("checkbox", { name: "Breakfast" })).toBeChecked(),
+    );
     expect(within(meals).getByRole("checkbox", { name: "Dinner" })).not.toBeChecked();
   });
 
@@ -1392,6 +1402,22 @@ describe("RecipeFormPage: loading the recipe to edit", () => {
   });
 });
 
+describe("RecipeFormPage: choosing a photo again", () => {
+  it("brings the preview back when the photo removed is chosen again", async () => {
+    formBackend({});
+    const { user } = renderApp("/recipes/new");
+    const file = new File(["x"], "curry.jpg", { type: "image/jpeg" });
+
+    await user.upload(photoInput(), file);
+    await user.click(screen.getByRole("button", { name: "Remove photo" }));
+    // A file input that keeps its value does not report the same file chosen a second time.
+    expect(photoInput().value).toBe("");
+    await user.upload(photoInput(), file);
+
+    expect(screen.getByAltText("Recipe preview")).toBeInTheDocument();
+  });
+});
+
 describe("RecipeFormPage: the photo's preview", () => {
   it("makes one preview for a chosen photo and lets it go", async () => {
     const make = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:one");
@@ -1538,6 +1564,26 @@ describe("RecipeFormPage: going from one recipe to another", () => {
 
     await screen.findByRole("heading", { name: "Recipe eight" });
     expect(backend.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+
+  it("offers to try again when going back to a recipe whose reload fails", async () => {
+    // Recipe seven's earlier copy is still held, and must not stand in for the reload.
+    let sevens = 0;
+    formBackend({
+      "GET /api/recipes/:id": (req: MockRequest) =>
+        req.params.id === "7" && ++sevens === 1
+          ? seven
+          : new HttpError(503, "Server is restarting"),
+    });
+    const { goTo } = renderWithGoTo("/recipes/7/edit");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Recipe seven"));
+    goTo("/recipes/8/edit");
+    await screen.findByRole("heading", { name: "Couldn't load this recipe" });
+
+    goTo("/recipes/7/edit");
+
+    expect(await screen.findByRole("heading", { name: "Couldn't load this recipe" })).toBeVisible();
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
   });
 
   it("shows nothing of the last recipe while the next loads", async () => {
