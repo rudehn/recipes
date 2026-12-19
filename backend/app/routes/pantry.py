@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
-from ..models import PantryItem
+from ..models import GroceryCheck, PantryItem
 from ..schemas import PantryItemIn, PantryItemOut, PantryItemUpdate
 from ..services.identity import Identity
 
@@ -38,6 +38,18 @@ async def _refuse_a_second(
             raise HTTPException(status_code=409, detail=f"{staple.name} is already a staple.")
 
 
+async def _forget_mark(session: AsyncSession, name: str) -> None:
+    """Take any "have it" off a staple's grocery line.
+
+    For a staple said to be out of stock. The mark says there is enough at
+    home, which was true when it was made and is not now, and left standing it
+    would keep the staple off the list it has just been put on.
+    """
+    mark = await session.get(GroceryCheck, (await Identity.of(session)).key(name))
+    if mark is not None:
+        await session.delete(mark)
+
+
 @router.get("", response_model=list[PantryItemOut])
 async def list_items(session: AsyncSession = Depends(get_session)):
     result = await session.execute(select(PantryItem).order_by(PantryItem.name))
@@ -49,6 +61,8 @@ async def create_item(data: PantryItemIn, session: AsyncSession = Depends(get_se
     await _refuse_a_second(session, data.name)
     item = PantryItem(name=data.name.strip(), in_stock=data.in_stock)
     session.add(item)
+    if not item.in_stock:
+        await _forget_mark(session, item.name)
     await session.commit()
     await session.refresh(item)
     return item
@@ -64,6 +78,8 @@ async def update_item(
         item.name = data.name.strip()
     if data.in_stock is not None:
         item.in_stock = data.in_stock
+        if not data.in_stock:
+            await _forget_mark(session, item.name)
     await session.commit()
     await session.refresh(item)
     return item

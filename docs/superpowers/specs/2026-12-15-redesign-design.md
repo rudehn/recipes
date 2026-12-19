@@ -223,7 +223,23 @@ The board's "Groceries: the list first" and "Groceries on a phone, later in the 
 - **Less-used actions** in a menu: Find cheaper products, Paste a list for the cart, Start a new trip (clears Have it).
 - **Phone**: "N left to buy", "M of T lines marked Have it" with a progress bar of Have it marks only (the cart cannot be read, ADR 4), the last-sent line with the in-store hint.
   Groups say "N left". Lines are compact: name, amount, product and size on one line, price, Have it.
-  The menu holds A to Z, paste a list, cheaper products, start a new trip.
+  The menu holds Review and send to cart, A to Z, Change dates, cheaper products, paste a list, start a new trip.
+
+Settled while building (my calls, 2026-12-18):
+- At 1140px and below the estimate and the staples stack under the list, and the tools move into the header's menu with Review and send to cart among them.
+- Delivery is the default, though the board draws Pickup pressed: it is how this household orders.
+- The cart review, the pasted list and the cheaper products each open in a dialog.
+  The review keeps to the dates it was opened for, and names them.
+  What a send did stays on the page, above the list, until Done.
+- Staples to restock are in the list in aisle order, saying "Staple, out of stock" where other lines name recipes.
+- Start a new trip asks first, since it clears every mark and the record of what was sent.
+- By aisle is the default; a choice of A to Z is remembered on the device.
+- A line's product opens the same dialog as elsewhere.
+  It says which recipes the line is for, what is wrong with it, and whether the product was the shopper's own choice, which the list no longer marks with an (!).
+- The review waits for a mark still being saved before it works out the order.
+  A mark the server refused is tried again first, and while one is still not saved nothing can be sent.
+- New dates take effect on Done.
+- The estimate is left out when nothing is priced or nothing is left to buy.
 
 ### Plan (PR 6)
 

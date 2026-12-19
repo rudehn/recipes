@@ -136,6 +136,10 @@ describe("rangeLabel", () => {
     expect(rangeLabel("2026-12-14", "2026-12-20")).toBe("Dec 14 - 20");
     expect(rangeLabel("2026-12-28", "2027-01-03")).toBe("Dec 28 - Jan 3");
   });
+
+  it("names a single day once", () => {
+    expect(rangeLabel("2026-12-14", "2026-12-14")).toBe("Dec 14");
+  });
 });
 
 describe("weekNights", () => {

@@ -17,7 +17,8 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import IngredientProductMatch, utcnow
@@ -409,7 +410,7 @@ async def _resolve_all(
     needs: dict[str, Measure],
     any_department: bool,
     stored: dict[str, IngredientProductMatch],
-) -> dict[str, str | None]:
+) -> dict[str, "Pick"]:
     """Search for several ingredients together and record every answer.
 
     The searches run concurrently; the rows are written afterwards, in one
@@ -417,27 +418,59 @@ async def _resolve_all(
     key already recorded has its row rewritten. A key whose search failed
     is absent from the answer and its row, if it has one, is left as it was:
     the old answer is better than none, and is asked about again next time.
+
+    Another request can record the same key while this one searches: the
+    grocery page asks for its prices and for what is cheaper together, and a
+    person can choose a product meanwhile. Whatever is there first is the
+    answer: each new row goes in on its own savepoint and gives way to it, and
+    a row being remade is only written while it is still an automatic pick.
     """
     gate = asyncio.Semaphore(SEARCH_CONCURRENCY)
     answers = await asyncio.gather(
         *(_search(key, location_id, needs.get(key), gate, any_department) for key in keys)
     )
-    resolved: dict[str, str | None] = {}
+    resolved: dict[str, Pick] = {}
     for key, answer in zip(keys, answers, strict=True):
         if answer is _FAILED:
             continue
+        product_id = answer.product_id if isinstance(answer, Product) else None
         row = stored.get(key)
         if row is None:
-            row = IngredientProductMatch(canonical_key=key, location_id=location_id)
-            session.add(row)
-        row.product_id = answer.product_id if isinstance(answer, Product) else None
-        row.user_confirmed = False
-        row.matcher_version = MATCHER_VERSION
-        # Set rather than left to `onupdate`, which only fires when something
-        # else changed: the same out-of-stock answer found again still has
-        # to count as asked.
-        row.resolved_at = utcnow()
-        resolved[key] = row.product_id
+            row = IngredientProductMatch(
+                canonical_key=key,
+                location_id=location_id,
+                product_id=product_id,
+                user_confirmed=False,
+                matcher_version=MATCHER_VERSION,
+            )
+            try:
+                async with session.begin_nested():
+                    session.add(row)
+            except IntegrityError:
+                row = await session.get_one(IngredientProductMatch, (key, location_id))
+            resolved[key] = Pick(row.product_id, row.user_confirmed)
+            continue
+        remade = await session.execute(
+            update(IngredientProductMatch)
+            .where(
+                IngredientProductMatch.canonical_key == key,
+                IngredientProductMatch.location_id == location_id,
+                IngredientProductMatch.user_confirmed.is_(False),
+            )
+            .values(
+                product_id=product_id,
+                matcher_version=MATCHER_VERSION,
+                # The same out-of-stock answer found again still counts as asked.
+                resolved_at=utcnow(),
+            )
+        )
+        resolved[key] = Pick(product_id, False)
+        if remade.rowcount == 0:
+            chosen = await session.get(
+                IngredientProductMatch, (key, location_id), populate_existing=True
+            )
+            if chosen is not None:
+                resolved[key] = Pick(chosen.product_id, chosen.user_confirmed)
     return resolved
 
 
@@ -550,8 +583,7 @@ async def picks(
     resolved: dict[str, Pick] = {
         key: Pick(row.product_id, row.user_confirmed) for key, row in stored.items()
     }
-    for key, product_id in answers.items():
-        resolved[key] = Pick(product_id, False)
+    resolved |= answers
     if searched:
         await session.commit()
     return resolved

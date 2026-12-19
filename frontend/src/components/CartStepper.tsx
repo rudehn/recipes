@@ -1,5 +1,7 @@
+import { Stepper } from "@rudehn/ui";
+
 /** The most of one product a single send will order; the server's cap too. */
-export const MAX_QUANTITY = 99;
+const MAX_QUANTITY = 99;
 
 /**
  * How many of a product go to the Kroger cart, with a button either side.
@@ -18,26 +20,20 @@ export function CartStepper({
   quantity: number;
   onChange: (next: number) => void;
 }) {
-  const set = (next: number) => onChange(Math.min(MAX_QUANTITY, Math.max(1, next)));
   return (
-    <span className="stepper" role="group" aria-label={`How many ${name}`}>
-      <button
-        type="button"
-        aria-label={`Fewer ${name}`}
-        disabled={quantity <= 1}
-        onClick={() => set(quantity - 1)}
-      >
-        −
-      </button>
-      <span className="quantity">{quantity}×</span>
-      <button
-        type="button"
-        aria-label={`More ${name}`}
-        disabled={quantity >= MAX_QUANTITY}
-        onClick={() => set(quantity + 1)}
-      >
-        +
-      </button>
-    </span>
+    <Stepper
+      label={`How many ${name}`}
+      decrementLabel={`Fewer ${name}`}
+      incrementLabel={`More ${name}`}
+      suffix="×"
+      min={1}
+      max={MAX_QUANTITY}
+      value={quantity}
+      // Cleared on the way to another number, the last count stands.
+      onValueChange={(next) => {
+        if (next !== null) onChange(next);
+      }}
+      className="shrink-0"
+    />
   );
 }

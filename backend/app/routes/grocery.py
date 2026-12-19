@@ -2,6 +2,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
@@ -84,7 +85,13 @@ async def mark_item(data: GroceryMark, session: AsyncSession = Depends(get_sessi
         if mark is not None:
             await session.delete(mark)
     elif mark is None:
-        session.add(GroceryCheck(key=data.key, status=data.status))
+        # Another phone can mark the line in the same moment. There is one mark
+        # to make, so whichever was stored first says it for both.
+        try:
+            async with session.begin_nested():
+                session.add(GroceryCheck(key=data.key, status=data.status))
+        except IntegrityError:
+            pass
     else:
         mark.status = data.status
 

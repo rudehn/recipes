@@ -32,6 +32,7 @@ export function ProductPickerModal({
   onClose,
   offerNone = true,
   ingredientKey,
+  intro,
   open = true,
   onOpenChangeComplete,
 }: DialogPresence & {
@@ -48,6 +49,8 @@ export function ProductPickerModal({
   offerNone?: boolean;
   /** Where the ingredient's own page is; absent where there is none, as for a pasted line. */
   ingredientKey?: string;
+  /** What to know before choosing, above the search: why the line is here, what is wrong with it. */
+  intro?: ReactNode;
 }) {
   const searchBox = useRef<HTMLInputElement>(null);
 
@@ -60,6 +63,7 @@ export function ProductPickerModal({
       }}
       initialFocus={searchBox}
     >
+      {intro}
       <ProductSearch line={line} onPick={onPick} layout="dialog" inputRef={searchBox}>
         {offerNone && (
           <button type="button" className="modal-food skip" onClick={() => onPick(null)}>

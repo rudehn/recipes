@@ -7,6 +7,7 @@ restraint: a wrong match is invisible in a way a missing one is not, so
 "nothing confident" has to be an answer the code is willing to give.
 """
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -513,6 +514,76 @@ async def test_a_pick_says_who_made_it(catalog):
         picked = await matching.picks(session, ["all-purpose-flour"], LOCATION)
 
     assert picked["all-purpose-flour"] == matching.Pick("0007101201050", True)
+
+
+async def test_two_pages_asking_at_once_agree(catalog):
+    """The grocery page asks for prices and for what is cheaper together, so a
+    week's new ingredients are searched for twice and both go to record them.
+    The second used to fail on the first one's row, and the list had no prices
+    until it was opened again."""
+    catalog.results = FLOURS
+
+    first, second = await asyncio.gather(
+        resolve(["all-purpose-flour"]), resolve(["all-purpose-flour"])
+    )
+
+    assert first == second == {"all-purpose-flour": "0001600010610"}
+    assert len(await stored_rows()) == 1
+
+
+async def test_a_choice_made_during_the_search_stands(catalog, monkeypatch):
+    """The row that landed first is the answer, a person's above all, and the
+    other ingredients of the same request are recorded all the same."""
+    catalog.results = FLOURS
+    search = matching._search
+
+    async def chosen_meanwhile(key, *args):
+        answer = await search(key, *args)
+        if key == "all-purpose-flour":
+            async with session_factory() as other:
+                await matching.confirm(other, key, LOCATION, "0007101201050")
+        return answer
+
+    monkeypatch.setattr(matching, "_search", chosen_meanwhile)
+
+    async with session_factory() as session:
+        picked = await matching.picks(session, ["all-purpose-flour", "flour"], LOCATION)
+
+    assert picked["all-purpose-flour"] == matching.Pick("0007101201050", True)
+    assert {(row.canonical_key, row.user_confirmed) for row in await stored_rows()} == {
+        ("all-purpose-flour", True),
+        ("flour", False),
+    }
+
+
+async def test_a_choice_made_while_a_pick_is_remade_stands(catalog, monkeypatch):
+    """Remaking an old automatic pick must not land on a product chosen by a
+    person meanwhile: the row would say they chose what they did not."""
+    async with session_factory() as session:
+        session.add(
+            IngredientProductMatch(
+                canonical_key="all-purpose-flour", location_id=LOCATION, product_id="0001",
+                matcher_version=1,
+            )
+        )
+        await session.commit()
+    catalog.results = FLOURS
+    search = matching._search
+
+    async def chosen_meanwhile(key, *args):
+        answer = await search(key, *args)
+        async with session_factory() as other:
+            await matching.confirm(other, key, LOCATION, "0007101201050")
+        return answer
+
+    monkeypatch.setattr(matching, "_search", chosen_meanwhile)
+
+    async with session_factory() as session:
+        picked = await matching.picks(session, ["all-purpose-flour"], LOCATION)
+
+    assert picked["all-purpose-flour"] == matching.Pick("0007101201050", True)
+    (row,) = await stored_rows()
+    assert (row.product_id, row.user_confirmed) == ("0007101201050", True)
 
 
 # ------------------------------------------------------ older rules ---

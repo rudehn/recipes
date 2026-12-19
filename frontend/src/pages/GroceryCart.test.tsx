@@ -9,10 +9,13 @@
  * not claim to know what ended up in a cart it cannot see.
  */
 
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useNavigate } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { HttpError, type Routes } from "../test/backend";
+import App from "../App";
+import { HttpError, type MockRequest, type Routes } from "../test/backend";
 import {
   cartLine,
   cartPlan,
@@ -22,7 +25,9 @@ import {
   leftOut,
   pricedBackend,
 } from "../test/fixtures";
+import { findLine, haveIt } from "../test/groceries";
 import { renderApp } from "../test/render";
+import { setViewportWidth } from "../test/viewport";
 
 const NOW = new Date(2026, 6, 29, 12, 0);
 const WEEK = "/groceries?start=2026-07-27&end=2026-08-02";
@@ -59,7 +64,8 @@ function withCart(routes: Routes = {}) {
 
 /** Open the review, which is the only way to reach the send button. */
 async function openReview(user: ReturnType<typeof renderApp>["user"]) {
-  await user.click(await screen.findByRole("button", { name: "Send to cart" }));
+  await user.click(await screen.findByRole("button", { name: "Review and send to cart" }));
+  return screen.findByRole("dialog", { name: "Review and send to cart" });
 }
 
 describe("sending the grocery list to a Kroger cart", () => {
@@ -68,10 +74,10 @@ describe("sending the grocery list to a Kroger cart", () => {
 
     renderApp(WEEK);
 
-    expect(await screen.findByText("flour")).toBeInTheDocument();
+    expect(await findLine("flour")).toBeInTheDocument();
     // A control that can never work is not information. The settings page is
     // where the setup is explained.
-    expect(screen.queryByRole("button", { name: "Send to cart" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review and send to cart" })).not.toBeInTheDocument();
     expect(screen.queryByText(/order this list from kroger/i)).not.toBeInTheDocument();
   });
 
@@ -85,7 +91,7 @@ describe("sending the grocery list to a Kroger cart", () => {
       "href",
       "/settings",
     );
-    expect(screen.queryByRole("button", { name: "Send to cart" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review and send to cart" })).not.toBeInTheDocument();
   });
 
   it("sends nothing until the review has been seen", async () => {
@@ -119,7 +125,7 @@ describe("sending the grocery list to a Kroger cart", () => {
 
     const lines = await screen.findAllByRole("listitem");
     const flourLine = lines.find((li) => within(li).queryByText("flour"))!;
-    expect(within(flourLine).getByText("3×")).toBeInTheDocument();
+    expect(within(flourLine).getByRole("textbox", { name: "How many flour" })).toHaveValue("3");
     expect(within(flourLine).getByText(/5 lb/)).toBeInTheDocument();
     // And the amount the three are meant to cover, so the number can be
     // checked rather than trusted.
@@ -148,7 +154,7 @@ describe("sending the grocery list to a Kroger cart", () => {
     await user.click(screen.getByRole("button", { name: "Fewer eggs" }));
 
     const eggLine = screen.getAllByRole("listitem").find((li) => within(li).queryByText("eggs"))!;
-    expect(within(eggLine).getByText("2×")).toBeInTheDocument();
+    expect(within(eggLine).getByRole("textbox", { name: "How many eggs" })).toHaveValue("2");
 
     await user.click(screen.getByRole("button", { name: /send 2 items to kroger/i }));
 
@@ -232,8 +238,12 @@ describe("sending the grocery list to a Kroger cart", () => {
     const { user } = renderApp(WEEK);
     await openReview(user);
     // Delivery is the default; pickup is the one asked for.
-    expect(await screen.findByLabelText(/collect by/i)).toHaveValue("DELIVERY");
-    await user.selectOptions(screen.getByLabelText(/collect by/i), "PICKUP");
+    const collect = await screen.findByRole("group", { name: "Collect by" });
+    expect(within(collect).getByRole("button", { name: "Delivery" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(within(collect).getByRole("button", { name: "Pickup" }));
     await user.click(screen.getByRole("button", { name: /send 1 item to kroger/i }));
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(1));
@@ -355,13 +365,59 @@ describe("sending the grocery list to a Kroger cart", () => {
         connected: true,
         last_sent_at: "2026-07-29T15:42:00Z",
       }),
+      "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
+    });
+
+    const { user } = renderApp(WEEK);
+    await openReview(user);
+
+    // Nothing can be removed from a Kroger cart, so this is the only warning
+    // there can be, and it is beside the button that does it.
+    expect(await screen.findByText(/adds to that cart rather than replacing it/i))
+      .toBeInTheDocument();
+  });
+
+  it("says beside the list when it was last sent", async () => {
+    withCart({
+      "GET /api/cart/status": cartStatus({
+        connected: true,
+        last_sent_at: "2026-07-28T12:00:00",
+        list_sent_at: "2026-07-28T12:00:00",
+      }),
     });
 
     renderApp(WEEK);
 
-    // Nothing can be removed from a Kroger cart, so this is the only warning
-    // there can be.
-    expect(await screen.findByText(/adds to that cart rather than replacing it/i))
+    expect(await screen.findByText(/^Last sent Tue Jul 28\. Kroger’s cart can’t be read back/))
+      .toBeInTheDocument();
+  });
+
+  it("keeps how it is collected from the page to the review", async () => {
+    const backend = withCart({
+      "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
+      "POST /api/cart/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+    });
+
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "Pickup" }));
+    await openReview(user);
+    await user.click(await screen.findByRole("button", { name: /send 1 item to kroger/i }));
+
+    await waitFor(() => expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(1));
+    expect(backend.requestsTo("POST /api/cart/add")[0].body).toMatchObject({ modality: "PICKUP" });
+  });
+
+  it("is reached from the list's tools too where the card is below the list", async () => {
+    setViewportWidth(1140);
+    withCart({ "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }) });
+
+    const { user } = renderApp(WEEK);
+    await findLine("flour");
+    await screen.findByRole("button", { name: "Review and send to cart" });
+    await user.click(screen.getByRole("button", { name: "List tools" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Review and send to cart" }));
+
+    expect(await screen.findByRole("dialog", { name: "Review and send to cart" }))
       .toBeInTheDocument();
   });
 
@@ -378,42 +434,64 @@ describe("sending the grocery list to a Kroger cart", () => {
     expect(await screen.findByText("Could not reach Kroger")).toBeInTheDocument();
     // The review is still on screen with the line in it, rather than having
     // been cleared by a send that did not happen.
-    expect(within(screen.getByRole("list")).getByText("flour")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "To send" })).getByText("flour")).toBeInTheDocument();
     // Still offered, since nothing went.
     expect(screen.getByRole("button", { name: /send 1 item to kroger/i })).toBeEnabled();
   });
 
-  it("asks the server again when a mark changes under an open review", async () => {
+  it("waits for a mark just made before working out what to order", async () => {
+    // The server plans from the marks it has. A review asked for while one is
+    // still on its way would offer to order what the shopper just said they have.
+    let land: () => void = () => {};
     const backend = withCart({
+      "GET /api/cart/preview": cartPlan({ lines: [cartLine({ key: "sugar", name: "sugar" })] }),
+      "POST /api/grocery-list/mark": () =>
+        new Promise<undefined>((r) => (land = () => r(undefined))),
+    });
+
+    const { user } = renderApp(WEEK);
+    await findLine("flour");
+    await user.click(haveIt("flour"));
+    await openReview(user);
+    expect(screen.getByText("Working out what to order…")).toBeInTheDocument();
+    expect(backend.requestsTo("GET /api/cart/preview")).toHaveLength(0);
+
+    land();
+
+    expect(await screen.findByRole("button", { name: /send 1 item to kroger/i })).toBeEnabled();
+    expect(backend.requestsTo("GET /api/cart/preview")).toHaveLength(1);
+  });
+
+  it("works the order out afresh each time it is opened", async () => {
+    const backend = withCart({ "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }) });
+
+    const { user } = renderApp(WEEK);
+    const dialog = await openReview(user);
+    await within(dialog).findByText(/Kroger® All Purpose Flour/);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await openReview(user);
+
+    // A review built from the old marks describes a trip that is no
+    // longer the one about to be ordered.
+    await waitFor(() => expect(backend.requestsTo("GET /api/cart/preview")).toHaveLength(2));
+  });
+
+  it("puts the focus on what the send did, since its button has gone", async () => {
+    withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
-      "POST /api/grocery-list/mark": undefined,
-      "GET /api/grocery-list": () =>
-        groceryList({
-          items: [
-            {
-              ...flour,
-              status:
-                backend.requestsTo("POST /api/grocery-list/mark").length > 0
-                  ? "have"
-                  : "to_buy",
-            },
-            sugar,
-          ],
-        }),
+      "POST /api/cart/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
     });
 
     const { user } = renderApp(WEEK);
     await openReview(user);
-    await screen.findByText(/Kroger® All Purpose Flour/);
-    const before = backend.requestsTo("GET /api/cart/preview").length;
+    await user.click(await screen.findByRole("button", { name: /send 1 item to kroger/i }));
 
-    await user.click(screen.getByRole("button", { name: "flour: have it already" }));
-
-    // A review built from the old marks describes a trip that is no
-    // longer the one about to be ordered.
-    await waitFor(() =>
-      expect(backend.requestsTo("GET /api/cart/preview").length).toBeGreaterThan(before),
+    const outcome = (await screen.findByText(/1 item added to your kroger cart/i)).closest(
+      '[role="status"]',
     );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(outcome).toHaveFocus();
   });
 
   it("does not read as a success when the send added nothing", async () => {
@@ -565,5 +643,75 @@ describe("sending the grocery list to a Kroger cart", () => {
     await openReview(user);
 
     expect(await screen.findByText(/can't size 9 cups against 10 oz/)).toBeInTheDocument();
+  });
+
+  it("stays with the dates it was opened for, and one send, when Back is pressed under it", async () => {
+    let answer: () => void = () => {};
+    const backend = withCart({
+      "GET /api/cart/preview": (req: MockRequest) =>
+        cartPlan({ lines: [cartLine({ name: req.searchParams.get("start")! })] }),
+      "POST /api/cart/add": () =>
+        new Promise((go) => (answer = () => go(new HttpError(502, "Could not reach Kroger")))),
+    });
+    let goBack = () => {};
+    function Back() {
+      const navigate = useNavigate();
+      goBack = () => navigate(-1);
+      return null;
+    }
+    const user = userEvent.setup({ delay: null });
+    render(
+      <MemoryRouter initialEntries={[WEEK]}>
+        <Back />
+        <App />
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Change dates" }));
+    const dates = await screen.findByRole("dialog", { name: "Change dates" });
+    fireEvent.change(within(dates).getByLabelText("From"), { target: { value: "2026-07-29" } });
+    await user.click(within(dates).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const dialog = await openReview(user);
+    await within(dialog).findByText("2026-07-29");
+
+    expect(dialog).toHaveTextContent("For meals Jul 29 - Aug 2.");
+    const lists = () => backend.requestsTo("GET /api/grocery-list");
+    const asked = lists().length;
+
+    await user.click(within(dialog).getByRole("button", { name: "Send 1 item to Kroger" }));
+    act(() => goBack());
+    await waitFor(() => expect(lists().length).toBeGreaterThan(asked));
+
+    // The same review, still sending: no second order, and nothing of another week.
+    expect(within(dialog).getByRole("button", { name: "Sending…" })).toBeDisabled();
+    expect(within(dialog).getByText("2026-07-29")).toBeInTheDocument();
+    expect(backend.requestsTo("GET /api/cart/preview")).toHaveLength(1);
+    expect(backend.requestsTo("POST /api/cart/add")[0].body).toMatchObject({ start: "2026-07-29" });
+
+    // And a failure is said where it was asked for.
+    answer();
+    expect(await within(dialog).findByText("Could not reach Kroger")).toBeInTheDocument();
+    expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(1);
+  });
+
+  it("orders nothing while a mark the server refused is still not saved", async () => {
+    let up = false;
+    const backend = withCart({
+      "GET /api/cart/preview": cartPlan({ lines: [cartLine({ key: "sugar", name: "sugar" })] }),
+      "POST /api/grocery-list/mark": () => (up ? undefined : new HttpError(503, "Down")),
+    });
+    const { user } = renderApp(WEEK);
+    await findLine("flour");
+    await user.click(haveIt("flour"));
+    await screen.findByText(/1 mark not saved yet/);
+
+    const dialog = await openReview(user);
+    expect(await within(dialog).findByText(/A Have it mark has not been saved/)).toBeInTheDocument();
+    expect(backend.requestsTo("GET /api/cart/preview")).toHaveLength(0);
+    expect(within(dialog).queryByRole("button", { name: /^Send/ })).not.toBeInTheDocument();
+
+    up = true;
+    await user.click(within(dialog).getByRole("button", { name: /try again/i }));
+    expect(await within(dialog).findByRole("button", { name: "Send 1 item to Kroger" })).toBeEnabled();
   });
 });
