@@ -11,6 +11,8 @@ import { fromISODate, thisWeek } from "../dates";
 import {
   lookLine,
   rangeLabel,
+  sentForWeek,
+  staplesToBuy,
   stillToGet,
   toBuyCount,
   tonightsDinner,
@@ -18,6 +20,7 @@ import {
   weekNights,
 } from "../home";
 import { WEEK_GRID, below } from "../layout";
+import { useKeepFresh } from "../useKeepFresh";
 import { useLoadFor } from "../useLoadFor";
 import { useMediaQuery } from "../useMediaQuery";
 import { useToday } from "../useToday";
@@ -34,42 +37,51 @@ const loadPrices = (day: string) => api.groceryPrices(weekOf(day).start, weekOf(
 const loadIngredients = (day: string) => api.listIngredients(weekOf(day));
 const loadPicks = (day: string) => api.listPicks(weekOf(day).start);
 const loadCart = (_day: string) => api.cartStatus();
-const loadStaples = (_day: string) => api.listPantry();
 
 /** A recipe's cost; nothing to ask when there is no recipe. */
 const loadCost = async (recipeId: number | null) =>
   recipeId === null ? null : api.recipeCost(recipeId);
 
+/** When to ask again is `useKeepFresh`'s to say, for all of the loads together. */
+const BY_PAGE = { repair: false };
+
 /**
  * A load's answer where not having one yet differs from having none: undefined until it
- * settles.
+ * first settles. One that failed stays null while it is tried again, so no room opens
+ * for a line that may not come.
  */
-const settled = <T,>({ data, loading }: { data: T | null; loading: boolean }) =>
-  data ?? (loading ? undefined : null);
+const settled = <T,>(load: { data: T | null; error: string | null; loading: boolean }) =>
+  load.data ?? (load.loading && load.error === null ? undefined : null);
 
 /**
  * Home: what is tonight, what is left to get, and the week around it.
  *
  * The plan and the grocery list are the page. Everything else (prices, the
- * cart, picks, staples, ingredients, what tonight costs) is asked for beside
- * them, fills its own line in when it answers, and leaves it out when it
- * fails. Nothing not yet known is drawn as an answer, and a failure says so.
+ * cart, picks, ingredients, what tonight costs) is asked for beside them,
+ * fills its own line in when it answers, and leaves it out when it fails.
+ * Nothing not yet known is drawn as an answer, and a failure says so.
  */
 export default function HomePage() {
   const today = useToday();
   const { start, end } = weekOf(today);
 
-  const plan = useLoadFor(today, loadPlan);
-  const list = useLoadFor(today, loadList);
-  const prices = useLoadFor(today, loadPrices);
-  const picks = useLoadFor(today, loadPicks);
-  const ingredients = useLoadFor(today, loadIngredients);
-  const cart = useLoadFor(today, loadCart);
-  const pantry = useLoadFor(today, loadStaples);
+  const plan = useLoadFor(today, loadPlan, BY_PAGE);
+  const list = useLoadFor(today, loadList, BY_PAGE);
+  const prices = useLoadFor(today, loadPrices, BY_PAGE);
+  const picks = useLoadFor(today, loadPicks, BY_PAGE);
+  const ingredients = useLoadFor(today, loadIngredients, BY_PAGE);
+  const cart = useLoadFor(today, loadCart, BY_PAGE);
 
   const meals = plan.data;
   const dinner = meals && tonightsDinner(meals, today);
-  const cost = useLoadFor(dinner?.recipe.id ?? null, loadCost);
+  const cost = useLoadFor(dinner?.recipe.id ?? null, loadCost, BY_PAGE);
+
+  const loads = [plan, list, prices, picks, ingredients, cart, cost];
+  useKeepFresh(today, loads);
+  // One outage usually fails them all, and only two have a button to say so.
+  const tryAgain = () => {
+    for (const load of loads) if (load.error !== null) load.reload();
+  };
 
   const nights = useMemo(() => weekNights(meals ?? [], today), [meals, today]);
   const look = useMemo(
@@ -83,7 +95,7 @@ export default function HomePage() {
       inCard
       what="your plan"
       message={plan.error}
-      onRetry={plan.reload}
+      onRetry={tryAgain}
       showing={false}
     />
   );
@@ -92,7 +104,7 @@ export default function HomePage() {
       inCard
       what="your grocery list"
       message={list.error}
-      onRetry={list.reload}
+      onRetry={tryAgain}
       showing={false}
     />
   );
@@ -130,7 +142,7 @@ export default function HomePage() {
           failure={listFailure}
           toBuy={list.data && toBuyCount(list.data)}
           pricing={priced && priced.pricing}
-          lastSentAt={cartNow && cartNow.last_sent_at}
+          sentAt={cartNow && sentForWeek(cartNow.list_sent_at, start)}
         />
       </div>
       {/* Without the plan there is no week to show, and Tonight has said so. */}
@@ -141,10 +153,7 @@ export default function HomePage() {
           suggestions={meals && picks.data ? waitingSuggestions(picks.data, meals) : 0}
         />
       )}
-      <HomeNotes
-        out={(pantry.data ?? []).filter((p) => !p.in_stock).map((p) => p.name)}
-        look={look}
-      />
+      <HomeNotes out={list.data ? staplesToBuy(list.data) : []} look={look} />
     </div>
   );
 }

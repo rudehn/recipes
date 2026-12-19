@@ -16,7 +16,6 @@ import {
   groceryList,
   ingredientList,
   ingredientSummary,
-  pantryItem,
   plannedMeal,
   recipeSummary,
 } from "../test/fixtures";
@@ -40,13 +39,19 @@ const backend = (routes: Routes = {}) =>
       plannedMeal({ plan_date: "2026-12-14", recipe: burgers }),
       plannedMeal({ plan_date: "2026-12-15", recipe: bowls }),
     ],
-    "GET /api/grocery-list": groceryList({ items: [groceryItem()] }),
+    "GET /api/grocery-list": groceryList({
+      items: [groceryItem()],
+      pantry_restock: [groceryItem({ name: "eggs", from_pantry: true })],
+    }),
     "GET /api/grocery-list/prices": { pricing: null, lines: [] },
-    "GET /api/cart/status": cartStatus({ last_sent_at: "2026-12-13T17:00:00" }),
+    "GET /api/cart/status": cartStatus({
+      connected: true,
+      last_sent_at: "2026-12-13T17:00:00",
+      list_sent_at: "2026-12-13T17:00:00",
+    }),
     "GET /api/meal-plan/picks": [
       { id: 1, week_start: "2026-12-14", recipe: recipeSummary(), suggested: true },
     ],
-    "GET /api/pantry": [pantryItem({ in_stock: false })],
     "GET /api/ingredients": ingredientList(ingredientSummary({ problems: ["no_food"] })),
     "GET /api/recipes/:id/cost": () => Response.json(null),
     ...routes,

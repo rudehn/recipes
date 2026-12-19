@@ -17,14 +17,14 @@ const PENDING_LINE = <div aria-hidden="true" className="h-5 phone:h-10" />;
 
 /**
  * The week's shop in a glance: how much there is to buy, about what it costs,
- * and when a list last went to the cart. It only opens the list; sending it
+ * and when it last went to the cart. It only opens the list; sending it
  * is the Groceries page's, where what is sent can be read first (ADR 4).
  */
 export function GroceriesCard({
   range,
   toBuy,
   pricing,
-  lastSentAt,
+  sentAt,
   failure,
 }: {
   /** The week, as "Dec 14 - 20". */
@@ -33,8 +33,8 @@ export function GroceriesCard({
   toBuy: number | null;
   /** Null when there is no price to give, undefined while it is being asked for. */
   pricing: GroceryPricing | null | undefined;
-  /** When a list was last sent, null for never, undefined while it is being asked for. */
-  lastSentAt: string | null | undefined;
+  /** When the list was sent, null for not lately, undefined while it is being asked for. */
+  sentAt: string | null | undefined;
   /** In place of the list, when it could not be loaded. */
   failure: ReactNode;
 }) {
@@ -65,11 +65,11 @@ export function GroceriesCard({
           )}
           {toBuy > 0 && pricing === undefined && PENDING_LINE}
           {toBuy > 0 && pricing && <Estimate {...pricing} />}
-          {lastSentAt === undefined
+          {sentAt === undefined
             ? PENDING_LINE
-            : lastSentAt && (
+            : sentAt && (
                 <p className={LINE}>
-                  Sent to your Kroger cart {dayName(toISODate(new Date(lastSentAt)))}. Anything
+                  Sent to your Kroger cart {dayName(toISODate(new Date(sentAt)))}. Anything
                   added since is not in the cart.
                 </p>
               )}

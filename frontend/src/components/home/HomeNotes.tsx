@@ -4,8 +4,8 @@ import { Link } from "react-router-dom";
 import { INLINE_LINK, LINE } from "./styles";
 
 /**
- * What else wants seeing to, under a rule at the page's foot: the staples that
- * are out, and the ingredients that need a look. Each is left out when it has
+ * What else wants seeing to, under a rule at the page's foot: the staples the
+ * list will buy, and the ingredients that need a look. Each is left out when it has
  * nothing to say, and the rule goes with them.
  */
 export function HomeNotes({ out, look }: { out: string[]; look: string | null }) {
