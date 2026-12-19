@@ -64,9 +64,9 @@ export function TagInput({
   const highlighted = useRef<{ tag: string; byKeys: boolean } | null>(null);
   // An arrow key was pressed and the highlight it moves has not been reported yet.
   const arrowed = useRef(false);
-  // A press outside closes the list, and with it the highlight, before focus leaves; what
-  // leaving then adds is kept here for that blur (null when nothing was highlighted).
-  const leavingWith = useRef<string | null>(null);
+  // A press outside closes the list, and with it the highlight, before focus leaves; the
+  // highlight is kept here for that blur. The next key or change drops it.
+  const leavingWith = useRef<{ tag: string; byKeys: boolean } | null>(null);
   const dismissed = useRef(false);
   // The Combobox then adds the letters typed as well, which the suggestion replaces.
   const tookSuggestion = useRef(false);
@@ -100,19 +100,14 @@ export function TagInput({
     setText(rest.trimStart());
   }
 
-  /** What leaving takes: a suggestion moved to with the keys, else the typing. */
-  function leavingTake(): string | null {
-    const now = highlighted.current;
-    return now && (now.byKeys ? now.tag : text);
-  }
-
   function handleOpenChange(next: boolean) {
     // Escape drops the suggestion moved to: it is not taken when focus leaves later.
-    leavingWith.current = next || dismissed.current ? null : leavingTake();
+    leavingWith.current = next || dismissed.current ? null : highlighted.current;
     setOpen(next);
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    leavingWith.current = null;
     dismissed.current = e.key === "Escape";
     arrowed.current = e.key === "ArrowDown" || e.key === "ArrowUp";
     // Enter is how a tag is added, so with nothing to add a second press must
@@ -125,7 +120,8 @@ export function TagInput({
 
   function handleBlur(e: FocusEvent<HTMLInputElement>) {
     // While anything is highlighted the Combobox leaves the typing alone, so it is added here.
-    const taken = leavingTake() ?? leavingWith.current;
+    const leaving = highlighted.current ?? leavingWith.current;
+    const taken = leaving && (leaving.byKeys ? leaving.tag : text);
     leavingWith.current = null;
     // Focus moving to a chip's x, or into the list, is not leaving the field.
     const list = document.getElementById(e.currentTarget.getAttribute("aria-controls") ?? "");
