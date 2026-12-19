@@ -70,18 +70,6 @@ function withPrices(list: GroceryList, prices: GroceryPrices): GroceryList {
   return { ...priced, pricing: prices.pricing };
 }
 
-/**
- * Which lines the shop still covers, as a value that changes when they do.
- * A review built by the server from the same marks is out of date once it has.
- */
-function markSignature(list: GroceryList): string {
-  return [...list.items, ...list.pantry_restock]
-    .filter((item) => item.status !== "to_buy")
-    .map((item) => `${item.key}=${item.status}`)
-    .sort()
-    .join(",");
-}
-
 /** A range as one value, so each answer can be held to the range it was asked for. */
 const asKey = (start: string, end: string) => `${start}|${end}`;
 const ends = (key: string) => key.split("|") as [string, string];
@@ -160,6 +148,9 @@ export function useGroceryTrip(start: string, end: string) {
     return sent;
   }, []);
 
+  /** Resolves once every mark made so far has been answered for, either way. */
+  const settled = useCallback(() => queue.current, []);
+
   /** Say what a line is this trip. On screen at once, so the list feels instant. */
   async function mark(item: GroceryItem, next: GroceryStatus) {
     if (await send(item.key, next)) reload();
@@ -235,8 +226,8 @@ export function useGroceryTrip(start: string, end: string) {
     needIt,
     newTrip,
     setProduct,
+    settled,
     reload,
-    signature: list ? markSignature(list) : "",
     actionError: action.error,
   };
 }

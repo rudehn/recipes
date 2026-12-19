@@ -1,6 +1,6 @@
-import { Alert, Button, Field, Select, Textarea } from "@rudehn/ui";
+import { Alert, Button, Dialog, Field, Textarea, cn } from "@rudehn/ui";
 import { X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   api,
@@ -10,9 +10,11 @@ import {
   type PastePlan,
 } from "../api";
 import { CART_PROBLEM_LABELS, unsizedLabel } from "../issues";
-import { useDialogData } from "../useDialogData";
+import { dialogPresence, useDialogData, type DialogPresence } from "../useDialogData";
 import { errorMessage } from "../useLoad";
 import { CartStepper } from "./CartStepper";
+import { CollectBy } from "./groceries/CollectBy";
+import { PLAIN_LIST, RULED, TEXT_BUTTON } from "./groceries/styles";
 import { ProductImage } from "./ProductImage";
 import { ProductPickerModal } from "./ProductPicker";
 
@@ -46,9 +48,11 @@ function saveDraft(text: string) {
 }
 
 /** How a pasted list is read, under the box it is pasted into. */
-const NOTE =
+const HINT =
   "One item per line, or commas on a single line. “eggs x2” orders two; " +
   "“2 lb ground beef” orders enough to cover it. Lines already ticked off are left out.";
+
+const NOTE = "m-0 text-sm text-pretty text-muted-foreground";
 
 const PLACEHOLDER = "milk\neggs x2\n2 lb ground beef\npaper towels";
 
@@ -66,7 +70,20 @@ const PLACEHOLDER = "milk\neggs x2\n2 lb ground beef\npaper towels";
  * nowhere else to put a pasted line right, and a line that moved out from
  * under the reader could not be checked against the list they pasted.
  */
-export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }) {
+export function PasteToCart({
+  modality,
+  onModality,
+  onSent,
+  onClose,
+  open,
+  onOpenChangeComplete,
+}: DialogPresence & {
+  modality: Modality;
+  onModality: (modality: Modality) => void;
+  onSent: (result: CartResult) => void;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(readDraft);
   const [plan, setPlan] = useState<PastePlan | null>(null);
   const [finding, setFinding] = useState(false);
@@ -75,8 +92,6 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
   // one is dropped, so an untouched line sends exactly what the server plans.
   const [quantities, setQuantities] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  // Delivery first, because it is how this household orders.
-  const [modality, setModality] = useState<Modality>("DELIVERY");
   const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState<PastedLine | null>(null);
   const { data: pickingShown, dialog: pickerDialog } = useDialogData(picking);
@@ -165,26 +180,27 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
     }
   }
 
+  const dialog = {
+    title: "Paste a list for the cart",
+    ...dialogPresence({ open, onOpenChangeComplete }),
+    className: "sm:max-w-2xl",
+    // Held open while it sends: what went is the one thing that cannot be looked up later.
+    onOpenChange: (next: boolean) => {
+      if (!next && !sending) onClose();
+    },
+    initialFocus: box,
+  };
+  const failure = error && (
+    <Alert variant="destructive" className="max-w-none">
+      {error}
+    </Alert>
+  );
+
   if (plan === null) {
     return (
-      <div className="cart-review paste-list">
-        {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
-        <Field
-          label="Your shopping list"
-          hint={NOTE}
-          className="paste-field max-w-none"
-        >
-          <Textarea
-            autoFocus
-            // Grows with the list, so a week's shopping is seen whole rather
-            // than scrolled inside a box; past that the box scrolls.
-            rows={Math.min(16, Math.max(6, text.split("\n").length + 1))}
-            value={text}
-            placeholder={PLACEHOLDER}
-            onChange={(e) => edit(e.target.value)}
-          />
-        </Field>
-        <div className="cart-send">
+      <Dialog
+        {...dialog}
+        footer={
           <Button
             variant="primary"
             onClick={() => find()}
@@ -192,8 +208,23 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
           >
             {finding ? "Looking…" : "Find at Kroger"}
           </Button>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {failure}
+          <Field label="Your shopping list" hint={HINT} className="max-w-none">
+            <Textarea
+              ref={box}
+              // Grows with the list, so a week's shopping is seen whole rather
+              // than scrolled inside a box; past that the box scrolls.
+              rows={Math.min(16, Math.max(6, text.split("\n").length + 1))}
+              value={text}
+              placeholder={PLACEHOLDER}
+              onChange={(e) => edit(e.target.value)}
+            />
+          </Field>
         </div>
-      </div>
+      </Dialog>
     );
   }
 
@@ -207,67 +238,61 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
   );
 
   return (
-    <div className="cart-review paste-list">
-      {error && <Alert variant="destructive" className="max-w-none">{error}</Alert>}
+    <Dialog
+      {...dialog}
+      footer={
+        <>
+          <CollectBy value={modality} onChange={onModality} />
+          <Button
+            variant="primary"
+            onClick={send}
+            disabled={sending || finding || sendable.length === 0}
+          >
+            {sending
+              ? "Sending…"
+              : sendable.length === 0
+                ? "Nothing to send"
+                : `Send ${itemCount(sendable.length)} to Kroger`}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        {failure}
 
-      <div className="paste-summary">
-        <span>
-          {itemCount(sendable.length)} to send
-          {total > 0 && <> · about {money(total)}</>}
-        </span>
-        <Button variant="outline" size="sm" onClick={() => setPlan(null)} disabled={sending}>
-          Edit list
-        </Button>
-      </div>
+        <div className="flex items-center justify-between gap-3 text-sm text-foreground">
+          <span>
+            {itemCount(sendable.length)} to send
+            {total > 0 && <> · about {money(total)}</>}
+          </span>
+          <Button variant="outline" size="sm" onClick={() => setPlan(null)} disabled={sending}>
+            Edit list
+          </Button>
+        </div>
 
-      {plan.lines.length === 0 ? (
-        <p className="list-status">Nothing in that text reads as something to buy.</p>
-      ) : (
-        <ul className="cart-lines paste-lines" aria-busy={finding}>
-          {plan.lines.map((line) => (
-            <PasteRow
-              key={line.key}
-              line={line}
-              quantity={quantityOf(line)}
-              removed={removed.has(line.key)}
-              onQuantity={(next) => setQuantity(line, next)}
-              onToggleRemoved={() => toggleRemoved(line)}
-              onChoose={() => setPicking(line)}
-            />
-          ))}
-        </ul>
-      )}
+        {plan.lines.length === 0 ? (
+          <p className={NOTE}>Nothing in that text reads as something to buy.</p>
+        ) : (
+          <ul className={PLAIN_LIST} aria-label="Pasted lines" aria-busy={finding}>
+            {plan.lines.map((line) => (
+              <PasteRow
+                key={line.key}
+                line={line}
+                quantity={quantityOf(line)}
+                removed={removed.has(line.key)}
+                onQuantity={(next) => setQuantity(line, next)}
+                onToggleRemoved={() => toggleRemoved(line)}
+                onChoose={() => setPicking(line)}
+              />
+            ))}
+          </ul>
+        )}
 
-      {plan.ticked.length > 0 && (
-        <p className="section-note">
-          Left out because they were ticked off: {plan.ticked.join(", ")}.
-        </p>
-      )}
-
-      <div className="cart-send">
-        <Field label="Collect by">
-          <Select
-            options={[
-              { value: "DELIVERY", label: "Delivery" },
-              { value: "PICKUP", label: "Pickup" },
-            ]}
-            value={modality}
-            onValueChange={(next) => {
-              if (next) setModality(next);
-            }}
-          />
-        </Field>
-        <Button
-          variant="primary"
-          onClick={send}
-          disabled={sending || finding || sendable.length === 0}
-        >
-          {sending
-            ? "Sending…"
-            : sendable.length === 0
-              ? "Nothing to send"
-              : `Send ${itemCount(sendable.length)} to Kroger`}
-        </Button>
+        {plan.ticked.length > 0 && (
+          <p className={NOTE}>
+            Left out because they were ticked off: {plan.ticked.join(", ")}.
+          </p>
+        )}
       </div>
 
       {pickingShown && (
@@ -286,7 +311,7 @@ export function PasteToCart({ onSent }: { onSent: (result: CartResult) => void }
           onClose={() => setPicking(null)}
         />
       )}
-    </div>
+    </Dialog>
   );
 }
 
@@ -315,62 +340,71 @@ function PasteRow({
 }) {
   const orderable = !line.problem && !removed;
   const { product } = line;
-  const classes = [removed && "removed", line.problem && "problem"].filter(Boolean).join(" ");
 
   return (
-    <li className={classes || undefined}>
-      {orderable ? (
-        <CartStepper name={line.name} quantity={quantity} onChange={onQuantity} />
-      ) : (
-        // Held open at the stepper's width, so the names stay in one column
-        // whether or not the line can be counted.
-        <span className="stepper-slot" aria-hidden="true">
-          <CartStepper name={line.name} quantity={quantity} onChange={() => {}} />
-        </span>
+    <li
+      className={cn(
+        RULED,
+        "grid items-center gap-x-4 gap-y-2 py-3 first:pt-0",
+        "grid-cols-[--spacing(32)_minmax(0,1fr)_minmax(0,1.2fr)_auto]",
+        "phone:grid-cols-[--spacing(32)_minmax(0,1fr)_auto]",
       )}
-
-      <span className="item-name">
-        <span className="name">{line.name}</span>
-        {line.amount && <span className="covers">for {line.amount}</span>}
+    >
+      {/* Held open at the stepper's width, so the names stay in one column
+          whether or not the line can be counted. */}
+      <span>
+        {orderable && <CartStepper name={line.name} quantity={quantity} onChange={onQuantity} />}
       </span>
 
-      <span className="product" title={product?.description}>
+      <span className={cn("min-w-0 text-sm text-foreground", removed && "line-through opacity-56")}>
+        <span className="font-medium wrap-anywhere">{line.name}</span>
+        {line.amount && (
+          <span className="block text-xs text-muted-foreground">for {line.amount}</span>
+        )}
+      </span>
+
+      <span className="flex min-w-0 items-center gap-2.5 text-xs text-muted-foreground phone:order-1 phone:col-span-3">
         {removed ? (
-          <>
+          <span>
             Taken off this order{" "}
             <button
               type="button"
-              className="change"
+              className={TEXT_BUTTON}
               aria-label={`Put ${line.name} back`}
               onClick={onToggleRemoved}
             >
               Put back
             </button>
-          </>
+          </span>
         ) : (
           <>
             {product && <ProductImage src={product.image} />}
-            <span className="product-text">
+            <span className="min-w-0 wrap-anywhere">
               {product && (
                 <>
                   {product.description}
                   {product.size && ` · ${product.size}`}
                   {" · "}
-                  <span className="price">{money(product.promo ?? product.regular)}</span>
+                  <span className="font-medium whitespace-nowrap text-foreground">
+                    {money(product.promo ?? product.regular)}
+                  </span>
                 </>
               )}
               {line.problem && (
-                <span className="why">
+                <span className="text-warning-text">
                   {product ? " · " : ""}
                   {CART_PROBLEM_LABELS[line.problem]}
                 </span>
               )}
               {line.issue === "unsized" && line.amount && (
-                <span className="why"> · {unsizedLabel(line.amount, product?.size)}</span>
+                <span className="text-warning-text">
+                  {" "}
+                  · {unsizedLabel(line.amount, product?.size)}
+                </span>
               )}{" "}
               <button
                 type="button"
-                className="change"
+                className={TEXT_BUTTON}
                 // The visible words, then which line: "Change" alone says
                 // nothing to someone who cannot see where it sits.
                 aria-label={`${product ? "Change the product" : "Choose a product"} for ${line.name}`}
@@ -383,22 +417,18 @@ function PasteRow({
         )}
       </span>
 
-      {removed ? (
-        <span className="remove-slot" aria-hidden="true">
-          <Button size="icon" variant="ghost" aria-label="" tabIndex={-1}>
+      <span className="size-(--control-height)">
+        {!removed && (
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={`Take ${line.name} off this order`}
+            onClick={onToggleRemoved}
+          >
             <X aria-hidden="true" />
           </Button>
-        </span>
-      ) : (
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={`Take ${line.name} off this order`}
-          onClick={onToggleRemoved}
-        >
-          <X aria-hidden="true" />
-        </Button>
-      )}
+        )}
+      </span>
     </li>
   );
 }

@@ -90,7 +90,7 @@ type User = ReturnType<typeof renderApp>["user"];
 
 /** Open the paste panel and look the text up. */
 async function pasteAndFind(user: User, text: string) {
-  await user.click(await screen.findByRole("button", { name: "Paste a list" }));
+  await user.click(await screen.findByRole("button", { name: "Paste a list for the cart" }));
   await user.type(screen.getByLabelText("Your shopping list"), text);
   await user.click(screen.getByRole("button", { name: "Find at Kroger" }));
 }
@@ -106,8 +106,8 @@ describe("pasting a list into the Kroger cart", () => {
     renderApp(WEEK);
 
     // An empty week is exactly when a list from somewhere else is likely.
-    expect(await screen.findByRole("button", { name: "Paste a list" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Send to cart" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Paste a list for the cart" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review and send to cart" })).not.toBeInTheDocument();
   });
 
   it("is not offered before an account is connected", async () => {
@@ -116,7 +116,7 @@ describe("pasting a list into the Kroger cart", () => {
     renderApp(WEEK);
 
     expect(await screen.findByText(/order this list from kroger/i)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Paste a list" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Paste a list for the cart" })).not.toBeInTheDocument();
   });
 
   it("looks the text up and shows every line before anything is sent", async () => {
@@ -132,7 +132,7 @@ describe("pasting a list into the Kroger cart", () => {
     expect(backend.requestsTo("POST /api/cart/paste/preview")[0].body).toEqual({
       text: "milk\neggs x2\n2 lb ground beef",
     });
-    expect(within(row("eggs")).getByText("2×")).toBeInTheDocument();
+    expect(within(row("eggs")).getByRole("textbox", { name: "How many eggs" })).toHaveValue("2");
     // The amount the count covers, so "2×" can be checked against "2 lb".
     expect(within(row("ground beef")).getByText("for 2 lb")).toBeInTheDocument();
     // 3.29 + 2 × 2.79 + 2 × 4.99
@@ -170,7 +170,7 @@ describe("pasting a list into the Kroger cart", () => {
     expect(screen.getByText(/1 item to send/)).toBeInTheDocument();
 
     await user.click(within(line).getByRole("button", { name: /choose a product for saffron/i }));
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", { name: "Product for “saffron”" });
     // A pasted line that is not wanted is taken off instead; "no product"
     // would be remembered and unprice every recipe using it.
     expect(within(dialog).queryByText(/don.t price this/i)).not.toBeInTheDocument();
@@ -201,7 +201,7 @@ describe("pasting a list into the Kroger cart", () => {
     await user.click(screen.getByRole("button", { name: "Take ground beef off this order" }));
     expect(within(row("ground beef")).getByText("Taken off this order")).toBeInTheDocument();
     // Delivery unless asked otherwise.
-    expect(screen.getByRole("combobox", { name: "Collect by" })).toHaveTextContent("Delivery");
+    expect(screen.getByRole("button", { name: "Delivery" })).toHaveAttribute("aria-pressed", "true");
     await user.click(screen.getByRole("button", { name: "Send 2 items to Kroger" }));
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/paste/add")).toHaveLength(1));
@@ -228,11 +228,8 @@ describe("pasting a list into the Kroger cart", () => {
     const { user } = renderApp(WEEK);
     await pasteAndFind(user, "milk");
 
-    await user.click(await screen.findByRole("combobox", { name: "Collect by" }));
-    await user.click(await screen.findByRole("option", { name: "Pickup" }));
-    await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Collect by" })).toHaveTextContent("Pickup"),
-    );
+    const collect = await screen.findByRole("group", { name: "Collect by" });
+    await user.click(within(collect).getByRole("button", { name: "Pickup" }));
     await user.click(screen.getByRole("button", { name: "Send 1 item to Kroger" }));
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/paste/add")).toHaveLength(1));
@@ -243,9 +240,9 @@ describe("pasting a list into the Kroger cart", () => {
     withCart();
 
     const { user } = renderApp(WEEK);
-    await user.click(await screen.findByRole("button", { name: "Paste a list" }));
+    await user.click(await screen.findByRole("button", { name: "Paste a list for the cart" }));
 
-    expect(screen.getByLabelText("Your shopping list")).toHaveFocus();
+    await waitFor(() => expect(screen.getByLabelText("Your shopping list")).toHaveFocus());
   });
 
   it("puts a line taken off back", async () => {
@@ -299,14 +296,15 @@ describe("pasting a list into the Kroger cart", () => {
     expect(screen.getByLabelText("Your shopping list")).toHaveValue("milk");
   });
 
-  it("keeps the text when the panel is closed before sending", async () => {
+  it("keeps the text when it is closed before sending", async () => {
     withCart();
 
     const { user } = renderApp(WEEK);
-    await user.click(await screen.findByRole("button", { name: "Paste a list" }));
+    await user.click(await screen.findByRole("button", { name: "Paste a list for the cart" }));
     await user.type(screen.getByLabelText("Your shopping list"), "milk");
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await user.click(screen.getByRole("button", { name: "Paste a list" }));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Paste a list for the cart" }));
 
     expect(screen.getByLabelText("Your shopping list")).toHaveValue("milk");
   });
@@ -321,7 +319,7 @@ describe("pasting a list into the Kroger cart", () => {
     await pasteAndFind(user, "milk");
     await user.click(await screen.findByRole("button", { name: "Send 1 item to Kroger" }));
     await user.click(await screen.findByRole("button", { name: "Done" }));
-    await user.click(await screen.findByRole("button", { name: "Paste a list" }));
+    await user.click(await screen.findByRole("button", { name: "Paste a list for the cart" }));
 
     expect(screen.getByLabelText("Your shopping list")).toHaveValue("");
   });
@@ -330,7 +328,7 @@ describe("pasting a list into the Kroger cart", () => {
     withCart();
 
     const { user } = renderApp(WEEK);
-    await user.click(await screen.findByRole("button", { name: "Paste a list" }));
+    await user.click(await screen.findByRole("button", { name: "Paste a list for the cart" }));
 
     expect(screen.getByRole("button", { name: "Find at Kroger" })).toBeDisabled();
   });

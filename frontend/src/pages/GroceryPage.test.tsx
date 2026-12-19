@@ -8,17 +8,27 @@ import {
   type MockRequest,
 } from "../test/backend";
 import type { GroceryStatus } from "../api";
-import { groceryItem, groceryList, recipe } from "../test/fixtures";
-import { renderApp } from "../test/render";
+import { cartStatus, groceryItem, groceryList, itemPrice, pricedBackend, recipe } from "../test/fixtures";
+import { findLine, haveIt, line, summary } from "../test/groceries";
+import { renderApp, type AppRender } from "../test/render";
+import { setViewportWidth } from "../test/viewport";
 
 // A Wednesday, so the default range is Mon 27 Jul - Sun 2 Aug 2026.
 const NOW = new Date(2026, 6, 29, 12, 0);
 
 const WEEK = "/groceries?start=2026-07-27&end=2026-08-02";
 
+const STORE = {
+  location_id: "01400765",
+  name: "Kroger - Kroger Riverside",
+  address: "601 Woodman Dr, Dayton, OH 45431",
+  chain: "KROGER",
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
+  localStorage.clear();
 });
 
 afterEach(() => {
@@ -30,19 +40,15 @@ function loadedRange(backend: MockBackend): [string, string] {
   return [last.searchParams.get("start")!, last.searchParams.get("end")!];
 }
 
-/** The row for an item, as a shopper sees it: name, amounts, "Have it". */
-function row(name: string): HTMLElement {
-  return screen.getByText(name).closest<HTMLElement>(".grocery-item")!;
+/** The "for Curry, Tacos" links on an item's line, in the order they read. */
+function recipeLinks(name: string): HTMLElement[] {
+  return within(line(name)).getAllByRole("link");
 }
 
-/** The row's one mark, as it reads before it is pressed. */
-function haveIt(name: string): HTMLElement {
-  return screen.getByRole("button", { name: `${name}: have it already` });
-}
-
-/** The "for Curry, Tacos" links on an item's row, in the order they read. */
-function recipeLinks(name: string): HTMLAnchorElement[] {
-  return [...row(name).querySelectorAll<HTMLAnchorElement>(".uses a")];
+/** Open the dialog the dates are changed in. */
+async function openDates(user: AppRender["user"]): Promise<HTMLElement> {
+  await user.click(await screen.findByRole("button", { name: "Change dates" }));
+  return screen.findByRole("dialog", { name: "Change dates" });
 }
 
 describe("GroceryPage", () => {
@@ -58,7 +64,7 @@ describe("GroceryPage", () => {
     await user.click(await screen.findByRole("button", { name: "Note about soba noodles" }));
 
     expect(screen.getByRole("note")).toHaveTextContent("Check the label.");
-    expect(row("soba noodles")).not.toHaveClass("have");
+    expect(haveIt("soba noodles")).toHaveAttribute("aria-pressed", "false");
     expect(backend.requestsTo("POST /api/grocery-list/mark")).toHaveLength(0);
   });
 
@@ -70,10 +76,10 @@ describe("GroceryPage", () => {
       }),
     });
     renderApp(WEEK);
-    await screen.findByText("chicken thighs");
 
-    expect(within(row("chicken thighs")).queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(haveIt("chicken thighs")).toBeInTheDocument();
+    const chicken = await findLine("chicken thighs");
+    expect(within(chicken).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(within(chicken).getAllByRole("button")).toEqual([haveIt("chicken thighs")]);
   });
 
   it("defaults to the current week", async () => {
@@ -82,7 +88,7 @@ describe("GroceryPage", () => {
 
     await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1));
     expect(loadedRange(backend)).toEqual(["2026-07-27", "2026-08-02"]);
-    expect(screen.getByText("7 days of meals")).toBeInTheDocument();
+    expect(summary()).toContain("meals Jul 27 - Aug 2");
   });
 
   it("uses the range handed over from the planner", async () => {
@@ -91,38 +97,63 @@ describe("GroceryPage", () => {
 
     await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1));
     expect(loadedRange(backend)).toEqual(["2026-08-03", "2026-08-05"]);
-    expect(screen.getByText("3 days of meals")).toBeInTheDocument();
+    expect(summary()).toContain("meals Aug 3 - 5");
   });
 
-  it("counts a single-day range in the singular", async () => {
+  it("names a single day once", async () => {
     mockBackend({ "GET /api/grocery-list": groceryList() });
     renderApp("/groceries?start=2026-08-03&end=2026-08-03");
 
-    expect(await screen.findByText("1 day of meals")).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Nothing to buy" });
+    expect(summary()).toMatch(/^For meals Aug 3 ·/);
   });
 
   it("reloads when the shopper changes the date range", async () => {
     const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
-    renderApp(WEEK);
-    await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1));
+    const { user } = renderApp(WEEK);
+    const dialog = await openDates(user);
 
     // A native date picker sets the value outright rather than typing into it.
-    fireEvent.change(screen.getByLabelText(/from/i), { target: { value: "2026-07-29" } });
+    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "2026-07-29" } });
     await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-29", "2026-08-02"]));
 
-    fireEvent.change(screen.getByLabelText(/to/i), { target: { value: "2026-07-31" } });
+    fireEvent.change(within(dialog).getByLabelText("To"), { target: { value: "2026-07-31" } });
     await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-29", "2026-07-31"]));
+
+    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(summary()).toContain("meals Jul 29 - 31");
+  });
+
+  it("moves the other end along when the dates would cross", async () => {
+    const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
+    const { user } = renderApp(WEEK);
+    const dialog = await openDates(user);
+
+    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "2026-08-10" } });
+
+    await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-08-10", "2026-08-16"]));
+  });
+
+  it("goes back to this week in one press", async () => {
+    const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
+    const { user } = renderApp("/groceries?start=2026-08-10&end=2026-08-16");
+    const dialog = await openDates(user);
+
+    await user.click(within(dialog).getByRole("button", { name: "This week" }));
+
+    await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-27", "2026-08-02"]));
   });
 
   it("ignores a half-cleared range instead of asking for an open-ended one", async () => {
     const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
-    renderApp(WEEK);
-    await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1));
+    const { user } = renderApp(WEEK);
+    const dialog = await openDates(user);
 
-    fireEvent.change(screen.getByLabelText(/from/i), { target: { value: "" } });
+    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "" } });
 
     expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1);
-    expect(screen.getByLabelText(/from/i)).toHaveValue("2026-07-27");
+    expect(within(dialog).getByLabelText("From")).toHaveValue("2026-07-27");
   });
 
   it("lists what to buy with the amounts each recipe needs", async () => {
@@ -142,11 +173,37 @@ describe("GroceryPage", () => {
     });
     renderApp(WEEK);
 
-    await screen.findByText("chicken thighs");
-    expect(screen.getByText("To buy")).toBeInTheDocument();
-    expect(screen.getByText("1 item")).toBeInTheDocument();
-    expect(row("chicken thighs")).toHaveTextContent("· 2 lb + 1½ lb");
-    expect(row("chicken thighs")).toHaveTextContent("for Curry, Tacos");
+    const chicken = await findLine("chicken thighs");
+    expect(screen.getByRole("region", { name: "To buy" })).toContainElement(chicken);
+    expect(summary()).toMatch(/^1 to buy · for meals/);
+    expect(chicken).toHaveTextContent("chicken thighs 2 lb + 1½ lb");
+    expect(chicken).toHaveTextContent("for Curry, Tacos");
+  });
+
+  it("names the first of many recipes, and the rest when asked", async () => {
+    const titles = ["Curry", "Tacos", "Soup"];
+    mockBackend({
+      "GET /api/grocery-list": groceryList({
+        items: [
+          groceryItem({
+            name: "limes",
+            uses: titles.map((recipe_title, i) => ({
+              recipe_id: i + 1,
+              recipe_title,
+              ingredient_id: i + 10,
+              quantity: 1,
+              unit: null,
+            })),
+          }),
+        ],
+      }),
+    });
+    const { user } = renderApp(WEEK);
+    expect(await findLine("limes")).toHaveTextContent("for Curry and 2 more");
+
+    await user.click(screen.getByRole("button", { name: "2 more for limes" }));
+
+    expect(recipeLinks("limes").map((a) => a.textContent)).toEqual(titles);
   });
 
   it("names a recipe once even when it uses the ingredient twice", async () => {
@@ -166,8 +223,8 @@ describe("GroceryPage", () => {
     });
     renderApp(WEEK);
 
-    await screen.findByText("olive oil");
-    expect(row("olive oil")).toHaveTextContent("for Curry");
+    await findLine("olive oil");
+    expect(line("olive oil")).toHaveTextContent("for Curry");
     // One link, naming both rows of that recipe: following it shows the cook
     // every line the merged amount was added up from.
     expect(recipeLinks("olive oil").map((a) => a.getAttribute("href"))).toEqual([
@@ -191,7 +248,7 @@ describe("GroceryPage", () => {
     });
     renderApp(WEEK);
 
-    await screen.findByText("chicken thighs");
+    await findLine("chicken thighs");
     expect(
       recipeLinks("chicken thighs").map((a) => [a.textContent, a.getAttribute("href")]),
     ).toEqual([
@@ -225,7 +282,7 @@ describe("GroceryPage", () => {
       "POST /api/grocery-list/mark": undefined,
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("chicken thighs");
+    await findLine("chicken thighs");
 
     await user.click(recipeLinks("chicken thighs")[0]);
 
@@ -237,7 +294,7 @@ describe("GroceryPage", () => {
     expect(backend.requestsTo("POST /api/grocery-list/mark")).toHaveLength(0);
   });
 
-  it("shows an unquantified item without a trailing separator", async () => {
+  it("shows an unquantified item as its name alone", async () => {
     mockBackend({
       "GET /api/grocery-list": groceryList({
         items: [groceryItem({ name: "salt", amounts: [], uses: [] })],
@@ -245,26 +302,39 @@ describe("GroceryPage", () => {
     });
     renderApp(WEEK);
 
-    await screen.findByText("salt");
-    expect(row("salt").querySelector(".item-name")!.textContent).toBe("salt");
+    expect((await findLine("salt")).querySelector("p")!.textContent).toBe("salt");
   });
 
-  it("keeps pantry restocking in its own section", async () => {
+  it("says which lines are staples that ran out", async () => {
     mockBackend({
       "GET /api/grocery-list": groceryList({
         items: [groceryItem({ name: "chicken thighs" })],
         pantry_restock: [
-          groceryItem({ name: "olive oil", amounts: [], from_pantry: true, pantry_item_id: 3 }),
+          groceryItem({
+            name: "olive oil",
+            amounts: [],
+            uses: [],
+            from_pantry: true,
+            pantry_item_id: 3,
+          }),
+          groceryItem({
+            name: "rice",
+            uses: [
+              { recipe_id: 1, recipe_title: "Biryani", ingredient_id: 30, quantity: 3, unit: "cup" },
+            ],
+            from_pantry: true,
+            pantry_item_id: 4,
+          }),
         ],
       }),
     });
     renderApp(WEEK);
 
-    await screen.findByText("olive oil");
-    const restock = screen.getByText("Restock pantry").closest<HTMLElement>("section")!;
-    expect(within(restock).getByText("olive oil")).toBeInTheDocument();
-    expect(within(restock).queryByText("chicken thighs")).not.toBeInTheDocument();
-    expect(row("olive oil")).toHaveTextContent("pantry");
+    // One list in one walk of the store, so each says for itself why it is there.
+    expect(await findLine("olive oil")).toHaveTextContent("Staple, out of stock");
+    expect(line("rice")).toHaveTextContent("Staple, for Biryani");
+    expect(line("chicken thighs")).not.toHaveTextContent(/staple/i);
+    expect(summary()).toMatch(/^3 to buy/);
   });
 
   it("shows what the pantry already covers instead of hiding it", async () => {
@@ -286,21 +356,26 @@ describe("GroceryPage", () => {
         ],
       }),
     });
-    renderApp(WEEK);
+    const { user } = renderApp(WEEK);
 
-    await screen.findByText("rice");
-    const stocked = screen.getByText("Already in your pantry").closest<HTMLElement>("details")!;
-    expect(within(stocked).getByText("1 item")).toBeInTheDocument();
+    const card = await screen.findByRole("region", { name: "Staples in stock, set aside" });
+    // Named without being asked, so one that has run low is noticed.
+    expect(card).toHaveTextContent("rice. Each has a Need it button if you run low.");
+
+    await user.click(within(card).getByRole("button", { name: "Show 1" }));
+
+    const rice = within(card).getByRole("listitem");
     // The amount is the point: it is what the decision to buy more rests on.
-    expect(row("rice")).toHaveTextContent("· 3 cups");
-    expect(row("rice")).toHaveTextContent("for Biryani");
-    // Not something to tick off - there is no trip for it.
-    expect(within(row("rice")).queryByRole("checkbox")).not.toBeInTheDocument();
-    const buy = screen.getByText("To buy").closest<HTMLElement>("section")!;
-    expect(within(buy).queryByText("rice")).not.toBeInTheDocument();
+    expect(rice).toHaveTextContent("rice 3 cups");
+    expect(rice).toHaveTextContent("for Biryani");
+    // Not something to mark - there is no trip for it.
+    expect(screen.queryByRole("button", { name: "Have it: rice" })).not.toBeInTheDocument();
+
+    await user.click(within(card).getByRole("button", { name: "Hide them" }));
+    expect(within(card).queryByRole("listitem")).not.toBeInTheDocument();
   });
 
-  it("opens the pantry section when it is the only thing on the page", async () => {
+  it("opens the staples when they are the only thing on the page", async () => {
     mockBackend({
       "GET /api/grocery-list": groceryList({
         in_pantry: [groceryItem({ name: "rice", from_pantry: true, pantry_item_id: 7 })],
@@ -308,14 +383,12 @@ describe("GroceryPage", () => {
     });
     renderApp(WEEK);
 
-    await screen.findByText("rice");
-    expect(screen.getByText("Already in your pantry").closest("details")).toHaveAttribute(
-      "open",
-    );
-    expect(screen.queryByText("Nothing to buy")).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Need it: rice" })).toBeInTheDocument();
+    expect(screen.getByText("Nothing to buy: the staples in stock cover it.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Nothing to buy" })).not.toBeInTheDocument();
   });
 
-  it("moves a stocked item onto the list when asked to buy it anyway", async () => {
+  it("moves a staple onto the list when it is needed", async () => {
     let inStock = true;
     const backend = mockBackend({
       "GET /api/grocery-list": () => {
@@ -335,19 +408,17 @@ describe("GroceryPage", () => {
       },
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("rice");
-
-    await user.click(screen.getByRole("button", { name: "Buy anyway" }));
+    await user.click(await screen.findByRole("button", { name: "Need it: rice" }));
 
     await waitFor(() =>
       expect(backend.requestsTo("PUT /api/pantry/7")[0].body).toEqual({ in_stock: false }),
     );
     // It comes back as a normal line to buy.
     await waitFor(() => expect(haveIt("rice")).toBeInTheDocument());
-    expect(screen.queryByRole("button", { name: "Buy anyway" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Need it: rice" })).not.toBeInTheDocument();
   });
 
-  it("reports a failure to move a stocked item onto the list", async () => {
+  it("reports a failure to move a staple onto the list", async () => {
     mockBackend({
       "GET /api/grocery-list": groceryList({
         in_pantry: [groceryItem({ name: "rice", from_pantry: true, pantry_item_id: 7 })],
@@ -355,13 +426,11 @@ describe("GroceryPage", () => {
       "PUT /api/pantry/7": new HttpError(503, "Server is restarting"),
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("rice");
-
-    await user.click(screen.getByRole("button", { name: "Buy anyway" }));
+    await user.click(await screen.findByRole("button", { name: "Need it: rice" }));
 
     expect(await screen.findByText("Server is restarting")).toBeInTheDocument();
     // Still where it was, rather than looking like it moved.
-    expect(screen.getByRole("button", { name: "Buy anyway" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Need it: rice" })).toBeInTheDocument();
   });
 
   it("starts a new trip, clearing every mark, and reloads", async () => {
@@ -372,12 +441,33 @@ describe("GroceryPage", () => {
     const { user } = renderApp(WEEK);
     await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1));
 
-    await user.click(screen.getByRole("button", { name: "Start a new trip" }));
+    await user.click(screen.getByRole("button", { name: "Start a new trip (clears Have it)" }));
+    const dialog = await screen.findByRole("dialog", { name: "Start a new trip?" });
+    // It cannot be taken back, so it is asked first.
+    expect(backend.requestsTo("POST /api/grocery-list/new-trip")).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: "Start a new trip" }));
 
     await waitFor(() =>
       expect(backend.requestsTo("POST /api/grocery-list/new-trip")).toHaveLength(1),
     );
     await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2));
+  });
+
+  it("starts no new trip when that is thought better of", async () => {
+    const backend = mockBackend({
+      "GET /api/grocery-list": groceryList({ items: [groceryItem()] }),
+      "POST /api/grocery-list/new-trip": undefined,
+    });
+    const { user } = renderApp(WEEK);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Start a new trip (clears Have it)" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Start a new trip?" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(backend.requestsTo("POST /api/grocery-list/new-trip")).toHaveLength(0);
   });
 
   it("marks a line as already at home at once, then tells the server", async () => {
@@ -392,17 +482,46 @@ describe("GroceryPage", () => {
         new Promise<undefined>((r) => (release = () => r(undefined))),
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("avocados");
+    await findLine("avocados");
 
     await user.click(haveIt("avocados"));
 
-    expect(row("avocados")).toHaveClass("have");
-    expect(within(row("avocados")).getByText("have it")).toBeInTheDocument();
+    expect(haveIt("avocados")).toHaveAttribute("aria-pressed", "true");
     expect(backend.requestsTo("POST /api/grocery-list/mark")[0].body).toEqual({
       key: "avocado",
       status: "have",
     });
     release();
+  });
+
+  it("says what was marked, and takes it back from there", async () => {
+    const backend = mockBackend({
+      "GET /api/grocery-list": groceryList({
+        items: [groceryItem({ key: "avocado", name: "avocados" })],
+      }),
+      "POST /api/grocery-list/mark": undefined,
+    });
+    const { user } = renderApp(WEEK);
+    await findLine("avocados");
+
+    await user.click(haveIt("avocados"));
+    const said = screen.getByText("Marked avocados Have it");
+    // Read out, so it is in a live region.
+    expect(said.closest('[role="status"]')).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+
+    expect(screen.queryByText("Marked avocados Have it")).not.toBeInTheDocument();
+    expect(haveIt("avocados")).toHaveAttribute("aria-pressed", "false");
+    // Undo went with its message; the focus goes to the line it was about.
+    expect(haveIt("avocados")).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        backend.requestsTo("POST /api/grocery-list/mark").map((r) => r.body),
+      ).toEqual([
+        { key: "avocado", status: "have" },
+        { key: "avocado", status: "to_buy" },
+      ]),
+    );
   });
 
   it("can take an at-home mark back", async () => {
@@ -413,9 +532,9 @@ describe("GroceryPage", () => {
       "POST /api/grocery-list/mark": undefined,
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("avocados");
+    await findLine("avocados");
 
-    await user.click(screen.getByRole("button", { name: "avocados: need it after all" }));
+    await user.click(haveIt("avocados"));
 
     await waitFor(() =>
       expect(backend.requestsTo("POST /api/grocery-list/mark")[0].body).toEqual({
@@ -437,9 +556,8 @@ describe("GroceryPage", () => {
     });
     renderApp(WEEK);
 
-    const heading = await screen.findByRole("heading", { name: /to buy/i });
-    expect(heading).toHaveTextContent("2 items");
-    expect(heading).toHaveTextContent("1 you have");
+    await findLine("limes");
+    expect(summary()).toMatch(/^2 to buy, 1 marked Have it · for meals/);
   });
 
   it("explains an empty list rather than showing a bare page", async () => {
@@ -447,11 +565,10 @@ describe("GroceryPage", () => {
     renderApp(WEEK);
 
     expect(await screen.findByRole("heading", { name: "Nothing to buy" })).toBeInTheDocument();
-    // Staples are marked out of stock under Ingredients now, not in a pantry.
-    const note = screen.getByText(/mark a staple out of stock under/);
+    const note = screen.getByText(/set a staple out of stock under/);
     expect(within(note).getByRole("link", { name: "Ingredients" })).toHaveAttribute(
       "href",
-      "/ingredients?view=staples",
+      "/ingredients",
     );
   });
 
@@ -479,7 +596,7 @@ describe("GroceryPage", () => {
 
     await user.click(screen.getByRole("button", { name: /try again/i }));
 
-    expect(await screen.findByText("chicken thighs")).toBeInTheDocument();
+    expect(await findLine("chicken thighs")).toBeInTheDocument();
     expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2);
   });
 
@@ -493,11 +610,11 @@ describe("GroceryPage", () => {
       "POST /api/grocery-list/mark": new HttpError(503, "Server is restarting"),
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("chicken thighs");
+    await findLine("chicken thighs");
 
     await user.click(haveIt("chicken thighs"));
 
-    expect(row("chicken thighs")).toHaveClass("have");
+    expect(haveIt("chicken thighs")).toHaveAttribute("aria-pressed", "true");
     expect(await screen.findByText(/1 mark not saved yet/)).toBeInTheDocument();
   });
 
@@ -516,7 +633,7 @@ describe("GroceryPage", () => {
       },
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("chicken thighs");
+    await findLine("chicken thighs");
     await user.click(haveIt("chicken thighs"));
     await screen.findByText(/1 mark not saved yet/);
 
@@ -526,7 +643,7 @@ describe("GroceryPage", () => {
     await waitFor(() =>
       expect(screen.queryByText(/not saved yet/)).not.toBeInTheDocument(),
     );
-    expect(row("chicken thighs")).toHaveClass("have");
+    expect(haveIt("chicken thighs")).toHaveAttribute("aria-pressed", "true");
     expect(backend.requestsTo("POST /api/grocery-list/mark")).toHaveLength(2);
   });
 
@@ -546,14 +663,14 @@ describe("GroceryPage", () => {
           : undefined,
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("chicken thighs");
+    await findLine("chicken thighs");
 
     await user.click(haveIt("chicken thighs"));
     await screen.findByText(/1 mark not saved yet/);
     await user.click(haveIt("rice"));
 
     await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2));
-    expect(row("chicken thighs")).toHaveClass("have");
+    expect(haveIt("chicken thighs")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("keeps the list on screen when refreshing it fails", async () => {
@@ -566,14 +683,14 @@ describe("GroceryPage", () => {
       "POST /api/grocery-list/mark": undefined,
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("chicken thighs");
+    await findLine("chicken thighs");
 
     await user.click(haveIt("chicken thighs"));
 
     expect(
       await screen.findByText(/Showing the last version that loaded/),
     ).toBeInTheDocument();
-    expect(screen.getByText("chicken thighs")).toBeInTheDocument();
+    expect(line("chicken thighs")).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't load your grocery list/)).not.toBeInTheDocument();
   });
 
@@ -585,11 +702,116 @@ describe("GroceryPage", () => {
       "POST /api/grocery-list/new-trip": new HttpError(503, "Server is restarting"),
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("chicken thighs");
+    await findLine("chicken thighs");
 
-    await user.click(screen.getByRole("button", { name: "Start a new trip" }));
+    await user.click(screen.getByRole("button", { name: "Start a new trip (clears Have it)" }));
+    await user.click(await screen.findByRole("button", { name: "Start a new trip" }));
 
     expect(await screen.findByText("Server is restarting")).toBeInTheDocument();
-    expect(screen.getByText("chicken thighs")).toBeInTheDocument();
+    expect(line("chicken thighs")).toBeInTheDocument();
+  });
+});
+
+const priced = (name: string, aisle: string, status: GroceryStatus = "to_buy") =>
+  groceryItem({ key: name, name, status, price: itemPrice({ description: `Kroger ${name}`, aisle }) });
+
+describe("the list on a phone", () => {
+  beforeEach(() => setViewportWidth(390));
+
+  const onThePhone = (lastSent: string | null = null, items = [
+    priced("apples", "PRODUCE", "have"),
+    priced("limes", "PRODUCE TABLE 6"),
+    priced("rice", "AISLE 4"),
+  ]) =>
+    pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({
+        items,
+        pricing: { store: STORE, total: 4, saved: 0, priced: 2, total_lines: 2 },
+      }),
+      "GET /api/cart/status": cartStatus({
+        connected: true,
+        last_sent_at: lastSent,
+        list_sent_at: lastSent,
+      }),
+      "POST /api/grocery-list/mark": undefined,
+    });
+
+  it("says how much is left and how far along that is", async () => {
+    onThePhone();
+    renderApp(WEEK);
+    await findLine("limes");
+
+    expect(screen.getByText("2 left to buy").parentElement).toHaveTextContent(
+      /^2 left to buy · 1 of 3 lines marked Have it$/,
+    );
+    const progress = screen.getByRole("progressbar", { name: "Marked Have it" });
+    expect(progress).toHaveAttribute("aria-valuenow", "1");
+    expect(progress).toHaveAttribute("aria-valuemax", "3");
+    // And what is left in each stretch of the store.
+    const produce = (await screen.findByRole("heading", { name: "Produce" })).parentElement!;
+    expect(produce).toHaveTextContent("1 left");
+  });
+
+  it("names the days only when they are not this week's", async () => {
+    onThePhone();
+    const { unmount } = renderApp(WEEK);
+    await findLine("limes");
+    expect(screen.queryByText(/^For meals/)).not.toBeInTheDocument();
+    unmount();
+
+    renderApp("/groceries?start=2026-08-03&end=2026-08-09");
+    await findLine("limes");
+    expect(screen.getByText("For meals Aug 3 - 9")).toBeInTheDocument();
+  });
+
+  it("says the list already went to Kroger while something is left to buy", async () => {
+    onThePhone("2026-07-27T17:00:00");
+    const { unmount } = renderApp(WEEK);
+    expect(await screen.findByText(/^Sent to your Kroger cart Mon Jul 27\./)).toHaveTextContent(
+      "Mark each line Have it as it goes in your basket.",
+    );
+    unmount();
+
+    onThePhone("2026-07-27T17:00:00", [priced("apples", "PRODUCE", "have")]);
+    renderApp(WEEK);
+    await findLine("apples");
+    expect(screen.queryByText(/Sent to your Kroger cart/)).not.toBeInTheDocument();
+  });
+
+  it("puts the list's tools behind one button", async () => {
+    onThePhone();
+    const { user } = renderApp(WEEK);
+    await screen.findByRole("heading", { name: "Aisle 4" });
+
+    await user.click(screen.getByRole("button", { name: "List tools" }));
+    const names = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
+    expect(names).toEqual([
+      "Review and send to cart",
+      "Sort A to Z",
+      "Change dates",
+      "Find cheaper products",
+      "Paste a list for the cart",
+      "Start a new trip (clears Have it)",
+    ]);
+
+    await user.click(screen.getByRole("menuitem", { name: "Sort A to Z" }));
+    expect(screen.queryByRole("heading", { name: "Aisle 4" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "List tools" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Change dates" }));
+    expect(await screen.findByRole("dialog", { name: "Change dates" })).toBeInTheDocument();
+  });
+
+  it("names the product on one line with its price, and opens the choice of it", async () => {
+    onThePhone();
+    const { user } = renderApp(WEEK);
+
+    const product = await screen.findByRole("button", {
+      name: "rice: Kroger rice. Choose a different product",
+    });
+    expect(product).toHaveTextContent(/^Kroger rice, .+ · \$/);
+    await user.click(product);
+    expect(await screen.findByRole("dialog", { name: "Product for “rice”" })).toBeInTheDocument();
   });
 });

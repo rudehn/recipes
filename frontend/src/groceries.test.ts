@@ -93,8 +93,8 @@ describe("coverage", () => {
   });
 
   it("says all of them when it is all of them", () => {
-    expect(coverage(pricing(26, 26), [])).toBe("All 26 products priced");
-    expect(coverage(pricing(1, 1), [])).toBe("1 product priced");
+    expect(coverage(pricing(26, 26), [])).toBe(`All 26 products priced at ${riverside.name}`);
+    expect(coverage(pricing(1, 1), [])).toBe(`1 product priced at ${riverside.name}`);
   });
 
   it("splits the shortfall by its cause", () => {
@@ -104,13 +104,13 @@ describe("coverage", () => {
       at("onion", "PRODUCE"),
     ];
     expect(coverage(pricing(2, 3), lines)).toBe(
-      "2 of 3 products priced, 1 with no match, 1 needs a look",
+      `2 of 3 products priced at ${riverside.name}, 1 with no match, 1 needs a look`,
     );
   });
 
   it("does not count a marked line's problem, since it is not being bought", () => {
     const lines = [at("saffron", null, { issue: "no_match", status: "have" })];
-    expect(coverage(pricing(2, 2), lines)).toBe("All 2 products priced");
+    expect(coverage(pricing(2, 2), lines)).toBe(`All 2 products priced at ${riverside.name}`);
   });
 });
 
@@ -150,6 +150,9 @@ describe("problem", () => {
       detail: "1 head against a 1 ct product, priced as 1.",
       fix: "product",
     });
+    expect(of("unsized", { price: itemPrice({ size: "1 package" }) })!.detail).toBe(
+      "1 head against 1 package, priced as 1.",
+    );
     expect(of("unsized", { price: itemPrice({ size: "" }) })!.detail).toBe(
       "The amount can't be set against the package, priced as 1.",
     );

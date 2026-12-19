@@ -12,6 +12,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { groceryItem, groceryList, pricedBackend } from "../test/fixtures";
+import { findLine, haveIt, line } from "../test/groceries";
 import { renderApp } from "../test/render";
 
 const NOW = new Date(2026, 6, 29, 12, 0);
@@ -99,11 +100,19 @@ const ALTERNATIVES = [
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(NOW);
+  localStorage.clear();
 });
 
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/** The card beside the list with what it all comes to. */
+const estimate = () => screen.findByRole("region", { name: "Estimate" });
+
+/** The dialog a line's product is chosen in. */
+const picker = (name: string) =>
+  screen.findByRole("dialog", { name: `Product for “${name}”` });
 
 function withList(list: unknown) {
   return pricedBackend({
@@ -123,10 +132,13 @@ describe("grocery list pricing", () => {
 
     renderApp(WEEK);
 
-    expect(await screen.findByText("est. $5.58")).toBeInTheDocument();
-    expect(screen.getByText(/2 of 3 priced/)).toBeInTheDocument();
-    expect(screen.getByText(/1 not matched/)).toBeInTheDocument();
-    expect(screen.getByText(STORE.name)).toBeInTheDocument();
+    const card = await estimate();
+    expect(await within(card).findByText("$5.58")).toBeInTheDocument();
+    expect(card).toHaveTextContent(`2 of 3 products priced at ${STORE.name}, 1 with no match`);
+    expect(within(card).getByRole("link", { name: "Change store" })).toHaveAttribute(
+      "href",
+      "/settings",
+    );
   });
 
   it("puts the price and Kroger's own product name on each line", async () => {
@@ -134,12 +146,12 @@ describe("grocery list pricing", () => {
 
     renderApp(WEEK);
 
-    const row = (await screen.findByText("flour")).closest(".grocery-item")!;
-    expect(within(row as HTMLElement).getByText("$2.59")).toBeInTheDocument();
     // Shown exactly as Kroger returns it, never reworded.
-    expect(
-      within(row as HTMLElement).getByText(/Kroger® All Purpose Flour · 5 lb/),
-    ).toBeInTheDocument();
+    const product = await screen.findByRole("button", {
+      name: "flour: Kroger® All Purpose Flour. Choose a different product",
+    });
+    expect(product).toHaveTextContent("Kroger® All Purpose Flour5 lb · $2.59");
+    expect(within(line("flour")).getAllByText("$2.59")).toHaveLength(2);
   });
 
   it("shows the sale price against the regular one", async () => {
@@ -147,9 +159,10 @@ describe("grocery list pricing", () => {
 
     renderApp(WEEK);
 
-    const row = (await screen.findByText("sugar")).closest(".grocery-item")!;
-    expect(within(row as HTMLElement).getByText("$3.99").tagName).toBe("S");
-    expect(within(row as HTMLElement).getByText("$2.99")).toBeInTheDocument();
+    const product = await screen.findByRole("button", { name: /^sugar: Kroger/ });
+    // Said as well as struck through, which is not read out.
+    expect(within(product).getByText("$3.99").closest("s")).toHaveTextContent("was $3.99");
+    expect(within(product).getByText("$2.99")).toBeInTheDocument();
   });
 
   it("costs a weight-sold item at its rate, keeping Kroger's price beside it", async () => {
@@ -184,11 +197,11 @@ describe("grocery list pricing", () => {
 
     renderApp(WEEK);
 
-    const row = (await screen.findByText("chicken thighs")).closest(".grocery-item")!;
-    expect(within(row as HTMLElement).getByText("$13.47")).toBeInTheDocument();
-    expect(
-      within(row as HTMLElement).getByText(/Perdue® Fresh Boneless Skinless Chicken Thighs · \$4\.49 \/ 1 lb/),
-    ).toBeInTheDocument();
+    const product = await screen.findByRole("button", { name: /^chicken thighs: Perdue/ });
+    expect(product).toHaveTextContent(
+      "Perdue® Fresh Boneless Skinless Chicken Thighs1 lb · $4.49",
+    );
+    expect(within(line("chicken thighs")).getByText("$13.47")).toBeInTheDocument();
   });
 
   it("leaves an unmatched line with no price rather than a zero", async () => {
@@ -201,11 +214,11 @@ describe("grocery list pricing", () => {
 
     renderApp(WEEK);
 
-    const row = (await screen.findByText("saffron")).closest(".grocery-item")!;
-    expect(within(row as HTMLElement).queryByText(/\$/)).not.toBeInTheDocument();
+    const row = await findLine("saffron");
+    expect(within(row).queryByText(/\$/)).not.toBeInTheDocument();
   });
 
-  it("offers alternatives when the price is tapped, and pins the one chosen", async () => {
+  it("offers alternatives when the product is tapped, and pins the one chosen", async () => {
     const backend = pricedBackend({
       "GET /api/pricing/status": { enabled: true, store: STORE },
       "GET /api/grocery-list": groceryList({
@@ -219,12 +232,14 @@ describe("grocery list pricing", () => {
     const { user } = renderApp(WEEK);
 
     // Nothing is fetched until asked for: the panel costs a search.
-    await screen.findByText("onion");
+    const product = await screen.findByRole("button", {
+      name: "onion: Green Onions. Choose a different product",
+    });
     expect(backend.requestsTo("GET /api/pricing/alternatives")).toHaveLength(0);
 
-    await user.click(screen.getByRole("button", { name: /Choose a different product/ }));
+    await user.click(product);
 
-    const panel = await screen.findByRole("group", { name: "Products for onion" });
+    const panel = await picker("onion");
     await user.click(within(panel).getByRole("button", { name: /Jumbo Yellow Onions/ }));
 
     await waitFor(() =>
@@ -250,11 +265,11 @@ describe("grocery list pricing", () => {
     });
 
     const { user } = renderApp(WEEK);
-    await screen.findByText("onion");
-    await user.click(screen.getByRole("button", { name: /Choose a different product/ }));
-    const panel = await screen.findByRole("group", { name: "Products for onion" });
+    await findLine("onion");
+    await user.click(await screen.findByRole("button", { name: /Choose a different product/ }));
+    const panel = await picker("onion");
 
-    const field = within(panel).getByRole("textbox", { name: "Search products for onion" });
+    const field = within(panel).getByRole("textbox", { name: "Search products" });
     expect(field).toHaveValue("onion");
     await user.clear(field);
     await user.type(field, "sweet onion");
@@ -266,10 +281,7 @@ describe("grocery list pricing", () => {
     );
     // Still pinned under the ingredient, whatever was typed.
     await user.click(
-      within(await screen.findByRole("group", { name: "Products for onion" })).getByRole(
-        "button",
-        { name: /Jumbo Yellow Onions/ },
-      ),
+      within(await picker("onion")).getByRole("button", { name: /Jumbo Yellow Onions/ }),
     );
     await waitFor(() => expect(backend.requestsTo("PUT /api/pricing/match")).toHaveLength(1));
     expect(backend.requestsTo("PUT /api/pricing/match")[0].body).toEqual({
@@ -294,7 +306,7 @@ describe("grocery list pricing", () => {
     );
 
     // Scoped to the panel: the toggle's own label names the product too.
-    const panel = await screen.findByRole("group", { name: "Products for onion" });
+    const panel = await picker("onion");
     expect(within(panel).getByRole("button", { name: /Green Onions/ })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -327,7 +339,7 @@ describe("grocery list pricing", () => {
       await screen.findByRole("button", { name: /Choose a different product/ }),
     );
 
-    const panel = await screen.findByRole("group", { name: "Products for onion" });
+    const panel = await picker("onion");
     expect(within(panel).getByRole("button", { name: /Green Onions/ })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -348,10 +360,10 @@ describe("grocery list pricing", () => {
 
     // The affordance is there precisely because the automatic pass failed.
     const toggle = await screen.findByRole("button", { name: /not priced/ });
-    expect(within(toggle).getByText("no match")).toBeInTheDocument();
+    expect(within(line("saffron")).getByText("No match")).toBeInTheDocument();
 
     await user.click(toggle);
-    const panel = await screen.findByRole("group", { name: "Products for saffron" });
+    const panel = await picker("saffron");
     expect(within(panel).getByRole("button", { name: /Green Onions/ })).toBeInTheDocument();
   });
 
@@ -368,7 +380,7 @@ describe("grocery list pricing", () => {
 
     const { user } = renderApp(WEEK);
     await user.click(await screen.findByRole("button", { name: /not priced/ }));
-    const panel = await screen.findByRole("group", { name: "Products for saffron" });
+    const panel = await picker("saffron");
     await user.click(within(panel).getByRole("button", { name: /Don.t price this/ }));
 
     await waitFor(() =>
@@ -387,7 +399,7 @@ describe("grocery list pricing", () => {
 
     renderApp(WEEK);
 
-    await screen.findByText("saffron");
+    await findLine("saffron");
     expect(screen.queryByRole("button", { name: /Choose a product/ })).not.toBeInTheDocument();
   });
 
@@ -397,7 +409,7 @@ describe("grocery list pricing", () => {
     renderApp(WEEK);
 
     expect(await screen.findByText("saffron")).toBeInTheDocument();
-    expect(screen.queryByText(/est\. \$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Estimate" })).not.toBeInTheDocument();
     expect(screen.queryByText(/priced/)).not.toBeInTheDocument();
   });
 
@@ -411,11 +423,11 @@ describe("grocery list pricing", () => {
       "GET /api/pricing/alternatives": ALTERNATIVES,
     });
     const { user } = renderApp(WEEK);
-    await screen.findByText("onion");
+    await findLine("onion");
 
-    await user.click(screen.getByRole("button", { name: /Choose a different product/ }));
+    await user.click(await screen.findByRole("button", { name: /Choose a different product/ }));
 
-    const panel = await screen.findByRole("group", { name: "Products for onion" });
+    const panel = await picker("onion");
     expect(within(panel).getByRole("link", { name: "Open onion’s page" })).toHaveAttribute(
       "href",
       `/ingredients/${onion.key}`,
@@ -434,25 +446,25 @@ describe("remembered picks", () => {
   it("says when the product was the shopper's own choice, and that nothing is left to do", async () => {
     // The choice is remembered either way. A remembered choice nobody can
     // see is indistinguishable from a guess - and a "your pick" tag read as
-    // a job still to do in the Kroger app, so the mark explains itself.
+    // a job still to do in the Kroger app, so where it is chosen explains it.
     pricedBackend({
       "GET /api/pricing/status": { enabled: true, store: STORE },
       "GET /api/grocery-list": groceryList({
         items: [handPicked, flour],
         pricing: { store: STORE, total: 3.88, saved: 0, priced: 2, total_lines: 2 },
       }),
+      "GET /api/pricing/alternatives": ALTERNATIVES,
     });
 
     const { user } = renderApp(WEEK);
-    await screen.findByText("onion");
+    await user.click(
+      await screen.findByRole("button", {
+        name: "onion: Jumbo Yellow Onions, your pick. Choose a different product",
+      }),
+    );
 
-    expect(screen.queryByText("your pick")).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "flour: about your choice" }),
-    ).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "onion: about your choice" }));
-    expect(screen.getByRole("note")).toHaveTextContent(
-      /You chose this product.*nothing to change in the Kroger app/,
+    expect(await picker("onion")).toHaveTextContent(
+      "You chose this product. The estimate uses it, and the cart review sends it.",
     );
   });
 
@@ -462,43 +474,28 @@ describe("remembered picks", () => {
       "GET /api/grocery-list": groceryList({
         items: [
           groceryItem({ ...saffron, hand_picked: true, issue: null }),
-          groceryItem({ name: "bay leaf", issue: "no_match" }),
+          groceryItem({ key: "bay-leaf", name: "bay leaf", issue: "no_match" }),
         ],
         pricing: { store: STORE, total: 0, saved: 0, priced: 0, total_lines: 2 },
       }),
+      "GET /api/pricing/alternatives": ALTERNATIVES,
     });
 
     const { user } = renderApp(WEEK);
 
-    const saffronRow = (await screen.findByText("saffron")).closest(".grocery-item")!;
-    expect(within(saffronRow as HTMLElement).getByText("not priced")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "saffron: about your choice" }));
-    expect(screen.getByRole("note")).toHaveTextContent(/You chose not to price this/);
-    const bayRow = screen.getByText("bay leaf").closest(".grocery-item")!;
-    expect(within(bayRow as HTMLElement).getByText("no match")).toBeInTheDocument();
+    const own = await screen.findByRole("button", {
+      name: "saffron: not priced, your choice. Choose a product",
+    });
+    expect(own).toHaveTextContent("Not priced, by you");
+    expect(within(line("bay leaf")).getByText("No match")).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "bay leaf: about your choice" }),
-    ).not.toBeInTheDocument();
-  });
+      screen.getByRole("button", { name: "bay leaf: not priced. Choose a product" }),
+    ).toHaveTextContent("Choose a product");
 
-  it("goes back to the automatic pick from the mark", async () => {
-    const backend = pricedBackend({
-      "GET /api/pricing/status": { enabled: true, store: STORE },
-      "GET /api/grocery-list": groceryList({
-        items: [handPicked],
-        pricing: { store: STORE, total: 1.19, saved: 0, priced: 1, total_lines: 1 },
-      }),
-      "DELETE /api/pricing/match": undefined,
-    });
-
-    const { user } = renderApp(WEEK);
-    await user.click(await screen.findByRole("button", { name: "onion: about your choice" }));
-    await user.click(
-      within(screen.getByRole("note")).getByRole("button", { name: "Back to the automatic pick" }),
+    await user.click(own);
+    expect(await picker("saffron")).toHaveTextContent(
+      "You chose not to price this. It is left out of the estimate and the cart.",
     );
-
-    await waitFor(() => expect(backend.requestsTo("DELETE /api/pricing/match")).toHaveLength(1));
-    expect(backend.requestsTo("DELETE /api/pricing/match")[0].searchParams.get("key")).toBe("onion");
   });
 
   it("offers a way back to the automatic pick, and only on a hand-picked line", async () => {
@@ -513,16 +510,18 @@ describe("remembered picks", () => {
     });
 
     const { user } = renderApp(WEEK);
-    await screen.findByText("onion");
+    await findLine("onion");
 
     await user.click(screen.getByRole("button", { name: /^flour: .*Choose a different product/ }));
-    const flourPanel = await screen.findByRole("group", { name: "Products for flour" });
+    const flourPanel = await picker("flour");
     expect(
       within(flourPanel).queryByRole("button", { name: /back to the automatic pick/i }),
     ).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: /^onion: .*Choose a different product/ }));
-    const onionPanel = await screen.findByRole("group", { name: "Products for onion" });
+    const onionPanel = await picker("onion");
     await user.click(
       within(onionPanel).getByRole("button", { name: /back to the automatic pick/i }),
     );
@@ -556,7 +555,7 @@ describe("remembered picks", () => {
 
     renderApp(WEEK);
 
-    await screen.findByText("sugar");
+    await findLine("sugar");
     expect(screen.queryByText(/^On sale/)).not.toBeInTheDocument();
   });
 
@@ -570,10 +569,11 @@ describe("remembered picks", () => {
 
     renderApp(WEEK);
 
-    const row = (await screen.findByText("flour")).closest(".grocery-item")!;
-    expect(within(row as HTMLElement).getByText("out of stock today")).toBeInTheDocument();
+    const other = await screen.findByRole("button", { name: "See other products for flour" });
+    expect(line("flour")).toHaveTextContent("Out of stockat this store today.");
     // Still priced: it is the right product, just not on the shelf this morning.
-    expect(within(row as HTMLElement).getByText("$2.59")).toBeInTheDocument();
+    expect(within(line("flour")).getAllByText("$2.59")).toHaveLength(2);
+    expect(other).toBeInTheDocument();
   });
 });
 
@@ -590,39 +590,51 @@ describe("walking the store", () => {
   });
   const salt = groceryItem({ key: "salt", name: "salt" });
 
-  function rowNames(): string[] {
-    return [...document.querySelectorAll(".grocery-item .name")].map((n) => n.textContent ?? "");
-  }
+  const names = () =>
+    screen
+      .getAllByRole("button", { name: /^Have it: / })
+      .map((button) => button.getAttribute("aria-label")!.replace("Have it: ", ""));
 
-  it("orders by name until asked, then by aisle with the aisles named", async () => {
-    // Numbered aisles first and in order, departments after, and lines with
-    // no aisle last under a heading that says so.
+  it("is in the order the store is walked, until asked for A to Z", async () => {
+    // The edge first, then the aisles in order, and last the lines with no
+    // aisle, under a heading that says so.
     withList(groceryList({ items: [meat, salt, bread, flour] }));
-    const { user } = renderApp(WEEK);
-    await screen.findByText("flour");
+    const { user, unmount } = renderApp(WEEK);
+    await screen.findByRole("heading", { name: "Meat" });
 
-    expect(screen.queryByText("MEAT")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "By aisle" }));
+    expect(names()).toEqual(["chicken", "bread flour", "flour", "salt"]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Meat",
+      "Aisle 3",
+      "Aisle 18",
+      "Kroger gives no aisle",
+    ]);
+    expect(screen.getByRole("heading", { name: "Meat" }).parentElement).toHaveTextContent("1 line");
 
-    expect(rowNames()).toEqual(["bread flour", "flour", "chicken", "salt"]);
-    const heads = [...document.querySelectorAll(".aisle-head")].map((h) => h.textContent);
-    expect(heads).toEqual(["AISLE 3", "AISLE 18", "MEAT", "Elsewhere"]);
+    await user.click(screen.getByRole("button", { name: "A to Z" }));
+    expect(screen.queryByRole("heading", { name: "Meat" })).not.toBeInTheDocument();
+    expect(names()).toEqual(["bread flour", "chicken", "flour", "salt"]);
+    unmount();
 
-    await user.click(screen.getByRole("button", { name: "By name" }));
-    expect(screen.queryByText("MEAT")).not.toBeInTheDocument();
+    // A choice, so it is still made next time.
+    renderApp(WEEK);
+    expect(await screen.findByRole("button", { name: "A to Z" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("offers no ordering when no line has an aisle", async () => {
     withList(groceryList({ items: [salt] }));
     renderApp(WEEK);
 
-    await screen.findByText("salt");
+    await findLine("salt");
     expect(screen.queryByRole("button", { name: "By aisle" })).not.toBeInTheDocument();
   });
 
-  it("says why a number is doubtful, in the price column", async () => {
+  it("says why a number is doubtful, on the line", async () => {
     // Nine cups of corn against a 10 oz can cannot be sized, so the count
-    // is one by default; the column says so rather than showing a figure
+    // is one by default; the line says so rather than showing a figure
     // that reads as worked out.
     withList(
       groceryList({
@@ -641,15 +653,14 @@ describe("walking the store", () => {
 
     renderApp(WEEK);
 
-    const row = (await screen.findByText("corn")).closest(".grocery-item")!;
-    expect(
-      within(row as HTMLElement).getByText("can't size 9 cups against 10 oz"),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Fix the product for corn" }))
+      .toBeInTheDocument();
+    expect(line("corn")).toHaveTextContent("9 cups against a 10 oz product, priced as 1.");
   });
 
   it("points at the recipe line when the recipe is what is wrong", async () => {
     // The product is not the problem: the amount ended up in the name. The
-    // popover says so above the products and links to the row.
+    // line says so and links to the recipe's row.
     withList(
       groceryList({
         items: [
@@ -673,13 +684,11 @@ describe("walking the store", () => {
       }),
     );
 
-    const { user } = renderApp(WEEK);
-    const row = (await screen.findByText("1 avocado")).closest(".grocery-item")!;
-    expect(within(row as HTMLElement).getByText("amount is in the name")).toBeInTheDocument();
+    renderApp(WEEK);
+    const avocado = await findLine("1 avocado");
+    expect(within(avocado).getByText("Check the amount")).toBeInTheDocument();
 
-    await user.click(within(row as HTMLElement).getByRole("button", { name: /not priced/ }));
-
-    const fix = await screen.findByRole("link", { name: /fix the recipe line/ });
+    const fix = within(avocado).getByRole("link", { name: "Fix the recipe line for 1 avocado" });
     expect(fix).toHaveAttribute("href", expect.stringMatching(/^\/recipes\/15\?/));
   });
 
@@ -697,9 +706,12 @@ describe("walking the store", () => {
 
     renderApp(WEEK);
 
-    expect(await screen.findByText(/1 of 3 priced/)).toBeInTheDocument();
-    expect(screen.getByText(/1 not matched/)).toBeInTheDocument();
-    expect(screen.getByText(/1 need a look/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        `1 of 3 products priced at ${STORE.name}, 1 with no match, 1 needs a look`,
+        { exact: false },
+      ),
+    ).toBeInTheDocument();
   });
 
   it("shows the list before the prices arrive", async () => {
@@ -721,10 +733,73 @@ describe("walking the store", () => {
 
     renderApp(WEEK);
 
-    expect(await screen.findByText("flour")).toBeInTheDocument();
-    expect(screen.queryByText("est. $2.59")).not.toBeInTheDocument();
+    expect(await findLine("flour")).toBeInTheDocument();
+    const card = await estimate();
+    expect(card).toHaveTextContent("Looking up prices…");
     release();
-    expect(await screen.findByText("est. $2.59")).toBeInTheDocument();
+    expect(await within(card).findByText("$2.59")).toBeInTheDocument();
+  });
+
+  it("keeps a mark on its line when the prices land and the list is put in order", async () => {
+    // The list is A to Z until the aisles come with the prices, and may move
+    // under the thumb of someone who has just marked a line.
+    let release: () => void = () => {};
+    const backend = pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({
+        items: [meat, bread, flour].map((item) => ({ ...item, price: null })),
+      }),
+      "GET /api/grocery-list/prices": () =>
+        new Promise((r) => {
+          release = () =>
+            r({
+              pricing: null,
+              lines: [meat, bread, flour].map(({ key, price }) => ({
+                key,
+                price,
+                hand_picked: false,
+                issue: null,
+              })),
+            });
+        }),
+      // Never answered, so no reload can be what puts the mark right.
+      "POST /api/grocery-list/mark": () => new Promise(() => {}),
+    });
+    const { user } = renderApp(WEEK);
+    await findLine("flour");
+    await waitFor(() =>
+      expect(backend.requestsTo("GET /api/grocery-list/prices")).toHaveLength(1),
+    );
+    expect(names()).toEqual(["bread flour", "chicken", "flour"]);
+
+    await user.click(haveIt("chicken"));
+    release();
+
+    await screen.findByRole("heading", { name: "Meat" });
+    expect(names()).toEqual(["chicken", "bread flour", "flour"]);
+    expect(
+      names().filter((name) => haveIt(name).getAttribute("aria-pressed") === "true"),
+    ).toEqual(["chicken"]);
+    expect(backend.requestsTo("POST /api/grocery-list/mark")[0].body).toEqual({
+      key: "chicken",
+      status: "have",
+    });
+  });
+
+  it("claims no total when every line is marked Have it", async () => {
+    withList(
+      groceryList({
+        items: [{ ...flour, status: "have" }],
+        pricing: { store: STORE, total: 0, saved: 0, priced: 0, total_lines: 0 },
+      }),
+    );
+    renderApp(WEEK);
+
+    await screen.findByRole("button", { name: /^flour: Kroger/ });
+    expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
+    expect(screen.queryByText(/products? priced/)).not.toBeInTheDocument();
+    // Nor a price to pay on the line, only what a package costs.
+    expect(within(line("flour")).getAllByText("$2.59")).toHaveLength(1);
   });
 
   it("carries a recipe-side reason on the row when there is no store to price at", async () => {
@@ -737,8 +812,8 @@ describe("walking the store", () => {
 
     renderApp(WEEK);
 
-    const row = (await screen.findByText("lettuce")).closest(".grocery-item")!;
-    expect(within(row as HTMLElement).getByText("no amount")).toBeInTheDocument();
+    const row = await findLine("lettuce");
+    expect(within(row).getByText("No amount")).toBeInTheDocument();
   });
 });
 
@@ -788,6 +863,49 @@ describe("a cheaper product", () => {
     });
   });
 
+  it("is listed with every other one, to switch from there", async () => {
+    const backend = pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({
+        items: [flour, sugar],
+        pricing: { store: STORE, total: 5.58, saved: 1, priced: 2, total_lines: 2 },
+      }),
+      "GET /api/grocery-list/cheaper": [cheaperFlour],
+      "PUT /api/pricing/match": undefined,
+    });
+
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "Find cheaper products" }));
+    const dialog = await screen.findByRole("dialog", { name: "Cheaper products" });
+    expect(within(dialog).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(dialog).getByText("$1.69, saves $0.90")).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: "Switch flour to Gold Medal All Purpose Flour" }),
+    );
+
+    await waitFor(() => expect(backend.requestsTo("PUT /api/pricing/match")).toHaveLength(1));
+    expect(backend.requestsTo("PUT /api/pricing/match")[0].body).toEqual({
+      canonical_key: "all-purpose-flour",
+      product_id: "0009",
+    });
+  });
+
+  it("says when there is none", async () => {
+    pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({ items: [flour] }),
+      "GET /api/grocery-list/cheaper": [],
+    });
+
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "Find cheaper products" }));
+
+    expect(
+      await screen.findByText("Nothing on the list is cheaper in another brand or size."),
+    ).toBeInTheDocument();
+  });
+
   it("is not offered on a line already at home", async () => {
     pricedBackend({
       "GET /api/pricing/status": { enabled: true, store: STORE },
@@ -799,9 +917,9 @@ describe("a cheaper product", () => {
     });
 
     renderApp(WEEK);
-    await screen.findByText("flour");
+    await findLine("flour");
 
-    expect(screen.queryByRole("button", { name: /cheaper/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /flour: .* cheaper/ })).not.toBeInTheDocument();
   });
 });
 
@@ -819,15 +937,15 @@ describe("product pictures", () => {
     });
 
     renderApp(WEEK);
-    await screen.findByText("flour");
+    await findLine("flour");
 
-    const flourRow = screen.getByText("flour").closest<HTMLElement>(".grocery-item")!;
+    const flourRow = line("flour");
     expect(flourRow.querySelector("img.product-image")).toHaveAttribute(
       "src",
       "https://img.test/0001",
     );
     // No picture is no frame at all, not a broken one.
-    const sugarRow = screen.getByText("sugar").closest<HTMLElement>(".grocery-item")!;
+    const sugarRow = line("sugar");
     expect(sugarRow.querySelector("img")).toBeNull();
   });
 });

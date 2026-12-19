@@ -78,7 +78,8 @@ export function counts(lines: GroceryItem[]): { toBuy: number; have: number; tot
  * How much of the list the total covers, and why not all of it: a total that
  * quietly leaves lines out reads exactly like a whole one.
  */
-export function coverage({ priced, total_lines }: GroceryPricing, lines: GroceryItem[]): string {
+export function coverage(pricing: GroceryPricing, lines: GroceryItem[]): string {
+  const { priced, total_lines, store } = pricing;
   const products = total_lines === 1 ? "product" : "products";
   const head =
     priced < total_lines
@@ -92,7 +93,7 @@ export function coverage({ priced, total_lines }: GroceryPricing, lines: Grocery
     (i) => i !== null && i !== "no_match" && i !== "out_of_stock",
   ).length;
   return [
-    head,
+    `${head} at ${store.name}`,
     unmatched > 0 && `${unmatched} with no match`,
     look > 0 && `${look} ${look === 1 ? "needs" : "need"} a look`,
   ]
@@ -116,6 +117,9 @@ export function productLine({ description, size, aisle }: ItemPrice): string {
   const table = tableOf(aisle);
   return [size ? `${description}, ${size}` : description, table].filter(Boolean).join(" · ");
 }
+
+/** "a 1 ct product", but "1 package", which is already a thing to set against. */
+const against = (size: string) => (/package/i.test(size) ? size : `a ${size} product`);
 
 /** What is wrong with a line, and which of the two places puts it right. */
 export type Problem = { label: string; detail: string; fix: "product" | "recipe" };
@@ -144,7 +148,7 @@ export function problem(item: GroceryItem): Problem | null {
       label: "Can't size",
       detail:
         amount && price?.size
-          ? `${amount} against a ${price.size} product, priced as 1.`
+          ? `${amount} against ${against(price.size)}, priced as 1.`
           : "The amount can't be set against the package, priced as 1.",
       fix: "product",
     };
