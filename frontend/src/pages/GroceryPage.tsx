@@ -233,8 +233,9 @@ export default function GroceryPage() {
             </Button>
           }
         >
-          {trip.unsaved} mark{trip.unsaved === 1 ? "" : "s"} not saved yet. They are on this list
-          but not on your other devices.
+          {trip.unsaved === 1
+            ? "1 mark not saved yet. It is on this list but not on your other devices."
+            : `${trip.unsaved} marks not saved yet. They are on this list but not on your other devices.`}
         </Alert>
       )}
 
