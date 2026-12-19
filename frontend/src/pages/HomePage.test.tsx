@@ -257,7 +257,7 @@ describe("HomePage", () => {
   });
 
   describe("groceries", () => {
-    it("counts what is to buy, restocks included, with the estimate and what offers save", async () => {
+    it("counts what is to buy, restocks included, with the estimate and offers saved", async () => {
       backend({ "GET /api/grocery-list/prices": pricing() });
       renderApp("/");
 

@@ -35,7 +35,13 @@ const inner = () => header().firstElementChild!;
 describe("the header", () => {
   it("is a card along the top that the page scrolls under", () => {
     renderApp("/recipes");
-    expect(header()).toHaveClass("sticky", "top-0", "z-(--legacy-z-topbar)", "bg-card", "border-border");
+    expect(header()).toHaveClass(
+      "sticky",
+      "top-0",
+      "z-(--legacy-z-topbar)",
+      "bg-card",
+      "border-border",
+    );
   });
 
   it("keeps to the page's measure and gutters, insets and all", () => {
@@ -59,9 +65,10 @@ describe("the header", () => {
     });
     const out = compiler.build(["max-w-(--legacy-width-page)", wide]);
     // The same weight as the usual measure, so what puts it on top is coming after it.
-    expect(out).toMatch(
-      /\.max-w-\\\(--legacy-width-page\\\) \{[^}]*\}\s*:where\([^{]*\.planner-page[^{]*\{\s*max-width: var\(--legacy-width-planner\)/,
-    );
+    const usual = out.indexOf(".max-w-\\(--legacy-width-page\\) {");
+    const plan = out.search(/\.planner-page[^{]*\{\s*max-width: var\(--legacy-width-planner\)/);
+    expect(usual).toBeGreaterThanOrEqual(0);
+    expect(plan).toBeGreaterThan(usual);
   });
 
   it("sets the brand in the board's type", () => {

@@ -40,7 +40,10 @@ const loadStaples = (_day: string) => api.listPantry();
 const loadCost = async (recipeId: number | null) =>
   recipeId === null ? null : api.recipeCost(recipeId);
 
-/** A load's answer where not having one yet differs from having none: undefined until it settles. */
+/**
+ * A load's answer where not having one yet differs from having none: undefined until it
+ * settles.
+ */
 const settled = <T,>({ data, loading }: { data: T | null; loading: boolean }) =>
   data ?? (loading ? undefined : null);
 

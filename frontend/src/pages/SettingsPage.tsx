@@ -234,8 +234,8 @@ function StoreLines({ store }: { store: Store }) {
 const meals = (n: number) => `${n} meal${n === 1 ? "" : "s"}`;
 
 /**
- * The labels the planner puts on meals: renamed or deleted here, and made
- * from a meal's checklist in the planner.
+ * The labels the Plan puts on meals: renamed or deleted here, and made
+ * from a meal's checklist on the Plan.
  *
  * Deleting takes the label off every meal that has it, which nothing on the
  * screen shows, so the confirmation says how many that is.
@@ -297,7 +297,7 @@ function LabelsPanel() {
       <div className={CARD_COLUMN}>
         <p className="m-0 text-sm text-muted-foreground">
           Markers you put on planned meals, such as who a meal is for. Make one from a
-          meal&rsquo;s ⋯ menu in the planner.
+          meal&rsquo;s ⋯ menu on the plan.
         </p>
 
         {error && (

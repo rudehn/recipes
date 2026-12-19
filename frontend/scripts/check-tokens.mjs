@@ -89,7 +89,12 @@ for (const match of scannable.matchAll(DECL)) {
 // rules. A test's does not: it only repeats what a component says.
 const components = readdirSync(SRC, { recursive: true })
   .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
-  .map((name) => readFileSync(join(SRC, name), "utf8"));
+  // Comments are blanked: a token named only in a comment is not used.
+  .map((name) =>
+    readFileSync(join(SRC, name), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, blank)
+      .replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1"),
+  );
 const referenced = new Set(
   [source, ...components].flatMap((text) =>
     [...text.matchAll(/\(\s*(--[\w-]+)/g)].map((m) => m[1]),

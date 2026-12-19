@@ -20,7 +20,9 @@ export function HomeNotes({ out, look }: { out: string[]; look: string | null })
     >
       {out.length > 0 && (
         <p className={LINE}>
-          <span className="font-medium text-warning-text">Out at home, already on the list:</span>{" "}
+          <span className="font-medium text-warning-text">
+            Out at home, already on the list:
+          </span>{" "}
           {out.join(", ")}.
         </p>
       )}

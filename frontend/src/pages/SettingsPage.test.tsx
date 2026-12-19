@@ -472,6 +472,14 @@ describe("SettingsPage", () => {
       });
     }
 
+    it("points to the Plan screen by the name it has", async () => {
+      backendWithLabels();
+      renderApp("/settings");
+      await screen.findByRole("heading", { name: "Labels" });
+      expect(screen.getByText(/menu on the plan\./)).toBeInTheDocument();
+      expect(screen.queryByText(/planner/i)).not.toBeInTheDocument();
+    });
+
     it("comes first while pricing is off, and after it while it is on", async () => {
       // With pricing off, the labels are the one thing here to change.
       backendWithLabels();

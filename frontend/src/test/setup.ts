@@ -3,6 +3,10 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { afterEach } from "vitest";
 
+// A test file that asks for the node environment (see brandMetadata.test.ts) has none of
+// what jsdom needs filling in below.
+const HAS_DOM = typeof window !== "undefined";
+
 // Vitest runs without globals, so Testing Library's own auto-cleanup hook
 // never registers. Without this, mounted trees pile up across tests and
 // queries start matching elements from a previous test.
@@ -29,14 +33,14 @@ if (!URL.createObjectURL) {
 // that page could not be mounted with such a link at all. A no-op is the whole
 // of the contract here: tests assert that the right row was asked for, never
 // where it ended up on a screen jsdom does not have.
-if (!Element.prototype.scrollIntoView) {
+if (HAS_DOM && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = () => {};
 }
 
 // Nor pointer capture, which a row dragged by its handle takes so the drag
 // follows the pointer off the handle. Tests send every pointer event to the
 // handle themselves, which is all capture would have done.
-if (!Element.prototype.setPointerCapture) {
+if (HAS_DOM && !Element.prototype.setPointerCapture) {
   Element.prototype.setPointerCapture = () => {};
   Element.prototype.releasePointerCapture = () => {};
 }
@@ -45,7 +49,7 @@ if (!Element.prototype.setPointerCapture) {
 // Event and drops the modifier keys from its init: a drop with Alt held would
 // arrive without it. A drag event is a mouse event with a DataTransfer, and
 // Testing Library attaches the test's DataTransfer itself.
-if (typeof window.DragEvent !== "function") {
+if (HAS_DOM && typeof window.DragEvent !== "function") {
   Object.defineProperty(window, "DragEvent", {
     value: class DragEvent extends MouseEvent {},
     configurable: true,
