@@ -79,7 +79,6 @@
 
   /* ---------- Danger ---------- */
   --legacy-danger: #a03123;
-  --legacy-danger-ink: #8c2b1e;
   --legacy-danger-soft: #f8e4e0;
 
   /* The (!) on a line whose ingredient has a note: yellow, so it reads as
@@ -255,7 +254,6 @@
     --legacy-green-soft: #253020;
 
     --legacy-danger: #f09c88;
-    --legacy-danger-ink: #f6b8a7;
     --legacy-danger-soft: #3a1e18;
 
     /* Yellow already stands out from a dark page, so the ring matches the fill. */
