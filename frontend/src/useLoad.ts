@@ -40,7 +40,20 @@ export interface Load<T> {
   /** Message from the failed load, or null when the last attempt succeeded. */
   error: string | null;
   loading: boolean;
+  /**
+   * The `load` that last settled, either way: whose `error` this is. Behind the
+   * one passed in from the render that changes it until its answer arrives.
+   */
+  settledBy: (() => Promise<T>) | null;
   reload: () => void;
+}
+
+export interface LoadOptions {
+  /**
+   * Whether a failed load tries again by itself when the app comes back. Off
+   * for a page that decides when to ask again for all its loads (`useKeepFresh`).
+   */
+  repair?: boolean;
 }
 
 export function errorMessage(error: unknown, fallback = "Something went wrong."): string {
@@ -52,10 +65,14 @@ export function errorMessage(error: unknown, fallback = "Something went wrong.")
  * Run `load` on mount and whenever its identity changes, so callers control
  * refetching by memoizing it (`useCallback(() => api.groceryList(a, b), [a, b])`).
  */
-export function useLoad<T>(load: () => Promise<T>): Load<T> {
+export function useLoad<T>(
+  load: () => Promise<T>,
+  { repair: repairs = true }: LoadOptions = {},
+): Load<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [settledBy, setSettledBy] = useState<(() => Promise<T>) | null>(null);
 
   // Only the newest request may write state. Without this, switching the
   // grocery date range twice quickly can let the first response land last and
@@ -74,6 +91,7 @@ export function useLoad<T>(load: () => Promise<T>): Load<T> {
           if (attempt !== latest.current) return;
           setData(result);
           setError(null);
+          setSettledBy(() => load);
           setLoading(false);
         },
         (cause: unknown) => {
@@ -86,6 +104,7 @@ export function useLoad<T>(load: () => Promise<T>): Load<T> {
             return;
           }
           setError(errorMessage(cause, "Could not reach the server."));
+          setSettledBy(() => load);
           setLoading(false);
         },
       );
@@ -119,9 +138,9 @@ export function useLoad<T>(load: () => Promise<T>): Load<T> {
    * page on every focus would also throw away state the user built up, like
    * the extra pages of recipes behind "Load more".
    */
-  const failed = error !== null;
+  const repairable = repairs && error !== null;
   useEffect(() => {
-    if (!failed) return;
+    if (!repairable) return;
     const repair = () => {
       if (document.visibilityState === "visible") reload();
     };
@@ -131,7 +150,7 @@ export function useLoad<T>(load: () => Promise<T>): Load<T> {
       document.removeEventListener("visibilitychange", repair);
       window.removeEventListener("online", repair);
     };
-  }, [failed, reload]);
+  }, [repairable, reload]);
 
-  return { data, setData, error, loading, reload };
+  return { data, setData, error, loading, settledBy, reload };
 }

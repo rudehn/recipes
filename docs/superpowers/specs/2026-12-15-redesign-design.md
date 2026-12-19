@@ -89,7 +89,8 @@ Its non-goals section gets a pointer to this doc in the first PR.
 9. Cleanup, as the migration spec says.
 
 Home comes with the shell because it changes where the app opens and what the nav holds.
-Until then the nav keeps today's sections, and screens that link to Home (none on the board) do not exist yet.
+The app shell and Home went ahead of Groceries, Plan and Cook, by the owner's choice on 2026-12-18.
+Those three sit on the new ground, the design system's page background, with their old controls until their own PRs.
 Screen PRs that sit in the shell before PR 8 are drawn without the board's header; they must look right in today's shell and need no rework when the shell changes.
 
 ## The screens
@@ -108,21 +109,33 @@ Where the board text and this doc differ, this doc wins; where neither says, the
   More opens a menu (design-system Menu) holding Ingredients and Settings.
   The More tab shows as current when the route is one of its items.
 - `/` goes to Home instead of redirecting to `/recipes`.
+- The page frame has 1120px of content, as the board's frames do; the Plan page stays wider for its Picks panel.
+- The brand keeps the app's own colour pot rather than the board's line-drawn one.
 - Cook mode stays outside the shell.
 
 ### Home (PR 8, new)
 
 The board's "Home: tonight first".
 - **Tonight**: today's date, the meal slot, and today's dinner from the plan (first dinner if several, my call), with its photo, time, servings, and cost a serving with coverage.
-  "Still to get for tonight": the lines on this week's grocery list used by tonight's recipe that are not marked Have it, from the grocery list and its uses (no new endpoint needed; a small endpoint is the builder's call if the client join is awkward).
+  There is no More button on Tonight (owner): Open the plan moves a meal to another night or takes it off, and PR 6 rebuilds the controls such a button would share.
+  "Still to get for tonight": the lines on this week's grocery list used by tonight's recipe that are not marked Have it, worked out in the client from the grocery list and its uses.
   Actions: Start cooking (primary), View recipe, Open the list.
   With nothing planned tonight, the card says so and offers Open the plan (my call; the board draws only the planned case).
 - **Groceries card**: count to buy for this week's range, the estimate with offers saved, the store, and the last-sent line ("Sent to your Kroger cart Sun Dec 13. Anything added since is not in the cart."). Only Open the list; no send button (ADR 4).
-- **This week**: seven rows, Mon to Sun, today marked "tonight", each the day's dinner title linking to the recipe.
+  The last-sent line speaks only of the grocery list, never of a pasted one, and only of a send no more than seven days before the week's Monday; a new trip clears it.
+  This is the one backend change Home needs: the cart status gains `list_sent_at`.
+- **This week**: seven days, Mon to Sun, today marked "tonight", each the day's dinner title linking to the recipe.
+  Above 1140px they are photo cards, as the board draws them; at 1140px and below they are rows (owner).
+  A night with more dinners shows the first and says "And 1 more".
   An open night says "Open night" and, when a suggestion is waiting, "1 suggestion waiting on the plan" with See it linking to the plan.
-- **Staples out**: "Out at home, already on the list:" with the out-of-stock staple names.
+- **Staples out**: "Out at home, already on the list:" with the names of the staples the grocery list has to buy, read from the list itself, so one marked Have it is not named.
 - **Needs a look**: the count, and how many are in this week's meals with their names and why, linking to Ingredients.
 - A card with nothing to say (no store, nothing out, nothing to look at) is left out, not shown empty (my call).
+- The board draws no phone Home, so its layout there is the owner's: one column, Tonight with its photo on top, then Groceries, This week and the notes.
+- Home asks for its data again when it is looked at, if the last ask was over a minute ago, and every five minutes while it is open and visible.
+  What is on screen stays up meanwhile, and a refresh that fails keeps the last answer without saying so.
+- A plan that failed to load is reported once, in Tonight, and not again in the cards beside it.
+  Try again, there or on the groceries card, asks again for everything on Home that failed.
 
 ### Ingredients (PR 1)
 
@@ -264,11 +277,14 @@ Everything in the migration spec's verification section, plus:
 - Fold the redesign into the remaining migration phases, one screen per PR, backend changes in that screen's PR.
 - Phase 3 (Ingredients like-for-like) was finished and merged first; Ingredients' redesign is a delta on top.
 - "Planner" becomes "Plan", and its route `/plan`, with `/planner` redirecting.
+- The app shell and Home go ahead of Groceries, Plan and Cook (2026-12-18).
+- Home's This week is photo cards above 1140px and rows at 1140px and below.
+- Tonight has no More button; Open the plan does what it would.
+- The page background becomes the design system's now, everywhere, so Groceries, Plan and Cook sit on it with their old controls until their own PRs.
 - Recipe 55's 2 tbsp brown sugar is correct; the board's note calling it a bug was wrong.
 
 ## Calls made by the designer (open to correction)
 
-- Home ships with the shell (PR 8), not first.
 - Settings becomes a header icon on desktop and a More item on the phone.
 - Ingredients' All view becomes search plus a "Show all N ingredients" list at the foot.
 - With several dinners tonight, Home shows the first.

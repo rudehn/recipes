@@ -28,7 +28,7 @@ def utcnow() -> datetime:
 SETTINGS_ID = 1
 
 
-# The Planner's slots, in the order it shows them.
+# The plan's slots, in the order it shows them.
 MEAL_ORDER = ("breakfast", "lunch", "dinner", "snack")
 
 class AppSettings(Base):
@@ -134,7 +134,7 @@ class Recipe(Base):
 
     @property
     def meals(self) -> list[str]:
-        """The Planner slots this recipe is for, in the Planner's order."""
+        """The plan slots this recipe is for, in the plan's order."""
         have = {row.meal for row in self.meal_rows}
         return [meal for meal in MEAL_ORDER if meal in have]
 
@@ -164,7 +164,7 @@ class RecipeTag(Base):
 
 
 class RecipeMeal(Base):
-    """A meal a recipe is for: one of the Planner's slots, set by the owner.
+    """A meal a recipe is for: one of the plan's slots, set by the owner.
 
     Apart from tags on purpose. A tag is free text for search; the planner
     relies on this the way it relies on servings, and a deleted or mistyped

@@ -33,7 +33,7 @@ describe("PlannerPage", () => {
         ],
         "PATCH /api/meal-plan/:id": plannedMeal({ entry_id: 3 }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "Actions for Banana bread" }));
       await user.click(screen.getByRole("menuitem", { name: "Move to…" }));
@@ -72,7 +72,7 @@ describe("PlannerPage", () => {
         "POST /api/meal-plan/repeats/:id/days/:day/move": plannedMeal({ recipe: curry }),
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       const actions = await screen.findByRole("button", {
         name: "Actions for Weeknight chicken curry",
       });
@@ -184,7 +184,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
       const picks = await screen.findByRole("list", { name: "This week's picks" });
       const title = await within(picks).findByText("Weeknight chicken curry");
 
@@ -209,7 +209,7 @@ describe("PlannerPage", () => {
         "GET /api/recipes": page([bread]),
         "POST /api/meal-plan": plannedMeal({ recipe: bread }),
       });
-      const { user } = renderApp("/planner?label=2");
+      const { user } = renderApp("/plan?label=2");
       const panel = screen.getByRole("complementary", { name: "Picks" });
       await user.type(within(panel).getByRole("combobox", { name: "Search recipes" }), "banana");
       const results = await within(panel).findByRole("list", { name: "Search results" });
@@ -236,7 +236,7 @@ describe("PlannerPage", () => {
           meal: "lunch",
         }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       const hovered = drag(draggable(await screen.findByText("Banana bread")), cell("lunch", 4));
 
@@ -269,7 +269,7 @@ describe("PlannerPage", () => {
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
         "PATCH /api/meal-plan/:id": plannedMeal({ entry_id: 3 }),
       });
-      renderApp("/planner?label=2");
+      renderApp("/plan?label=2");
 
       const title = await screen.findByText("Weeknight chicken curry");
       const hovered = drag(draggable(title), cell("dinner", 3), { altKey: true });
@@ -316,7 +316,7 @@ describe("PlannerPage", () => {
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
         "PATCH /api/meal-plan/:id": plannedMeal({ entry_id: 8 }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
       await screen.findAllByText("Weeknight chicken curry");
       const meal = (dayIndex: number) =>
         draggable(within(cell("dinner", dayIndex)).getByText("Weeknight chicken curry"));
@@ -356,11 +356,11 @@ describe("PlannerPage", () => {
         "PATCH /api/meal-plan/:id": plannedMeal({ entry_id: 3 }),
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
       const meal = draggable(await screen.findByText("Banana bread"));
       const picks = screen.getByRole("list", { name: "This week's picks" });
       const pick = draggable(await within(picks).findByText("Weeknight chicken curry"));
-      const outside = screen.getByRole("heading", { name: "Planner" });
+      const outside = screen.getByRole("heading", { name: "Plan" });
       const nowhere = { highlighted: false, effect: "none" };
 
       // Its own cell is no target at all, with Alt held or not.
@@ -393,7 +393,7 @@ describe("PlannerPage", () => {
         "GET /api/labels": [{ ...kids, meals: 0 }],
         "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-29", recipe: bread })],
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       const card = draggable(await screen.findByText("Banana bread"));
       await user.click(screen.getByRole("button", { name: "Actions for Banana bread" }));
       await user.click(screen.getByRole("menuitem", { name: /^Labels/ }));
@@ -410,7 +410,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan": [],
         "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       const toggle = await screen.findByRole("button", { name: "Picks" });
       await user.click(toggle);
       const picks = screen.getByRole("list", { name: "This week's picks" });
@@ -432,7 +432,7 @@ describe("PlannerPage", () => {
           page(req.searchParams.get("q") === "banana" ? [bread] : [curry]),
         "POST /api/meal-plan": plannedMeal({ recipe: bread }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       const panel = screen.getByRole("complementary", { name: "Picks" });
       await user.type(within(panel).getByRole("combobox", { name: "Search recipes" }), "banana");
       const results = await within(panel).findByRole("list", { name: "Search results" });
@@ -469,7 +469,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
       const picks = await screen.findByRole("list", { name: "This week's picks" });
       const pick = draggable(await within(picks).findByText("Weeknight chicken curry"));
 
@@ -491,7 +491,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan": [],
         "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       const picks = await screen.findByRole("list", { name: "This week's picks" });
       const title = await within(picks).findByText("Weeknight chicken curry");
 

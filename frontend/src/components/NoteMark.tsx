@@ -20,7 +20,7 @@ const GAP = 6;
  * showing, else the bottom of the window. A hidden bar measures at 0.
  */
 function floor(): number {
-  const bar = document.querySelector(".tabbar")?.getBoundingClientRect().top;
+  const bar = document.querySelector('[data-slot="tab-bar"]')?.getBoundingClientRect().top;
   return bar && bar > 0 && bar < window.innerHeight ? bar : window.innerHeight;
 }
 

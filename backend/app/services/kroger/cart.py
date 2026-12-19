@@ -40,8 +40,9 @@ import hmac
 import logging
 import time
 from dataclasses import dataclass
+from datetime import datetime
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ... import config
@@ -237,6 +238,11 @@ async def sent_lines(session: AsyncSession) -> dict[str, CartSentLine]:
     """What this trip's earlier sends put in the cart, by line key."""
     rows = (await session.execute(select(CartSentLine))).scalars().all()
     return {row.key: row for row in rows}
+
+
+async def list_sent_at(session: AsyncSession) -> datetime | None:
+    """When the grocery list last went to the cart this trip, if it has."""
+    return await session.scalar(select(func.max(CartSentLine.sent_at)))
 
 
 async def record_sent(session: AsyncSession, lines: list[CartLine]) -> None:

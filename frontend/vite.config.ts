@@ -6,6 +6,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vitest/config";
 
 import { versionIconLinks, versionedIcon } from "./iconUrls";
+import { themeManifest, themePage } from "./themeColors";
 
 const resolve = (relative: string) =>
   fileURLToPath(new URL(relative, import.meta.url));
@@ -17,65 +18,24 @@ const MANIFEST_PATH = "manifest.webmanifest";
 
 const stylesheet = () => readFileSync(TOKENS, "utf8");
 
-
 /**
- * The one colour the browser chrome sees, read from the stylesheet that
- * defines it.
- *
- * The PWA manifest and index.html both need the app's background as a literal
- * string, which is how it came to be written out in three files that had no
- * way of disagreeing loudly. Here it is derived instead: --legacy-bg in styles.css is
- * the design token, and everything else is generated from it at build time.
- */
-function themeColor(): string {
-  const match = /--legacy-bg:\s*([^;]+);/.exec(stylesheet());
-  if (!match) {
-    throw new Error(
-      `Could not find --legacy-bg in ${TOKENS}. It is the source for the PWA theme ` +
-        `colour; renaming it means updating this plugin too.`,
-    );
-  }
-  return match[1].trim();
-}
-
-/** The same token again, as the dark theme redefines it. */
-function darkThemeColor(): string {
-  // Loose about the rest of the query on purpose. It only has to find the
-  // block that answers "dark"; pinning the exact text would break the build
-  // over an added condition or a reordered one.
-  const match =
-    /@media[^{]*prefers-color-scheme:\s*dark[^{]*\{[\s\S]*?--legacy-bg:\s*([^;]+);/.exec(
-      stylesheet(),
-    );
-  if (!match) {
-    throw new Error(
-      `Could not find --legacy-bg inside the dark theme block in ${TOKENS}. The dark ` +
-        `theme-color meta is generated from it.`,
-    );
-  }
-  return match[1].trim();
-}
-
-/**
- * Writes the theme colour into index.html and emits the web manifest, with
+ * Writes the theme colours into index.html and emits the web manifest, with
  * the icons in both fingerprinted.
  *
  * The manifest deliberately does not live in public/, which Vite copies
- * verbatim: a copied file could not pick the colour up.
+ * verbatim: a copied file could not pick the colours up.
  */
 function brandMetadata(): Plugin {
   const manifest = () => {
     const source = JSON.parse(readFileSync(MANIFEST_SOURCE, "utf8"));
     return JSON.stringify(
-      {
+      themeManifest({
         ...source,
         icons: source.icons.map((icon: { src: string }) => ({
           ...icon,
           src: versionedIcon(PUBLIC_DIR, icon.src),
         })),
-        theme_color: themeColor(),
-        background_color: themeColor(),
-      },
+      }),
       null,
       2,
     );
@@ -85,19 +45,10 @@ function brandMetadata(): Plugin {
     name: "brand-metadata",
 
     transformIndexHtml(html) {
-      return versionIconLinks(PUBLIC_DIR, html)
-        .replace(
-          /(<meta name="theme-color" content=")[^"]*(")/,
-          `$1${themeColor()}$2`,
-        )
-        .replace(
-          /(<meta name="theme-color" media="\(prefers-color-scheme: dark\)" content=")[^"]*(")/,
-          `$1${darkThemeColor()}$2`,
-        );
+      return themePage(versionIconLinks(PUBLIC_DIR, html));
     },
 
-    // Dev has no bundle to emit into, so the manifest is served on request -
-    // which also means editing the token shows up on reload, same as the CSS.
+    // Dev has no bundle to emit into, so the manifest is served on request.
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] !== `/${MANIFEST_PATH}`) return next();

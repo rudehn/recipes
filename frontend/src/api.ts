@@ -69,7 +69,7 @@ export interface RecipeSummary {
   cook_minutes: number | null;
   servings: number | null;
   tags: string[];
-  /** Which of the Planner's slots it is for, in the Planner's order. Apart from tags. */
+  /** Which of the plan's slots it is for, in the plan's order. Apart from tags. */
   meals: Meal[];
   /** How far below regular price its ingredients are right now, whole percent. Null unless it is on sale. */
   sale_percent: number | null;
@@ -121,7 +121,7 @@ export interface RecipeFilters {
   ingredients?: readonly string[];
   /** Only recipes that are on sale. */
   onSale?: boolean;
-  /** Only recipes for this slot of the Planner. */
+  /** Only recipes for this slot of the plan. */
   meal?: Meal;
   /** Only recipes whose prep plus cook time is at most this many minutes. */
   maxMinutes?: number;
@@ -802,13 +802,15 @@ export type Modality = "PICKUP" | "DELIVERY";
  * `last_sent_at` is load bearing rather than informational. Kroger's cart
  * cannot be read back and nothing can be removed from it, so sending twice
  * orders twice, and knowing the first one went is the only thing that
- * prevents it.
+ * prevents it. `list_sent_at` is when the grocery list itself last went this
+ * trip: a pasted list does not count, and a new trip clears it.
  */
 export interface CartStatus {
   configured: boolean;
   connected: boolean;
   connected_at: string | null;
   last_sent_at: string | null;
+  list_sent_at: string | null;
   /**
    * The callback the server will hand Kroger, and the exact string that has to
    * be registered on the Kroger app. Empty when unconfigured.

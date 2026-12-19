@@ -264,7 +264,7 @@ export default function PlannerPage() {
     <div className="planner-page">
       <PageHeader
         className="page-header"
-        title="Planner"
+        title="Plan"
         description={formatRange(weekStart, weekEnd)}
         actions={
           <div className="page-actions planner-controls">

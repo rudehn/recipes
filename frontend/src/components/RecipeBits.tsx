@@ -29,29 +29,42 @@ export function DescriptionParagraphs({ text, className }: { text: string; class
  * A recipe's photo, or a placeholder where it has none. The caller sizes it;
  * either way it fills that box, the photo cropped rather than squashed.
  *
- * With `capToFile` the photo is never wider than the file it was saved as,
- * centred in its box: a small photo stretched edge to edge is a blur. That
- * width is the file's, read once it loads, so it is no design value.
+ * With `capToFile` the photo is never wider or taller than the file it was
+ * saved as, centred in its box: a small photo stretched edge to edge is a
+ * blur. That size is the file's, read once it loads, so it is no design value.
+ *
+ * `decorative` is for a photo beside its recipe's linked title, which has
+ * already said the name.
  */
 export function RecipePhoto({
   recipe,
   className,
   capToFile = false,
+  decorative = false,
 }: {
   recipe: Pick<RecipeSummary, "image_filename" | "title">;
   className?: string;
   capToFile?: boolean;
+  decorative?: boolean;
 }) {
-  const [fileWidth, setFileWidth] = useState<number | null>(null);
+  const [fileSize, setFileSize] = useState<{ maxWidth?: number; maxHeight?: number }>();
   const url = imageUrl(recipe.image_filename);
   if (url) {
     return (
       <img
         className={cn("block w-full bg-muted object-cover", capToFile && "mx-auto", className)}
-        style={capToFile && fileWidth ? { maxWidth: `${fileWidth}px` } : undefined}
-        onLoad={capToFile ? (e) => setFileWidth(e.currentTarget.naturalWidth || null) : undefined}
+        style={capToFile ? fileSize : undefined}
+        onLoad={
+          capToFile
+            ? ({ currentTarget: { naturalWidth, naturalHeight } }) =>
+                setFileSize({
+                  maxWidth: naturalWidth || undefined,
+                  maxHeight: naturalHeight || undefined,
+                })
+            : undefined
+        }
         src={url}
-        alt={recipe.title}
+        alt={decorative ? "" : recipe.title}
       />
     );
   }

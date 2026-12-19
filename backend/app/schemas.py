@@ -99,7 +99,7 @@ class RecipeIn(BaseModel):
     servings: int | None = Field(default=None, ge=1)
     ingredients: list[IngredientIn] = []
     tags: list[str] = []
-    # Which of the Planner's slots the recipe is for. Absent means none.
+    # Which of the plan's slots the recipe is for. Absent means none.
     meals: list[Meal] = []
     # The page the recipe came from. Absent means none: this is a full
     # replacement, so an edit that leaves the field blank takes the link off.
@@ -133,7 +133,7 @@ class RecipeIn(BaseModel):
         return without_tracking(value)
 
     def normalized_meals(self) -> list[Meal]:
-        """The meals once each, in the Planner's order."""
+        """The meals once each, in the plan's order."""
         return [meal for meal in MEAL_ORDER if meal in self.meals]
 
     def normalized_tags(self) -> list[str]:
@@ -750,12 +750,18 @@ class CartStatus(BaseModel):
     and nothing can be removed from it, so sending twice orders twice, and the
     only thing standing between the shopper and that is knowing it already
     went.
+
+    `list_sent_at` is the narrower fact: when the grocery list itself last
+    went, this trip. A pasted list stamps `last_sent_at` and not this, since
+    it says nothing about the week's lines, and a new trip clears this and not
+    that. It is the one to read for "is this list in the cart?".
     """
 
     configured: bool
     connected: bool
     connected_at: datetime | None = None
     last_sent_at: datetime | None = None
+    list_sent_at: datetime | None = None
     # The callback this server will hand Kroger, so the settings page can show
     # the one string that has to be registered on the Kroger app. A mismatch
     # is refused by Kroger before the browser ever comes back, so the app

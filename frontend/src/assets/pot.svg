@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 84 84">
-  <!-- The Dutch oven on its own, with no ground, for use inside the app: the
-       header mark sets it on a cream tile, the empty recipe box shows it bare.
+  <!-- The Dutch oven on its own, with no ground, for use inside the app:
+       beside its name in the header, and in the empty recipe box.
        public/icons/icon.svg holds the same drawing on a full-bleed ground for
        the home screen; change the two together. -->
   <path d="M30 34c-3.5-4.5 3.5-8 0-12.5M70 34c-3.5-4.5 3.5-8 0-12.5" fill="none" stroke="#c2552f" stroke-width="3.5" stroke-linecap="round"/>

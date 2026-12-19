@@ -17,7 +17,7 @@ Avoid: pantry item, in user-facing text.
 
 **Suggested merge**: a pair the app thinks might be one ingredient, offered for the owner to merge or turn down, never applied by itself.
 
-## Planner
+## Plan
 
 **Repeat**: a meal planned for chosen weekdays of every week, from a day on, stored once and worked out for whatever days are read.
 It ends when the owner stops it, and a single day can be skipped without ending it.
@@ -29,7 +29,7 @@ Avoid: single meal, standalone.
 **Skip**: a day a repeat does not happen on although its weekday says it would.
 Avoid: exception, removed day.
 
-**Meal (of a recipe)**: which of the Planner's slots a recipe is for (breakfast, lunch, dinner, snack), set by the owner on the recipe and stored apart from its tags.
+**Meal (of a recipe)**: which of the plan's slots a recipe is for (breakfast, lunch, dinner, snack), set by the owner on the recipe and stored apart from its tags.
 A recipe can be for several meals or none; only recipes for dinner are suggested for a week.
 Avoid: course, category, and tag, which is free text for search.
 

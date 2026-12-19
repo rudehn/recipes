@@ -1,42 +1,33 @@
 /**
- * The app shell, which is to say: can you get to the other four sections.
+ * The app shell, which is to say: can you get to every section from any other.
  *
- * On a phone the answer used to be no. The five links measured 387px laid out
- * as a row of pills in the top bar, on a screen 375px wide, so Settings sat
- * past the right-hand edge - and because the row overflowed, every page in the
- * app scrolled sideways and the browser zoomed out to fit. The tab bar is what
- * that overflow was traded for, and these are the tests that say so.
+ * On a phone the answer used to be no. The sections measured wider than the
+ * screen laid out as a row in the top bar, so the last of them sat past the
+ * right-hand edge. The tab bar is what that overflow was traded for, with the
+ * two sections it has no room for behind More, and these are the tests that
+ * say so.
  */
 
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { PHONE } from "./layout";
 import { mockBackend } from "./test/backend";
 import { renderApp } from "./test/render";
-import { setViewportWidth } from "./test/viewport";
+import { resizeViewport, setViewportWidth } from "./test/viewport";
 
-const SECTIONS = ["Recipes", "Planner", "Groceries", "Ingredients", "Settings"];
+const SECTIONS = ["Home", "Plan", "Recipes", "Groceries", "Ingredients"];
+const TABS = ["Home", "Plan", "Recipes", "Groceries", "More"];
 
-/** Pricing off, which is the common case. */
-function plainBackend() {
+function shellBackend() {
   return mockBackend({
     "GET /api/pricing/status": { enabled: false, store: null },
     "GET /api/recipes": { items: [], total: 0, page: 1, per_page: 24 },
     "GET /api/recipes/tags": [],
     "GET /api/ingredients": { ingredients: [], suggestions: [] },
-  });
-}
-
-function priced() {
-  return mockBackend({
-    "GET /api/pricing/status": {
-      enabled: true,
-      store: { location_id: "1", name: "Kroger", address: "1 Main St", chain: "KROGER" },
-    },
-    "GET /api/recipes": { items: [], total: 0, page: 1, per_page: 24 },
-    "GET /api/recipes/tags": [],
-    "GET /api/ingredients": { ingredients: [], suggestions: [] },
+    "GET /api/labels": [],
+    "GET /api/meal-plan": [],
+    "GET /api/pantry": [],
   });
 }
 
@@ -45,101 +36,162 @@ function nav(): HTMLElement {
   return screen.getByRole("navigation", { name: "Sections" });
 }
 
+/** The app's header, by its brand: a page has a header of its own inside main. */
+const header = () =>
+  screen.getByRole("link", { name: "Rude Food" }).closest("header")!;
+
+/** The names of everything in the nav marked as where the reader is. */
+const current = () =>
+  [...nav().querySelectorAll("[aria-current='page']")].map((n) => n.textContent);
+
+function onPhone(route: string) {
+  setViewportWidth(375);
+  shellBackend();
+  return renderApp(route);
+}
+
 describe("App shell", () => {
   describe("on a wide window", () => {
-    it("puts the sections in the top bar", async () => {
-      plainBackend();
+    it("lists the five sections in the header, in order", () => {
+      shellBackend();
       renderApp("/recipes");
 
-      expect(nav()).toHaveClass("nav");
-      expect(document.querySelector(".tabbar")).toBeNull();
+      expect(header()).toContainElement(nav());
+      expect(within(nav()).getAllByRole("link").map((n) => n.textContent)).toEqual(SECTIONS);
     });
 
-    it("still lists every section", async () => {
-      plainBackend();
+    it("keeps Settings apart from them, as a link named for what it opens", () => {
+      shellBackend();
       renderApp("/recipes");
 
-      for (const label of SECTIONS) {
-        expect(within(nav()).getByRole("link", { name: label })).toBeInTheDocument();
-      }
+      expect(within(nav()).queryByRole("link", { name: "Settings" })).toBeNull();
+      const settings = within(header()).getByRole("link", { name: "Settings" });
+      expect(settings).toHaveAttribute("href", "/settings");
+      expect(settings).not.toHaveAttribute("aria-current");
+    });
+
+    it("marks Settings as current on Settings, and no section", () => {
+      shellBackend();
+      renderApp("/settings");
+
+      expect(within(header()).getByRole("link", { name: "Settings" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      expect(current()).toEqual([]);
+    });
+
+    it("has no More: everything is in sight", () => {
+      shellBackend();
+      renderApp("/recipes");
+
+      expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+    });
+
+    it("marks Home only on Home", async () => {
+      shellBackend();
+      const { user } = renderApp("/");
+      expect(current()).toEqual(["Home"]);
+      // The brand goes there too, and is not a second place to be.
+      expect(within(header()).getByRole("link", { name: "Rude Food" })).not.toHaveAttribute(
+        "aria-current",
+      );
+
+      await user.click(within(nav()).getByRole("link", { name: "Recipes" }));
+      expect(current()).toEqual(["Recipes"]);
     });
   });
 
   describe("on a phone", () => {
-    it("moves the sections to a tab bar along the bottom", () => {
-      setViewportWidth(375);
-      plainBackend();
-      renderApp("/recipes");
+    it("moves the sections out of the header to a tab bar after the page", () => {
+      onPhone("/recipes");
 
-      expect(nav()).toHaveClass("tabbar");
-      expect(document.querySelector(".nav")).toBeNull();
+      expect(header()).not.toContainElement(nav());
+      const order = screen.getByRole("main").compareDocumentPosition(nav());
+      expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it("leaves no section off the screen", () => {
-      setViewportWidth(375);
-      plainBackend();
-      renderApp("/recipes");
+    it("has five tabs, the last of them More", () => {
+      onPhone("/recipes");
 
-      // The visible words, in order. textContent would carry the glyph too,
-      // which is the one part of a tab that is not meant to be read.
-      expect([...nav().querySelectorAll(".nav-label")].map((n) => n.textContent)).toEqual(
-        SECTIONS,
+      expect([...nav().children].map((n) => n.textContent)).toEqual(TABS);
+      expect(within(nav()).getByRole("button", { name: "More" })).toBeInTheDocument();
+    });
+
+    it("leaves the brand alone in the header", () => {
+      onPhone("/recipes");
+
+      expect(within(header()).getAllByRole("link")).toEqual([
+        within(header()).getByRole("link", { name: "Rude Food" }),
+      ]);
+    });
+
+    it("marks the section being viewed, and not More", () => {
+      onPhone("/groceries");
+
+      expect(current()).toEqual(["Groceries"]);
+    });
+
+    it("marks Home only on Home", async () => {
+      const { user } = onPhone("/");
+      expect(current()).toEqual(["Home"]);
+
+      await user.click(within(nav()).getByRole("link", { name: "Recipes" }));
+      expect(current()).toEqual(["Recipes"]);
+    });
+
+    it("opens Ingredients and Settings from More", async () => {
+      const { user } = onPhone("/recipes");
+
+      await user.click(within(nav()).getByRole("button", { name: "More" }));
+      const menu = await screen.findByRole("menu", { name: "More" });
+      expect(within(menu).getAllByRole("menuitem").map((n) => n.textContent)).toEqual([
+        "Ingredients",
+        "Settings",
+      ]);
+      expect(menu.querySelector("[aria-current]")).toBeNull();
+
+      await user.click(within(menu).getByRole("menuitem", { name: "Ingredients" }));
+      expect(await screen.findByRole("heading", { name: "Ingredients" })).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+
+      await user.click(within(nav()).getByRole("button", { name: "More" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
+      expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    });
+
+    it("opens and works from the keyboard", async () => {
+      const { user } = onPhone("/recipes");
+
+      within(nav()).getByRole("button", { name: "More" }).focus();
+      await user.keyboard("{Enter}");
+      await waitFor(() =>
+        expect(screen.getByRole("menuitem", { name: "Ingredients" })).toHaveFocus(),
+      );
+      await user.keyboard("{ArrowDown}{Enter}");
+      expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    });
+
+    it("marks More as current on Settings", async () => {
+      const { user } = onPhone("/settings");
+
+      expect(current()).toEqual(["More"]);
+
+      await user.click(within(nav()).getByRole("button", { name: "More" }));
+      expect(await screen.findByRole("menuitem", { name: "Settings" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      expect(screen.getByRole("menuitem", { name: "Ingredients" })).not.toHaveAttribute(
+        "aria-current",
       );
     });
 
-    /**
-     * The bug in one test. Settings is the fifth link, and the fifth link was
-     * the one that sat past the edge of the screen - so of the whole nav it is
-     * the one that has to be reachable, not merely present.
-     */
-    it("reaches Settings, which used to sit off the edge", async () => {
-      setViewportWidth(375);
-      priced();
-      renderApp("/recipes");
+    it.each(["/ingredients", "/ingredients/soy-sauce"])("marks More as current on %s", (route) => {
+      onPhone(route);
 
-      const settings = await within(nav()).findByRole("link", { name: "Settings" });
-      expect(settings).toHaveAttribute("href", "/settings");
-    });
-
-    it("keeps Settings while pricing is off, since labels are managed there", async () => {
-      setViewportWidth(375);
-      plainBackend();
-      renderApp("/recipes");
-
-      expect(await within(nav()).findByRole("link", { name: "Settings" })).toHaveAttribute(
-        "href",
-        "/settings",
-      );
-    });
-
-    /**
-     * The glyph is decoration beside a word that already says it. Left
-     * readable it would be announced too, and "book Recipes" is a section
-     * nobody named.
-     */
-    it("names a tab by its label alone", () => {
-      setViewportWidth(375);
-      plainBackend();
-      renderApp("/recipes");
-
-      const tab = within(nav()).getByRole("link", { name: "Recipes" });
-      expect(tab.querySelector(".nav-glyph")).toHaveAttribute("aria-hidden");
-    });
-
-    it("marks the section being viewed", () => {
-      setViewportWidth(375);
-      plainBackend();
-      renderApp("/ingredients");
-
-      expect(within(nav()).getByRole("link", { name: "Ingredients" })).toHaveClass("active");
-    });
-
-    it("keeps the app's name in the top bar, which now has room for it", () => {
-      setViewportWidth(375);
-      plainBackend();
-      renderApp("/recipes");
-
-      expect(screen.getByText("Rude Food")).toBeVisible();
+      expect(current()).toEqual(["More"]);
     });
   });
 
@@ -168,9 +220,28 @@ describe("App shell", () => {
 
   it("hands over at the width the stylesheet does", () => {
     setViewportWidth(PHONE);
-    plainBackend();
+    shellBackend();
     renderApp("/recipes");
+    expect(within(nav()).getByRole("button", { name: "More" })).toBeInTheDocument();
 
-    expect(nav()).toHaveClass("tabbar");
+    act(() => resizeViewport(PHONE + 1));
+    expect(header()).toContainElement(nav());
+    expect(screen.queryByRole("button", { name: "More" })).toBeNull();
+  });
+});
+
+describe("the planner's old address", () => {
+  it("sends the planner's old address to the plan, query and all", async () => {
+    mockBackend({
+      "GET /api/labels": [{ id: 3, name: "Dad", meals: 0 }],
+      "GET /api/meal-plan": [],
+    });
+    renderApp("/planner?label=3");
+
+    expect(await screen.findByRole("heading", { name: "Plan" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Dad" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });

@@ -230,7 +230,7 @@ _MEAL_OF_CATEGORY: dict[str, Meal] = {
 
 
 def meals_from_categories(names: list[str]) -> list[Meal]:
-    """The meals a page's category names, once each, in the Planner's order.
+    """The meals a page's category names, once each, in the plan's order.
 
     `names` are as `tag_names` gives them: lower case, trimmed.
     """

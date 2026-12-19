@@ -65,6 +65,7 @@ async def status(session: AsyncSession = Depends(get_session)):
         connected=connection is not None,
         connected_at=connection.connected_at if connection else None,
         last_sent_at=connection.last_sent_at if connection else None,
+        list_sent_at=await cart.list_sent_at(session) if connection else None,
         redirect_uri=config.KROGER_REDIRECT_URI,
     )
 

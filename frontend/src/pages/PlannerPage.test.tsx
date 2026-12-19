@@ -16,7 +16,7 @@ onWednesday();
 describe("PlannerPage", () => {
   it("shows the week containing today, Monday first", async () => {
     const backend = mockBackend({ "GET /api/meal-plan": [] });
-    renderApp("/planner");
+    renderApp("/plan");
 
     await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(1));
     expect(loadedRange(backend)).toEqual(["2026-07-27", "2026-08-02"]);
@@ -36,7 +36,7 @@ describe("PlannerPage", () => {
 
   it("marks today's column", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
-    renderApp("/planner");
+    renderApp("/plan");
     await screen.findByText("Jul 27 – Aug 2, 2026");
 
     const today = document.querySelectorAll(".day-head.today");
@@ -46,7 +46,7 @@ describe("PlannerPage", () => {
 
   it("has a row for every meal of the day", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
-    renderApp("/planner");
+    renderApp("/plan");
     await screen.findByText("Jul 27 – Aug 2, 2026");
 
     expect([...document.querySelectorAll(".meal-label")].map((l) => l.textContent)).toEqual(
@@ -65,7 +65,7 @@ describe("PlannerPage", () => {
         }),
       ],
     });
-    renderApp("/planner");
+    renderApp("/plan");
 
     expect(await screen.findByText("Weeknight chicken curry")).toBeInTheDocument();
     expect(cell("dinner", 2)).toHaveTextContent("Weeknight chicken curry");
@@ -79,7 +79,7 @@ describe("PlannerPage", () => {
         plannedMeal({ recipe: recipeSummary({ id: 5, title: "Weeknight chicken curry" }) }),
       ],
     });
-    renderApp("/planner");
+    renderApp("/plan");
 
     expect(await screen.findByRole("link", { name: "Weeknight chicken curry" })).toHaveAttribute(
       "href",
@@ -89,7 +89,7 @@ describe("PlannerPage", () => {
 
   it("steps back and forward a week at a time", async () => {
     const backend = mockBackend({ "GET /api/meal-plan": [] });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
     await screen.findByText("Jul 27 – Aug 2, 2026");
 
     await user.click(screen.getByRole("button", { name: "Previous week" }));
@@ -102,7 +102,7 @@ describe("PlannerPage", () => {
 
   it("comes back to this week", async () => {
     const backend = mockBackend({ "GET /api/meal-plan": [] });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
     await screen.findByText("Jul 27 – Aug 2, 2026");
 
     await user.click(screen.getByRole("button", { name: "Previous week" }));
@@ -114,7 +114,7 @@ describe("PlannerPage", () => {
 
   it("carries the week being viewed into the grocery list", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
     await screen.findByText("Jul 27 – Aug 2, 2026");
 
     await user.click(screen.getByRole("button", { name: "Next week" }));
@@ -132,7 +132,7 @@ describe("PlannerPage", () => {
       "GET /api/recipes": page([curry, recipeSummary({ id: 6, title: "Banana bread" })]),
       "POST /api/meal-plan": plannedMeal({ recipe: curry }),
     });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
     await screen.findByText("Jul 27 – Aug 2, 2026");
 
     await user.click(within(cell("lunch", 4)).getByRole("button", { name: "+ Add" }));
@@ -154,7 +154,7 @@ describe("PlannerPage", () => {
       "GET /api/recipes": page([curry]),
       "POST /api/meal-plan": plannedMeal({ recipe: curry }),
     });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
     await screen.findByText("Jul 27 – Aug 2, 2026");
 
     await user.click(within(cell("dinner", 0)).getByRole("button", { name: "+ Add" }));
@@ -173,7 +173,7 @@ describe("PlannerPage", () => {
       ],
       "DELETE /api/meal-plan/:id": undefined,
     });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
 
     await user.click(
       await screen.findByRole("button", { name: "Actions for Weeknight chicken curry" }),
@@ -188,7 +188,7 @@ describe("PlannerPage", () => {
 
   it("no longer has a Copy last week button", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
-    renderApp("/planner");
+    renderApp("/plan");
     await screen.findByText("Jul 27 – Aug 2, 2026");
 
     expect(screen.queryByRole("button", { name: /Copy last week/ })).not.toBeInTheDocument();
@@ -196,7 +196,7 @@ describe("PlannerPage", () => {
 
   it("reports a failed load instead of showing an empty week", async () => {
     mockBackend({ "GET /api/meal-plan": new HttpError(500, "Database is down") });
-    renderApp("/planner");
+    renderApp("/plan");
 
     expect(
       await screen.findByRole("heading", { name: /Couldn't load your meal plan/ }),
@@ -209,7 +209,7 @@ describe("PlannerPage", () => {
     // The width hangs on .planner-page; were it on the grid, a failed load
     // would drop the page back to the others' width.
     mockBackend({ "GET /api/meal-plan": new HttpError(500, "Database is down") });
-    renderApp("/planner");
+    renderApp("/plan");
     await screen.findByRole("heading", { name: /Couldn't load your meal plan/ });
 
     expect(document.querySelector("main.page > .planner-page")).not.toBeNull();
@@ -221,7 +221,7 @@ describe("PlannerPage", () => {
       "GET /api/meal-plan": () =>
         ++attempt === 1 ? new HttpError(503, "Server is restarting") : [],
     });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
     await screen.findByRole("heading", { name: /Couldn't load your meal plan/ });
 
     await user.click(screen.getByRole("button", { name: /try again/i }));
@@ -239,7 +239,7 @@ describe("PlannerPage", () => {
       "GET /api/recipes": page([curry]),
       "POST /api/meal-plan": new HttpError(503, "Server is restarting"),
     });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
     await screen.findByText("Jul 27 – Aug 2, 2026");
 
     await user.click(within(cell("dinner", 0)).getByRole("button", { name: "+ Add" }));
@@ -255,7 +255,7 @@ describe("PlannerPage", () => {
       "GET /api/meal-plan": [plannedMeal({ entry_id: 9, plan_date: "2026-07-27", meal: "dinner", recipe: curry })],
       "DELETE /api/meal-plan/:id": new HttpError(503, "Server is restarting"),
     });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
     await screen.findByText("Weeknight chicken curry");
 
     await user.click(within(cell("dinner", 0)).getByRole("button", { name: /actions for/i }));
@@ -275,7 +275,7 @@ describe("PlannerPage", () => {
           : new HttpError(503, "Server is restarting"),
       "DELETE /api/meal-plan/:id": undefined,
     });
-    const { user } = renderApp("/planner");
+    const { user } = renderApp("/plan");
     await screen.findByText("Weeknight chicken curry");
 
     await user.click(within(cell("dinner", 0)).getByRole("button", { name: /actions for/i }));

@@ -29,7 +29,7 @@ describe("PlannerPage", () => {
           grocery_total: 84.1,
         }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       expect(await screen.findByText("est. $61.20 to cook")).toBeInTheDocument();
       expect(screen.getByText("40 of 44 ingredients priced")).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe("PlannerPage", () => {
           recipe: recipeSummary({ id: 5, title: "Weeknight chicken curry" }),
         }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan/cost")).toHaveLength(1));
 
       await user.click(within(cell("dinner", 0)).getByRole("button", { name: "+ Add" }));
@@ -62,7 +62,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan": [plannedMeal()],
         "GET /api/meal-plan/cost": null,
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       await screen.findByText("Weeknight chicken curry");
       await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan/cost")).toHaveLength(1));
@@ -83,7 +83,7 @@ describe("PlannerPage", () => {
           entries: [{ key: "e3", total: 12.4, priced: 4, total_lines: 4 }],
         }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       expect(
         await within(dayHead(0)).findByRole("img", { name: "$12.40, 4 of 4 ingredients priced" }),
@@ -101,7 +101,7 @@ describe("PlannerPage", () => {
           entries: [{ key: "e3", total: 6.2, priced: 9, total_lines: 11 }],
         }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       const figure = await within(dayHead(1)).findByRole("img", {
         name: "at least $6.20, 9 of 11 ingredients priced",
@@ -124,7 +124,7 @@ describe("PlannerPage", () => {
           ],
         }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       const breakfast = await within(cell("breakfast", 0)).findByRole("img", {
         name: "$2.90, 3 of 3 ingredients priced",
@@ -150,7 +150,7 @@ describe("PlannerPage", () => {
           entries: [{ key: "e3", total: 3.1, priced: 2, total_lines: 2 }],
         }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       expect(
         await within(cell("dinner", 0)).findByRole("img", {
@@ -172,7 +172,7 @@ describe("PlannerPage", () => {
           entries: [{ key: "e3", total: 0, priced: 0, total_lines: 5 }],
         }),
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       await screen.findByText("Weeknight chicken curry");
       await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan/cost")).toHaveLength(1));
@@ -200,7 +200,7 @@ describe("PlannerPage", () => {
           });
         },
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       await within(cell("dinner", 0)).findByRole("img", {
         name: "$4.00, 2 of 2 ingredients priced",
       });
@@ -223,7 +223,7 @@ describe("PlannerPage", () => {
           entries: [{ key: "e3", total: 6.2, priced: 9, total_lines: 11 }],
         }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       // Wednesday, the third card, and today.
       await screen.findByText("Weeknight chicken curry");
