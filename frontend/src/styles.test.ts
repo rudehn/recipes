@@ -613,12 +613,11 @@ describe("the old chip", () => {
 });
 
 /**
- * The tag input's token reach is cut in Tailwind on the token itself (see
- * TagInputStyles.test.tsx): a rule here sits in the legacy layer, under the
- * Chip's own utility, and never applied.
+ * The tag field is the design system's Combobox, which draws its own field, chips and list.
  */
-describe("a token's remove button on a touch screen", () => {
-  it("has no rule left here", () => {
-    expect(css).not.toMatch(/\.tag-input-token > button/);
+describe("the tag field", () => {
+  it("has no rule left for the old tag input or its suggestions", () => {
+    expect(css).not.toMatch(/\.tag-input/);
+    expect(css).not.toMatch(/\.tag-suggestions/);
   });
 });

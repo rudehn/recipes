@@ -18,7 +18,6 @@ import {
   Button,
   Card,
   CardHeader,
-  Chip,
   Dialog,
   EmptyState,
   Fieldset,
@@ -83,10 +82,6 @@ describe("a card's header", () => {
   });
 });
 
-/**
- * A token's remove button is a child of the Chip given the token's class,
- * which the phone rule reaches to give it a 32px target.
- */
 describe("a popover", () => {
   it("titles itself with the classes the old heading rule steps around", async () => {
     render(
@@ -96,20 +91,6 @@ describe("a popover", () => {
     );
     const title = await screen.findByRole("heading", { name: "Tags" });
     expect(title).toHaveClass("text-sm", "font-semibold");
-  });
-});
-
-describe("a design-system Chip", () => {
-  it("holds its remove button as a child of the element given the class", () => {
-    render(
-      <Chip className="tag-input-token" removeLabel="Remove dinner" onRemove={() => {}}>
-        <span>dinner</span>
-      </Chip>,
-    );
-    const remove = screen.getByRole("button", { name: "Remove dinner" });
-    expect(remove.parentElement).toHaveClass("tag-input-token");
-    // 20px, which the phone rule's 6px reach makes 32.
-    expect(remove).toHaveClass("size-5");
   });
 });
 

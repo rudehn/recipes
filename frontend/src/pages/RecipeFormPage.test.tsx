@@ -28,8 +28,7 @@ function ingredientRows(): HTMLElement[] {
 
 /** The tags on the form, read off their chips' remove buttons. */
 function tagChips(): string[] {
-  const field = screen.getByRole("combobox", { name: "Tags" }).closest<HTMLElement>(".tag-input")!;
-  return within(field)
+  return within(screen.getByRole("group", { name: "Tags" }))
     .queryAllByRole("button", { name: /^Remove / })
     .map((b) => b.getAttribute("aria-label")!.replace(/^Remove /, ""));
 }

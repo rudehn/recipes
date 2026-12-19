@@ -1216,101 +1216,6 @@ button.cook-duration:hover {
   box-shadow: var(--legacy-shadow);
 }
 
-/* ---------- Tag input ---------- */
-
-/* What the suggestions hang from. */
-.tag-input-wrap {
-  position: relative;
-}
-
-/* A text field holding its chips in line with the typing, so the tags read
-   as the field's value. The box wears the field's border and focus ring;
-   the input inside it is borderless and just takes the room that is left. */
-.tag-input {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  /* The typing line is cut to a chip's height below, so every line of the
-     box is the same height and the space between lines matches the space
-     around them. */
-  gap: var(--legacy-space-8) var(--legacy-space-6);
-  padding: var(--legacy-space-8);
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line);
-  border-radius: var(--legacy-radius-sm);
-  cursor: text;
-  transition: border-color var(--legacy-transition), box-shadow var(--legacy-transition);
-}
-
-.tag-input:focus-within {
-  border-color: var(--legacy-accent);
-  box-shadow: var(--legacy-ring);
-}
-
-.tag-input input,
-.tag-input input:focus {
-  flex: 1;
-  /* Room for the placeholder before the typing drops to a line of its own. */
-  min-width: 120px;
-  /* Its text lines up with every other field's: the box's padding and this
-     add up to an input's own. */
-  padding: var(--legacy-space-2) var(--legacy-space-4);
-  border: none;
-  background: none;
-  box-shadow: none;
-}
-
-/* A token no wider than the field, so a long one is cut short below. */
-.tag-input-token {
-  max-width: 100%;
-}
-
-/* A fifty-character tag stays a one-line chip, cut short with its x still in
-   reach; the chip's title has the whole of it. */
-.tag-input-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tag-suggestions {
-  position: absolute;
-  top: calc(100% + var(--legacy-space-4));
-  left: 0;
-  right: 0;
-  z-index: var(--legacy-z-raised);
-  margin: 0;
-  padding: var(--legacy-space-4);
-  list-style: none;
-  background: var(--legacy-surface);
-  border: 1px solid var(--legacy-line);
-  border-radius: var(--legacy-radius-sm);
-  box-shadow: var(--legacy-shadow-lift);
-  /* Six or so rows, then it scrolls: below it is the rest of the form, and
-     on a phone the keyboard. */
-  max-height: 240px;
-  overflow-y: auto;
-}
-
-.tag-suggestions li {
-  padding: var(--legacy-space-8) var(--legacy-space-10);
-  border-radius: var(--legacy-radius-xs);
-  color: var(--legacy-ink-soft);
-  cursor: pointer;
-}
-
-.tag-suggestions li strong {
-  color: var(--legacy-ink);
-  font-weight: var(--legacy-weight-semibold);
-}
-
-.tag-suggestions li:hover,
-.tag-suggestions li.active {
-  background: var(--legacy-surface-2);
-  color: var(--legacy-ink);
-}
-
 .form-actions {
   display: flex;
   gap: var(--legacy-space-12);
@@ -3695,12 +3600,6 @@ body.has-install-hint .page {
   .plan-add { padding: var(--legacy-space-10); }
 
   .tag-pill { padding: var(--legacy-space-8) var(--legacy-space-16); }
-
-  .tag-suggestions li {
-    display: flex;
-    align-items: center;
-    min-height: var(--legacy-tap);
-  }
 
   /* -------------------------------------------------------- cook mode --- */
 
