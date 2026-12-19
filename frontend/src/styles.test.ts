@@ -606,3 +606,16 @@ describe("the tag field", () => {
     expect(css).not.toMatch(/\.tag-suggestions/);
   });
 });
+
+/**
+ * The grocery list, its estimate, the cart review and the pasted list are
+ * drawn in Tailwind by components/groceries. The pictures of products and the
+ * product picker's rows are shared, and stay.
+ */
+describe("the old Groceries rules", () => {
+  it("has no rule left for the list, its prices or the cart", () => {
+    const gone =
+      /^(grocery|cart|paste|pricing|price|alternatives?|cheaper)(-|$)|^(aisle-head|issue-tag|item-name|item-price|item-text|order-toggle|priced|section-note|stepper|still-to-add|stock-tag|stocked-section)$/;
+    expect(classNamesIn(css).filter((name) => gone.test(name))).toEqual([]);
+  });
+});
