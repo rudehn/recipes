@@ -22,7 +22,9 @@ A self-hosted recipe manager that keeps the whole food loop in one place: save r
   Typing suggests recipes, tags and ingredients, in that order, each counting how many recipes it would leave, and clicking into the empty box offers your recent searches, the same on every device.
   Under the box, one row holds the tags you search for most, On sale and All tags; four sorts put the box A-Z, newest first, most recently cooked or biggest sale first.
   An imported or found recipe arrives with its site's category and cuisine as suggested tags, spelled the way your box already spells them, for you to keep or drop before saving.
-* Weekly meal planner: breakfast, lunch, dinner and snack for each day of the week.
+* Home, where the app opens: tonight's dinner with what is still to get for it, the week's grocery count and estimate, and the week's dinners.
+  A phone gets a tab bar, with Ingredients and Settings under More.
+* Plan, the weekly meal planner: breakfast, lunch, dinner and snack for each day of the week.
   Choosing the week's recipes and putting them on days are two steps: find recipes with the same search box as the Recipes page and keep them as the week's picks, then drag each onto a day, or press it and then the day.
   A pick already on the plan fades and names its days, so what is left to place stands out.
   A meal on the plan moves to another day by a drag, or by Move to… in its menu; holding Alt (Option) as it drops, or Copy to…, copies it instead.
