@@ -750,12 +750,18 @@ class CartStatus(BaseModel):
     and nothing can be removed from it, so sending twice orders twice, and the
     only thing standing between the shopper and that is knowing it already
     went.
+
+    `list_sent_at` is the narrower fact: when the grocery list itself last
+    went, this trip. A pasted list stamps `last_sent_at` and not this, since
+    it says nothing about the week's lines, and a new trip clears this and not
+    that. It is the one to read for "is this list in the cart?".
     """
 
     configured: bool
     connected: bool
     connected_at: datetime | None = None
     last_sent_at: datetime | None = None
+    list_sent_at: datetime | None = None
     # The callback this server will hand Kroger, so the settings page can show
     # the one string that has to be registered on the Kroger app. A mismatch
     # is refused by Kroger before the browser ever comes back, so the app

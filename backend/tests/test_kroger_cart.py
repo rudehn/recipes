@@ -240,6 +240,7 @@ async def test_the_feature_is_off_without_a_redirect_uri(client, fake, monkeypat
         "connected": False,
         "connected_at": None,
         "last_sent_at": None,
+        "list_sent_at": None,
         "redirect_uri": "",
     }
     assert (await client.get("/api/cart/sign-in")).status_code == 503
@@ -596,6 +597,40 @@ async def test_sending_twice_is_recorded_so_it_can_be_warned_about(client, fake)
     assert (await client.get("/api/cart/status")).json()["last_sent_at"] is not None
 
 
+async def list_sent_at(client) -> str | None:
+    return (await client.get("/api/cart/status")).json()["list_sent_at"]
+
+
+async def test_status_says_when_the_grocery_list_was_last_sent(client, fake):
+    """Apart from `last_sent_at`, which any send stamps, and which outlives
+    the trip it was for."""
+    await seed(["flour", "sugar"])
+    assert await list_sent_at(client) is None
+
+    await send(client)
+    first = await list_sent_at(client)
+    assert first is not None
+
+    # The latest line's, when they went at different times.
+    await send(client, resend=["sugar"])
+    second = await list_sent_at(client)
+    assert second is not None and second > first
+
+    assert (await client.post("/api/grocery-list/new-trip")).status_code == 204
+    status = (await client.get("/api/cart/status")).json()
+    assert status["list_sent_at"] is None
+    assert status["last_sent_at"] is not None
+
+
+async def test_a_disconnected_account_has_no_list_sent(client, fake):
+    await seed(["flour"])
+    await send(client)
+
+    await client.delete("/api/cart/connection")
+
+    assert await list_sent_at(client) is None
+
+
 async def test_a_refused_token_is_renewed_and_the_send_retried(client, fake):
     """Half an hour is Kroger's stated lifetime, not a promise. The request
     that discovers otherwise should recover rather than report it."""
@@ -874,6 +909,7 @@ async def test_a_pasted_send_does_not_hold_back_the_grocery_list(client, fake):
 
     assert [line["name"] for line in preview["lines"]] == ["egg"]
     assert preview["sent"] == []
+    assert await list_sent_at(client) is None
 
 
 async def test_the_page_cannot_put_anything_in_the_cart_the_text_did_not_ask_for(
