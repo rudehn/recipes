@@ -325,6 +325,44 @@ async def test_marked_pantry_item_stays_on_the_list(client):
     assert data["pantry_restock"][0]["pantry_item_id"] == pantry["id"]
 
 
+async def test_a_staple_set_out_of_stock_loses_its_old_mark(client):
+    """"Have it" restocks a staple, and the mark outlives the moment. Saying later
+    that it has run out is the newer fact, so the list has to buy it."""
+    resp = await client.post("/api/pantry", json={"name": "Eggs", "in_stock": False})
+    staple = resp.json()
+    key = (await grocery(client))["pantry_restock"][0]["key"]
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+
+    await client.put(f"/api/pantry/{staple['id']}", json={"in_stock": False})
+
+    assert (await grocery(client))["pantry_restock"][0]["status"] == "to_buy"
+
+
+async def test_a_new_staple_out_of_stock_starts_without_a_mark(client):
+    recipe = await make_recipe(client, "Cake", [{"name": "Eggs", "quantity": 2}])
+    await plan(client, "2026-07-20", "dinner", recipe["id"])
+    key = (await grocery(client))["items"][0]["key"]
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+
+    await client.post("/api/pantry", json={"name": "Egg", "in_stock": False})
+
+    assert (await grocery(client))["items"][0]["status"] == "to_buy"
+
+
+async def test_other_staple_changes_leave_marks_alone(client):
+    resp = await client.post("/api/pantry", json={"name": "Eggs", "in_stock": False})
+    staple = resp.json()
+    await client.post("/api/pantry", json={"name": "Cumin", "in_stock": False})
+    rows = {r["name"]: r["key"] for r in (await grocery(client))["pantry_restock"]}
+    for key in rows.values():
+        await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+
+    await client.put(f"/api/pantry/{staple['id']}", json={"name": "Egg"})
+    await client.put(f"/api/pantry/{staple['id']}", json={"in_stock": True})
+
+    assert [r["status"] for r in (await grocery(client))["pantry_restock"]] == ["have", "have"]
+
+
 async def test_marked_pantry_ingredient_stays_in_the_buy_section(client):
     """Same rule for a staple a planned recipe calls for: it is listed under
     "to buy" rather than restock, and must survive being marked there."""
