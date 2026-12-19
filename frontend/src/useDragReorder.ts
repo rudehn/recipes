@@ -45,10 +45,10 @@ interface Gesture {
  *
  * Built on pointer events rather than the browser's drag and drop, which a
  * phone does not have: a finger on the handle drags exactly as a mouse does,
- * since the handle takes no touch gestures of its own (`touch-action: none`
- * in its stylesheet). While a row is dragged the rows it passes step aside to
- * show where it would land, and nothing is reordered until it is let go -
- * so a drag let go where it began, or taken back with Escape, changes nothing.
+ * since the handle takes no touch gestures of its own (`touch-action: none`,
+ * the `touch-none` class on the handle in IngredientRows). While a row is
+ * dragged the rows it passes step aside to show where it would land, and
+ * nothing is reordered until it is let go - so a drag let go where it began, or taken back with Escape, changes nothing.
  * Near the window's top or bottom the page scrolls, so a long list can be
  * dragged end to end on a small screen.
  *

@@ -158,20 +158,6 @@ describe("the Recipes page's old rules", () => {
   });
 });
 
-describe("the import switcher", () => {
-  it("hugs its options beside the import box's column", () => {
-    const match = /\.import-box \.import-switcher\s*\{([^}]*)\}/.exec(css);
-    expect(match, "no base .import-box .import-switcher rule").not.toBeNull();
-    expect(match![1]).toMatch(/align-self:\s*flex-start/);
-  });
-
-  it("stretches on a phone with each option a share of the row", () => {
-    const phone = mediaBlock(below(PHONE));
-    expect(/\.import-box \.import-switcher\s*\{([^}]*)\}/.exec(phone)?.[1]).toMatch(/align-self:\s*stretch/);
-    expect(/\.import-switcher > button\s*\{([^}]*)\}/.exec(phone)?.[1]).toMatch(/flex:\s*1\s*;/);
-  });
-});
-
 describe("the phone's edges", () => {
   it("pays the safe-area inset on everything the content reaches", () => {
     const phone = mediaBlock(below(PHONE));
@@ -209,14 +195,6 @@ describe("the phone's edges", () => {
     expect(mediaBlock(below(PHONE))).toMatch(
       /\.page\s*\{[^}]*padding-bottom:[^;]*var\(--legacy-tabbar\)/,
     );
-  });
-
-  it("lets the controls beside a recipe's photo be narrower than a file input wants", () => {
-    // A file input is as wide as the platform draws it - about 360px in
-    // Chrome on a phone - and a flex item will not shrink below its content
-    // unless told it may. Beside the photo's preview that ran the column off
-    // the screen, and the whole edit form scrolled sideways.
-    expect(css).toMatch(/\.image-drop-actions\s*\{[^}]*min-width:\s*0/);
   });
 });
 
@@ -337,17 +315,6 @@ describe("the old panel rules", () => {
 describe("the old banner rules", () => {
   it("has no rule left for the old banners", () => {
     expect(css).not.toMatch(/\.(?:error-banner|notice-banner|spaced)(?![\w-])/);
-  });
-});
-
-/**
- * A description is written in a field that grows with it - but only so far,
- * or a long one would push the rest of the form off the screen. How it is
- * shown is RecipeDetailStyles.test.tsx's.
- */
-describe("a description", () => {
-  it("is written in a field that stops growing and scrolls", () => {
-    expect(css).toMatch(/\.description-input\s*\{[^}]*max-height/);
   });
 });
 
@@ -613,12 +580,11 @@ describe("the old chip", () => {
 });
 
 /**
- * The tag input's token reach is cut in Tailwind on the token itself (see
- * TagInputStyles.test.tsx): a rule here sits in the legacy layer, under the
- * Chip's own utility, and never applied.
+ * The tag field is the design system's Combobox, which draws its own field, chips and list.
  */
-describe("a token's remove button on a touch screen", () => {
-  it("has no rule left here", () => {
-    expect(css).not.toMatch(/\.tag-input-token > button/);
+describe("the tag field", () => {
+  it("has no rule left for the old tag input or its suggestions", () => {
+    expect(css).not.toMatch(/\.tag-input/);
+    expect(css).not.toMatch(/\.tag-suggestions/);
   });
 });

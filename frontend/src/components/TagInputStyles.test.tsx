@@ -1,20 +1,29 @@
 /**
- * The tag input's tokens drawn in Tailwind. jsdom lays nothing out, so the
- * classes stand in for a browser's measurements; the reach was checked in
- * one too, on a coarse pointer at a phone's width and an iPad's.
+ * The tag field is the design system's Combobox: no class of the old stylesheet is left on it.
+ * jsdom lays nothing out, so this checks the markup, not the pixels.
  */
 
-import { render, screen } from "@testing-library/react";
+import { render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
+import { oldClassesIn } from "../test/screenStyles";
 import { TagInput } from "./TagInput";
 
-describe("a tag input's token", () => {
-  it("cuts the Chip's 44px touch reach to 32px, so one token's x never takes the next one's taps", () => {
-    render(<TagInput label="Tags" tags={["dinner", "quick"]} onChange={() => {}} suggestions={[]} />);
+describe("the tag field", () => {
+  it("uses no class from the old stylesheet, with two tags and the list open", async () => {
+    const { baseElement, getByRole } = render(
+      <TagInput
+        label="Tags"
+        tags={["dinner", "quick"]}
+        onChange={() => {}}
+        suggestions={["indian"]}
+      />,
+    );
+    await userEvent.setup({ delay: null }).click(getByRole("combobox", { name: "Tags" }));
+    expect(getByRole("listbox")).toBeInTheDocument();
 
-    const token = screen.getByRole("button", { name: "Remove dinner" }).parentElement;
-    // Important: the Chip's own reach is a utility on the button, as specific as this.
-    expect(token).toHaveClass("[&>button]:pointer-coarse:after:-inset-1.5!");
+    // The status line keeps `visually-hidden`, which other pages use too.
+    expect(oldClassesIn(baseElement).filter((name) => name !== "visually-hidden")).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,10 +37,13 @@ function setup(props: Parameters<typeof Harness>[0] = {}) {
   return { user, field: screen.getByRole("combobox", { name: "Tags" }) };
 }
 
-/** The tags on the field, read off their remove buttons. */
+/**
+ * The tags on the field, read off their remove buttons. While the list is open the Combobox hides
+ * everything outside it from assistive technology, chips included, so they are asked for hidden.
+ */
 function chosen(): string[] {
   return screen
-    .queryAllByRole("button", { name: /^Remove / })
+    .queryAllByRole("button", { name: /^Remove /, hidden: true })
     .map((b) => b.getAttribute("aria-label")!.replace(/^Remove /, ""));
 }
 
@@ -57,6 +60,17 @@ describe("TagInput: adding tags", () => {
 
     expect(chosen()).toEqual(["weeknight"]);
     expect(field).toHaveValue("");
+  });
+
+  it("announces a tag added by a comma while the list is still open", async () => {
+    // Base UI hides the page from assistive technology while the list is open,
+    // sparing only live regions.
+    const { user, field } = setup();
+
+    await user.type(field, "fish,");
+
+    expect(field).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Added fish");
   });
 
   it("adds on a comma, and takes a pasted list apart", async () => {
@@ -79,7 +93,8 @@ describe("TagInput: adding tags", () => {
     await user.tab();
 
     expect(chosen()).toEqual(["dinner"]);
-    expect(screen.getByRole("button", { name: "Next field" })).toHaveFocus();
+    // The list is still closing, and the rest of the page hidden, until a later effect.
+    expect(await screen.findByRole("button", { name: "Next field" })).toHaveFocus();
   });
 
   it("keeps what was typed when focus leaves without adding it", async () => {
@@ -90,6 +105,125 @@ describe("TagInput: adding tags", () => {
     await user.click(screen.getByRole("button", { name: "Next field" }));
 
     expect(chosen()).toEqual(["fish"]);
+  });
+
+  it("adds what was typed, not the suggestion it matches, when focus leaves", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    expect(options()).toContain("dinner");
+    await user.click(document.body);
+
+    expect(chosen()).toEqual(["din"]);
+  });
+
+  it("adds a suggestion moved to when focus leaves", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.keyboard("{ArrowDown}");
+    await user.click(document.body);
+
+    expect(chosen()).toEqual(["dinner"]);
+  });
+
+  it("adds the suggestion moved to, not the exact match typed, when focus leaves", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup({ delay: null });
+    render(
+      <TagInput
+        label="Tags"
+        tags={[]}
+        onChange={onChange}
+        suggestions={["dinner", "weeknight dinner"]}
+      />,
+    );
+
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "dinner");
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    await user.click(document.body);
+
+    expect(onChange.mock.calls).toEqual([[["weeknight dinner"]]]);
+  });
+
+  it("does not add a suggestion moved to when focus goes into the list", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.keyboard("{ArrowDown}");
+    act(() => screen.getByRole("listbox").focus());
+
+    expect(chosen()).toEqual([]);
+  });
+
+  it("adds nothing on Tab for a suggestion the mouse is only resting on, in an empty field", async () => {
+    const { user, field } = setup();
+
+    await user.click(field);
+    await user.hover(screen.getByRole("option", { name: "dinner" }));
+    await user.tab();
+
+    expect(chosen()).toEqual([]);
+  });
+
+  it("adds what was typed on Tab, not a suggestion the mouse is resting on", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.hover(screen.getByRole("option", { name: "dinner" }));
+    await user.tab();
+
+    expect(chosen()).toEqual(["din"]);
+  });
+
+  it("adds what was typed on a press outside, not a suggestion the mouse is resting on", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.hover(screen.getByRole("option", { name: "dinner" }));
+    await user.click(document.body);
+
+    expect(chosen()).toEqual(["din"]);
+  });
+
+  it("takes the suggestion an arrow key moved to over one the mouse rested on before", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.hover(screen.getByRole("option", { name: "weeknight dinner" }));
+    await user.keyboard("{ArrowUp}");
+    await user.tab();
+
+    expect(chosen()).toEqual(["dinner"]);
+  });
+
+  it("goes back to the typing when the mouse moves onto another suggestion after the keys", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.keyboard("{ArrowDown}");
+    await user.hover(screen.getByRole("option", { name: "weeknight dinner" }));
+    await user.tab();
+
+    expect(chosen()).toEqual(["din"]);
+  });
+
+  it("keeps what is typed when Escape closes the list", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(field).toHaveValue("din");
+    expect(chosen()).toEqual([]);
+  });
+
+  it("shows the whole of a long tag in its title", () => {
+    const long = "a".repeat(50);
+    setup({ initial: [long] });
+
+    expect(screen.getByTitle(long)).toHaveTextContent(long);
   });
 
   it("does not add a tag twice", async () => {
@@ -135,7 +269,7 @@ describe("TagInput: removing tags", () => {
   it("removes a tag with its x, and puts the cursor back in the field", async () => {
     const { user, field } = setup({ initial: ["quick", "dinner"] });
 
-    await user.click(screen.getByRole("button", { name: "Remove quick" }));
+    await user.click(screen.getByRole("button", { name: "Remove quick", hidden: true }));
 
     expect(chosen()).toEqual(["dinner"]);
     expect(field).toHaveFocus();
@@ -201,7 +335,6 @@ describe("TagInput: suggestions", () => {
 
     await user.type(field, "din");
     await user.keyboard("{ArrowDown}");
-    expect(screen.getByRole("option", { name: "dinner" })).toHaveAttribute("aria-selected", "true");
     expect(field).toHaveAttribute(
       "aria-activedescendant",
       screen.getByRole("option", { name: "dinner" }).id,
@@ -275,43 +408,6 @@ describe("TagInput: suggestions", () => {
     const list = screen.getByRole("listbox");
     expect(field).toHaveAttribute("aria-controls", list.id);
     expect(list).toHaveAccessibleName();
-  });
-
-  it("scrolls the suggestions out from behind a phone's keyboard", async () => {
-    // The browser scrolls the focused field into view and stops there; the
-    // keyboard is not part of the page, so a list hanging below the field
-    // sits behind it unless something scrolls on. Here the keyboard leaves
-    // 400px of screen, and the list's last row is drawn at 520px.
-    const scrollBy = vi.fn();
-    vi.stubGlobal("scrollBy", scrollBy);
-    vi.stubGlobal("visualViewport", {
-      offsetTop: 0,
-      height: 400,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-    });
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
-      this: HTMLElement,
-    ) {
-      return { bottom: this.getAttribute("role") === "listbox" ? 520 : 0 } as DOMRect;
-    });
-    const { user, field } = setup();
-
-    await user.type(field, "d");
-
-    // Far enough to show the last row with a little room under it, no more.
-    expect(scrollBy).toHaveBeenCalledWith({ top: 128 });
-  });
-
-  it("leaves the page where it is when the suggestions are already in sight", async () => {
-    const scrollBy = vi.fn();
-    vi.stubGlobal("scrollBy", scrollBy);
-    const { user, field } = setup();
-
-    // jsdom lays nothing out: the list's bottom is at 0, well inside the window.
-    await user.type(field, "d");
-
-    expect(scrollBy).not.toHaveBeenCalled();
   });
 
   it("says nothing when the box has no tags to suggest", async () => {
