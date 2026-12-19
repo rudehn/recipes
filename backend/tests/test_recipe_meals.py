@@ -1,4 +1,4 @@
-"""A recipe's meals: which of the Planner's slots it is for, apart from its tags."""
+"""A recipe's meals: which of the plan's slots it is for, apart from its tags."""
 
 SOUP = {"title": "Soup", "ingredients": [{"name": "broth", "quantity": 1, "unit": "cup"}]}
 

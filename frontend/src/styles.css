@@ -1099,7 +1099,7 @@ body.has-install-hint .page {
   color: var(--legacy-accent-ink);
 }
 
-/* ---------- Planner ---------- */
+/* ---------- Plan ---------- */
 
 .planner-controls {
   display: flex;

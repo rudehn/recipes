@@ -20,7 +20,7 @@ describe("PlannerPage", () => {
           plannedMeal({ servings: null, recipe: recipeSummary({ servings: 4 }) }),
         ],
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       expect(await screen.findByText("×4")).toBeInTheDocument();
     });
@@ -32,7 +32,7 @@ describe("PlannerPage", () => {
         ],
         "PATCH /api/meal-plan/:id": plannedMeal({ entry_id: 3, servings: 5 }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "More servings" }));
 
@@ -50,7 +50,7 @@ describe("PlannerPage", () => {
         ],
         "PATCH /api/meal-plan/:id": plannedMeal({ entry_id: 3, servings: null }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "Fewer servings" }));
 
@@ -65,7 +65,7 @@ describe("PlannerPage", () => {
         ],
         "PATCH /api/meal-plan/:id": plannedMeal({ entry_id: 3, servings: 1 }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "Fewer servings" }));
 
@@ -89,7 +89,7 @@ describe("PlannerPage", () => {
             }),
           ),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       const more = await screen.findByRole("button", { name: "More servings" });
 
       await user.click(more);
@@ -119,7 +119,7 @@ describe("PlannerPage", () => {
         ],
         "PATCH /api/meal-plan/:id": new HttpError(503, "Server is restarting"),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "More servings" }));
 
@@ -133,7 +133,7 @@ describe("PlannerPage", () => {
           plannedMeal({ servings: null, recipe: recipeSummary({ servings: null }) }),
         ],
       });
-      renderApp("/planner");
+      renderApp("/plan");
       await screen.findByRole("link", { name: "Weeknight chicken curry" });
 
       expect(screen.queryByRole("button", { name: "More servings" })).not.toBeInTheDocument();

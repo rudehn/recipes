@@ -1,6 +1,6 @@
 """Recipes have meals
 
-A recipe says which of the Planner's slots it is for (breakfast, lunch,
+A recipe says which of the plan's slots it is for (breakfast, lunch,
 dinner, snack), apart from its search tags. The week's dinner suggestions
 draw only on recipes marked for dinner.
 

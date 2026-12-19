@@ -69,7 +69,7 @@ export interface RecipeSummary {
   cook_minutes: number | null;
   servings: number | null;
   tags: string[];
-  /** Which of the Planner's slots it is for, in the Planner's order. Apart from tags. */
+  /** Which of the plan's slots it is for, in the plan's order. Apart from tags. */
   meals: Meal[];
   /** How far below regular price its ingredients are right now, whole percent. Null unless it is on sale. */
   sale_percent: number | null;
@@ -121,7 +121,7 @@ export interface RecipeFilters {
   ingredients?: readonly string[];
   /** Only recipes that are on sale. */
   onSale?: boolean;
-  /** Only recipes for this slot of the Planner. */
+  /** Only recipes for this slot of the plan. */
   meal?: Meal;
   /** Only recipes whose prep plus cook time is at most this many minutes. */
   maxMinutes?: number;

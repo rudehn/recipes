@@ -39,7 +39,7 @@ describe("PlannerPage", () => {
           page(req.searchParams.get("q") === "curry" ? [curry] : [bread]),
         "POST /api/meal-plan/picks": pick(curry),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       await screen.findByText("Jul 27 – Aug 2, 2026");
 
       // Typed and not entered: the typing searches on its own.
@@ -63,7 +63,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan/picks": [pick(curry)],
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await user.click(await within(panel()).findByRole("button", { name: /^Weeknight chicken curry/ }));
       expect(document.querySelectorAll(".plan-cell.drop-target")).toHaveLength(28);
@@ -92,7 +92,7 @@ describe("PlannerPage", () => {
           "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-29", recipe: bread })],
           "GET /api/meal-plan/picks": [pick(curry)],
         });
-        const { user } = renderApp("/planner");
+        const { user } = renderApp("/plan");
         const meal = (await screen.findByRole("link", { name: "Banana bread" })).closest(
           ".plan-entry",
         )!;
@@ -121,7 +121,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan/picks": [pick(curry)],
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
       });
-      const { user } = renderApp("/planner?label=2");
+      const { user } = renderApp("/plan?label=2");
 
       await user.click(await within(panel()).findByRole("button", { name: /^Weeknight chicken curry/ }));
       await user.click(
@@ -142,7 +142,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-29", recipe: bread })],
         "GET /api/meal-plan/picks": [pick(curry)],
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       await screen.findByRole("link", { name: "Banana bread" });
 
       await user.click(within(panel()).getByRole("button", { name: /^Weeknight chicken curry/ }));
@@ -164,7 +164,7 @@ describe("PlannerPage", () => {
         ],
         "GET /api/meal-plan/picks": [pick(curry), pick(bread)],
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       const placed = (await within(picks()).findByText("Weeknight chicken curry")).closest("li")!;
       await waitFor(() => expect(placed).toHaveClass("placed"));
@@ -178,7 +178,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan": [],
         "GET /api/meal-plan/picks": [pick(curry)],
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       const choose = await within(panel()).findByRole("button", { name: /^Weeknight chicken curry/ });
       await user.click(choose);
@@ -203,7 +203,7 @@ describe("PlannerPage", () => {
             ? [pick(curry)]
             : [pick(bread, "2026-08-03")],
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       expect(await within(picks()).findByText("Weeknight chicken curry")).toBeVisible();
 
       await user.click(screen.getByRole("button", { name: "Next week" }));
@@ -221,7 +221,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan": [],
         "GET /api/meal-plan/picks": [pick(curry)],
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       await screen.findByText("Jul 27 – Aug 2, 2026");
 
       const toggle = screen.getByRole("button", { name: "Picks" });
@@ -244,7 +244,7 @@ describe("PlannerPage", () => {
     it("shows the panel beside the grid where both fit", async () => {
       setViewportWidth(WEEK_GRID + PICKS_PANEL + 1);
       mockBackend({ "GET /api/meal-plan": [], "GET /api/meal-plan/picks": [] });
-      renderApp("/planner");
+      renderApp("/plan");
       await screen.findByText("Jul 27 – Aug 2, 2026");
 
       expect(panel()).toBeVisible();
@@ -258,7 +258,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan/picks": [pick(curry)],
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       await screen.findByText("Jul 27 – Aug 2, 2026");
 
       await user.click(screen.getByRole("button", { name: "Picks" }));
@@ -281,7 +281,7 @@ describe("PlannerPage", () => {
           page(req.searchParams.get("q") === "banana" ? [bread] : [curry, bread]),
         "POST /api/meal-plan": plannedMeal({ recipe: bread }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       await screen.findByText("Jul 27 – Aug 2, 2026");
 
       await user.click(within(cell("lunch", 1)).getByRole("button", { name: "+ Add" }));

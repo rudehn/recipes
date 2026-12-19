@@ -13,7 +13,7 @@ export interface Search {
   tags: string[];
   ingredients: IngredientName[];
   onSale: boolean;
-  /** A slot of the Planner. A filter rather than a token: the page shows it as a chip. */
+  /** A slot of the plan. A filter rather than a token: the page shows it as a chip. */
   meal: Meal | null;
   /** Prep plus cook, at most this many minutes. A filter, like `meal`. */
   maxMinutes: number | null;

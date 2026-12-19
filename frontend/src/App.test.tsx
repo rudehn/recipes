@@ -16,7 +16,7 @@ import { mockBackend } from "./test/backend";
 import { renderApp } from "./test/render";
 import { setViewportWidth } from "./test/viewport";
 
-const SECTIONS = ["Recipes", "Planner", "Groceries", "Ingredients", "Settings"];
+const SECTIONS = ["Recipes", "Plan", "Groceries", "Ingredients", "Settings"];
 
 /** Pricing off, which is the common case. */
 function plainBackend() {
@@ -172,5 +172,21 @@ describe("App shell", () => {
     renderApp("/recipes");
 
     expect(nav()).toHaveClass("tabbar");
+  });
+});
+
+describe("the planner's old address", () => {
+  it("sends the planner's old address to the plan, query and all", async () => {
+    mockBackend({
+      "GET /api/labels": [{ id: 3, name: "Dad", meals: 0 }],
+      "GET /api/meal-plan": [],
+    });
+    renderApp("/planner?label=3");
+
+    expect(await screen.findByRole("heading", { name: "Plan" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Dad" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });

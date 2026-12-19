@@ -52,7 +52,7 @@ describe("PlannerPage", () => {
           }),
         ],
       });
-      renderApp("/planner");
+      renderApp("/plan");
 
       const link = await screen.findByRole("link", { name: "Weeknight chicken curry" });
       expect(link.parentElement).not.toContainElement(
@@ -76,7 +76,7 @@ describe("PlannerPage", () => {
     it("keeps an agenda meal's menu on its title's line", async () => {
       setViewportWidth(PHONE + 1);
       mockBackend({ "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-30", recipe: curry })] });
-      renderApp("/planner");
+      renderApp("/plan");
 
       const link = await screen.findByRole("link", { name: "Weeknight chicken curry" });
       expect(link.parentElement).toContainElement(
@@ -98,7 +98,7 @@ describe("PlannerPage", () => {
           }),
         ],
       });
-      renderApp("/planner");
+      renderApp("/plan");
       await screen.findByText("Plain rice");
 
       const repeated = within(cell("dinner", 3)).getByText("Weeknight chicken curry");
@@ -126,7 +126,7 @@ describe("PlannerPage", () => {
           ends_on: null,
         },
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await openMenu(user);
       await user.click(screen.getByRole("menuitem", { name: "Repeat…" }));
@@ -147,7 +147,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan": [repeatDay("2026-07-30")],
         "PATCH /api/meal-plan/repeats/:id/days/:day": undefined,
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await openMenu(user);
       await user.click(screen.getByRole("menuitem", { name: "Repeat…" }));
@@ -171,7 +171,7 @@ describe("PlannerPage", () => {
           recipe: curry,
         }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await openMenu(user);
       await user.click(screen.getByRole("menuitem", { name: "Repeat…" }));
@@ -191,7 +191,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan": [repeatDay("2026-07-30")],
         "DELETE /api/meal-plan/repeats/:id/days/:day": undefined,
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await openMenu(user);
       await user.click(screen.getByRole("menuitem", { name: "Remove" }));
@@ -213,7 +213,7 @@ describe("PlannerPage", () => {
         "GET /api/meal-plan": [repeatDay("2026-07-30")],
         "DELETE /api/meal-plan/repeats/:id/days/:day": undefined,
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await openMenu(user);
       await user.click(screen.getByRole("menuitem", { name: "Remove" }));
@@ -236,7 +236,7 @@ describe("PlannerPage", () => {
         "PATCH /api/meal-plan/repeats/:id/days/:day": undefined,
         "PATCH /api/meal-plan/:id": undefined,
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await openMenu(user);
       await user.click(screen.getByRole("menuitem", { name: "Labels…" }));
@@ -264,7 +264,7 @@ describe("PlannerPage", () => {
         "PATCH /api/meal-plan/repeats/:id/days/:day": undefined,
         "PATCH /api/meal-plan/:id": undefined,
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
       const more = await screen.findByRole("button", { name: "More servings" });
 
       await user.click(more);
@@ -290,7 +290,7 @@ describe("PlannerPage", () => {
     it("does not offer From this day on for a past day", async () => {
       // Monday, two days before today.
       mockBackend({ "GET /api/meal-plan": [repeatDay("2026-07-27")] });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await openMenu(user);
       const repeat = screen.getByRole("menuitem", { name: "Repeat…" });

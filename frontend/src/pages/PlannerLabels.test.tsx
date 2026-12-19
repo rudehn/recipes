@@ -29,7 +29,7 @@ describe("PlannerPage", () => {
           }),
         ],
       });
-      renderApp("/planner");
+      renderApp("/plan");
       await screen.findByText("Plain rice");
 
       const labelled = cell("dinner", 0);
@@ -62,7 +62,7 @@ describe("PlannerPage", () => {
 
       it("shows no filter row until a label exists", async () => {
         mockBackend({ "GET /api/labels": [], "GET /api/meal-plan": [plainMeal] });
-        renderApp("/planner");
+        renderApp("/plan");
         await screen.findByText("Plain rice");
         expect(screen.queryByRole("button", { name: "Everything" })).not.toBeInTheDocument();
       });
@@ -72,7 +72,7 @@ describe("PlannerPage", () => {
           "GET /api/labels": labelRows,
           "GET /api/meal-plan": [dadMeal, kidsMeal, plainMeal],
         });
-        const { user } = renderApp("/planner");
+        const { user } = renderApp("/plan");
         await screen.findByText("Plain rice");
         expect(screen.getByRole("button", { name: "Everything" })).toHaveAttribute("aria-pressed", "true");
 
@@ -92,7 +92,7 @@ describe("PlannerPage", () => {
           "GET /api/labels": labelRows,
           "GET /api/meal-plan": [dadMeal, kidsMeal, plainMeal],
         });
-        renderApp("/planner?label=1&unlabelled=0");
+        renderApp("/plan?label=1&unlabelled=0");
         // The chips wait on the labels request, which may land after the week.
         expect(await screen.findByRole("button", { name: "Dad" })).toHaveAttribute(
           "aria-pressed",
@@ -108,7 +108,7 @@ describe("PlannerPage", () => {
           "GET /api/labels": labelRows,
           "GET /api/meal-plan": [dadMeal, kidsMeal],
         });
-        renderApp("/planner?label=99");
+        renderApp("/plan?label=99");
         expect(await screen.findByRole("button", { name: "Everything" })).toHaveAttribute(
           "aria-pressed",
           "true",
@@ -129,7 +129,7 @@ describe("PlannerPage", () => {
           "GET /api/recipes": page([recipeSummary({ id: 5, title: "Weeknight chicken curry" })]),
           "POST /api/meal-plan": plannedMeal({ recipe: curry }),
         });
-        const { user } = renderApp("/planner?label=1");
+        const { user } = renderApp("/plan?label=1");
         expect(await screen.findByText("Dad curry")).toBeVisible();
         expect(screen.queryByText("Kids pasta")).not.toBeInTheDocument();
 
@@ -148,7 +148,7 @@ describe("PlannerPage", () => {
           "GET /api/recipes": page([recipeSummary({ id: 5, title: "Weeknight chicken curry" })]),
           "POST /api/meal-plan": plannedMeal({ recipe: curry }),
         });
-        const { user } = renderApp("/planner?label=2");
+        const { user } = renderApp("/plan?label=2");
         await screen.findByRole("button", { name: "Kids" });
 
         await user.click(within(cell("lunch", 4)).getByRole("button", { name: "+ Add" }));
@@ -163,7 +163,7 @@ describe("PlannerPage", () => {
           "GET /api/meal-plan": [dadMeal, kidsMeal],
           "GET /api/meal-plan/cost": planCost({ total: 12.5, priced: 3, total_lines: 4 }),
         });
-        const { user } = renderApp("/planner");
+        const { user } = renderApp("/plan");
         await screen.findByText("Kids pasta");
         await user.click(screen.getByRole("button", { name: "Dad" }));
 
@@ -190,7 +190,7 @@ describe("PlannerPage", () => {
           ...(req.body as object),
         }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "Actions for Weeknight chicken curry" }));
       await user.click(screen.getByRole("menuitem", { name: "Labels…" }));
@@ -218,7 +218,7 @@ describe("PlannerPage", () => {
           labels: [{ id: 9, name: "Guests" }],
         }),
       });
-      const { user } = renderApp("/planner");
+      const { user } = renderApp("/plan");
 
       await user.click(await screen.findByRole("button", { name: "Actions for Weeknight chicken curry" }));
       await user.click(screen.getByRole("menuitem", { name: "Labels…" }));

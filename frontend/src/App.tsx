@@ -1,5 +1,5 @@
 import { Suspense, lazy } from "react";
-import { NavLink, Navigate, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { NavLink, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 
 import { InstallHint } from "./components/InstallHint";
 import { PHONE, below } from "./layout";
@@ -36,7 +36,7 @@ const StyleguidePage = lazy(() => import("./pages/StyleguidePage"));
  */
 const SECTIONS = [
   { to: "/recipes", label: "Recipes", glyph: "📖" },
-  { to: "/planner", label: "Planner", glyph: "📅" },
+  { to: "/plan", label: "Plan", glyph: "📅" },
   { to: "/groceries", label: "Groceries", glyph: "🛒" },
   { to: "/ingredients", label: "Ingredients", glyph: "🥕" },
   // Always here: the planner's labels are managed on it, pricing or not.
@@ -76,7 +76,8 @@ export default function App() {
         <Route path="/recipes/new" element={<RecipeFormPage />} />
         <Route path="/recipes/:id" element={<RecipeDetailPage />} />
         <Route path="/recipes/:id/edit" element={<RecipeFormPage />} />
-        <Route path="/planner" element={<PlannerPage />} />
+        <Route path="/plan" element={<PlannerPage />} />
+        <Route path="/planner" element={<RedirectKeepingSearch to="/plan" />} />
         <Route path="/groceries" element={<GroceryPage />} />
         <Route path="/ingredients" element={<IngredientsPage />} />
         <Route path="/ingredients/:key" element={<IngredientRoute />} />
@@ -97,6 +98,12 @@ export default function App() {
       </Route>
     </Routes>
   );
+}
+
+/** A moved address's redirect, which keeps the query (the planner's label filter lives in it). */
+function RedirectKeepingSearch({ to }: { to: string }) {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: to, search }} replace />;
 }
 
 /**

@@ -99,7 +99,7 @@ class RecipeIn(BaseModel):
     servings: int | None = Field(default=None, ge=1)
     ingredients: list[IngredientIn] = []
     tags: list[str] = []
-    # Which of the Planner's slots the recipe is for. Absent means none.
+    # Which of the plan's slots the recipe is for. Absent means none.
     meals: list[Meal] = []
     # The page the recipe came from. Absent means none: this is a full
     # replacement, so an edit that leaves the field blank takes the link off.
@@ -133,7 +133,7 @@ class RecipeIn(BaseModel):
         return without_tracking(value)
 
     def normalized_meals(self) -> list[Meal]:
-        """The meals once each, in the Planner's order."""
+        """The meals once each, in the plan's order."""
         return [meal for meal in MEAL_ORDER if meal in self.meals]
 
     def normalized_tags(self) -> list[str]:

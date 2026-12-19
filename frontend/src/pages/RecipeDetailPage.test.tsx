@@ -1032,7 +1032,7 @@ describe("RecipeDetailPage", () => {
 
     it("ignores a place to go back to that is not the recipe list", async () => {
       mockBackend({ "GET /api/recipes/:id": curry });
-      renderApp({ pathname: "/recipes/1", state: { from: "/planner" } });
+      renderApp({ pathname: "/recipes/1", state: { from: "/plan" } });
       await screen.findByRole("heading", { name: "Weeknight chicken curry" });
 
       expect(backLink()).toHaveAttribute("href", "/recipes");
