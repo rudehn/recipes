@@ -13,7 +13,7 @@ import type {
   RecipeCost,
 } from "./api";
 import { money } from "./components/planner/plan";
-import { addDays, fromISODate, thisWeek, toISODate } from "./dates";
+import { addDays, formatDate, fromISODate, thisWeek, toISODate } from "./dates";
 import { needsLook } from "./ingredients";
 import { timeLine } from "./recipeCards";
 
@@ -32,6 +32,13 @@ export function stillToGet(list: GroceryList, recipeId: number): string[] {
 /** How many lines the shop is for, restocks included. */
 export function toBuyCount(list: GroceryList): number {
   return [...list.items, ...list.pantry_restock].filter((i) => i.status === "to_buy").length;
+}
+
+/** A range of days in short: "Dec 14 - 20", or "Dec 28 - Jan 3" over a month's end. */
+export function rangeLabel(start: string, end: string): string {
+  const [from, to] = [fromISODate(start), fromISODate(end)];
+  const sameMonth = from.getMonth() === to.getMonth();
+  return `${formatDate(from)} - ${sameMonth ? to.getDate() : formatDate(to)}`;
 }
 
 export type Night = {
@@ -76,7 +83,6 @@ export function tonightMeta(meal: PlannedMeal, cost: RecipeCost | null): string 
         : base,
     );
   }
-  // A cost always shows its coverage when partial; the time line is already joined.
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -105,7 +111,7 @@ const REASONS: Record<Exclude<IngredientProblem, "merge">, [one: string, many: s
 /** The one problem an ingredient has, merges aside; null when it has none or several. */
 function soleProblem(item: IngredientSummary): Exclude<IngredientProblem, "merge"> | null {
   const problems = item.problems.filter((p) => p !== "merge");
-  return problems.length === 1 ? (problems[0]) : null;
+  return problems.length === 1 ? problems[0] : null;
 }
 
 /**

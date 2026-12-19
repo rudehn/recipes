@@ -70,12 +70,13 @@ function typingIn(target: EventTarget | null): boolean {
 }
 
 /**
- * The recipe list the page was opened from, search and all, so going back
- * finds it as it was; the plain list when the page was opened any other way.
+ * Where the page was opened from: Home, or the recipe list, search and all, so
+ * going back finds it as it was. The plain list when opened any other way.
  */
 function backTo(state: unknown): string {
   const from = (state as { from?: unknown } | null)?.from;
-  return typeof from === "string" && from.startsWith("/recipes") ? from : "/recipes";
+  if (typeof from !== "string") return "/recipes";
+  return from === "/" || from.startsWith("/recipes") ? from : "/recipes";
 }
 
 export default function RecipeDetailPage() {

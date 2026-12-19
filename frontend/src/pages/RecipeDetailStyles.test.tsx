@@ -427,6 +427,17 @@ describe("RecipePhoto", () => {
     expect(photo.style.maxWidth).toBe("640px");
   });
 
+  it("caps itself at the file's height too, for a box taller than the file", () => {
+    filesAre(320);
+    vi.spyOn(HTMLImageElement.prototype, "naturalHeight", "get").mockReturnValue(240);
+    render(<RecipePhoto recipe={curry} capToFile />);
+
+    const photo = screen.getByRole("img");
+    fireEvent.load(photo);
+
+    expect(photo.style.maxHeight).toBe("240px");
+  });
+
   it("fills its box as before without it", () => {
     filesAre(640);
     render(<RecipePhoto recipe={curry} />);

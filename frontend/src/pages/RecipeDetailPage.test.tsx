@@ -1030,7 +1030,17 @@ describe("RecipeDetailPage", () => {
       expect(backLink()).toHaveAttribute("href", "/recipes?q=turkey");
     });
 
-    it("ignores a place to go back to that is not the recipe list", async () => {
+    it("goes back to Home, by name, when the recipe was opened there", async () => {
+      mockBackend({ "GET /api/recipes/:id": curry });
+      renderApp({ pathname: "/recipes/1", state: { from: "/" } });
+      await screen.findByRole("heading", { name: "Weeknight chicken curry" });
+
+      const main = within(screen.getByRole("main"));
+      expect(main.getByRole("link", { name: "Home" })).toHaveAttribute("href", "/");
+      expect(main.queryByRole("link", { name: "Recipes" })).toBeNull();
+    });
+
+    it("ignores a place to go back to that is neither", async () => {
       mockBackend({ "GET /api/recipes/:id": curry });
       renderApp({ pathname: "/recipes/1", state: { from: "/plan" } });
       await screen.findByRole("heading", { name: "Weeknight chicken curry" });

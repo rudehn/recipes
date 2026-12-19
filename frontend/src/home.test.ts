@@ -5,6 +5,7 @@ import {
   cookPath,
   lookLine,
   namesLine,
+  rangeLabel,
   stillToGet,
   tonightMeta,
   tonightsDinner,
@@ -77,6 +78,13 @@ describe("toBuyCount", () => {
       in_pantry: [groceryItem()],
     });
     expect(toBuyCount(list)).toBe(3);
+  });
+});
+
+describe("rangeLabel", () => {
+  it("names the month once, and both when the range runs over one", () => {
+    expect(rangeLabel("2026-12-14", "2026-12-20")).toBe("Dec 14 - 20");
+    expect(rangeLabel("2026-12-28", "2027-01-03")).toBe("Dec 28 - Jan 3");
   });
 });
 

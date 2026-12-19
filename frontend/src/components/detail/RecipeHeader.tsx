@@ -26,7 +26,7 @@ export function RecipeHeader({
 }: {
   recipe: Recipe;
   phone: boolean;
-  /** The recipe list, with the search the recipe was opened from. */
+  /** Home, or the recipe list with the search the recipe was opened from. */
   backTo: string;
   /** Where the recipe sits on the plan, or null. */
   mark: string | null;
@@ -45,7 +45,7 @@ export function RecipeHeader({
       {/* Raised by the space above the back link's text, so the word, not
           its box, lines up with the top of the page. */}
       <div className={cn("-mt-3 flex items-center justify-between gap-2", COMFORTABLE)}>
-        <BackLink to={backTo}>Recipes</BackLink>
+        <BackLink to={backTo}>{backTo === "/" ? "Home" : "Recipes"}</BackLink>
         {phone && (
           // Pulled out by the icon buttons' own padding, so the menu's dots
           // line up with the page's edge.

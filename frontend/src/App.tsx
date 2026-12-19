@@ -5,6 +5,7 @@ import { InstallHint } from "./components/InstallHint";
 import { PHONE, below } from "./layout";
 import CookPage from "./pages/CookPage";
 import GroceryPage from "./pages/GroceryPage";
+import HomePage from "./pages/HomePage";
 import IngredientPage from "./pages/IngredientPage";
 import IngredientsPage from "./pages/IngredientsPage";
 import PlannerPage from "./pages/PlannerPage";
@@ -70,7 +71,7 @@ export default function App() {
     <Routes>
       <Route path="/recipes/:id/cook" element={<CookPage />} />
       <Route element={<Shell />}>
-        <Route path="/" element={<Navigate to="/recipes" replace />} />
+        <Route path="/" element={<HomePage />} />
         <Route path="/recipes" element={<RecipesPage />} />
         <Route path="/recipes/search" element={<RecipeSearchPage />} />
         <Route path="/recipes/new" element={<RecipeFormPage />} />
@@ -135,7 +136,7 @@ function Shell() {
     <div className="shell">
       <header className="topbar">
         <div className="topbar-inner">
-          <NavLink to="/recipes" className="brand">
+          <NavLink to="/" className="brand">
             <img className="mark" src={pot} alt="" />
             <span className="word">Rude Food</span>
           </NavLink>
