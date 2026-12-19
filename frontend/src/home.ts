@@ -56,9 +56,10 @@ export function sentForWeek(sentAt: string | null, monday: string): string | nul
   return toISODate(new Date(sentAt)) >= earliest ? sentAt : null;
 }
 
-/** A range of days in short: "Dec 14 - 20", or "Dec 28 - Jan 3" over a month's end. */
+/** A range of days in short: "Dec 14 - 20", "Dec 28 - Jan 3" over a month's end, "Dec 14" for one. */
 export function rangeLabel(start: string, end: string): string {
   const [from, to] = [fromISODate(start), fromISODate(end)];
+  if (start === end) return formatDate(from);
   const sameMonth = from.getMonth() === to.getMonth();
   return `${formatDate(from)} - ${sameMonth ? to.getDate() : formatDate(to)}`;
 }
