@@ -9,7 +9,6 @@ import type {
   IngredientProblem,
   IngredientSummary,
   PlannedMeal,
-  PlanPick,
   RecipeCost,
 } from "./api";
 import { money } from "./components/planner/plan";
@@ -86,12 +85,6 @@ export function weekNights(meals: PlannedMeal[], today: string): Night[] {
       more: Math.max(0, dinners.length - 1),
     };
   });
-}
-
-/** Suggested picks not planned this week in any slot; a suggestion is never tied to a night. */
-export function waitingSuggestions(picks: PlanPick[], meals: PlannedMeal[]): number {
-  const planned = new Set(meals.map((m) => m.recipe.id));
-  return picks.filter((p) => p.suggested && !planned.has(p.recipe.id)).length;
 }
 
 /** Time, servings and cost: "20 min · serves 6 · $1.24 a serving, 7 of 8 lines priced". */
