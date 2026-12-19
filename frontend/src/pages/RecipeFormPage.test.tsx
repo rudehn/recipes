@@ -1425,7 +1425,10 @@ describe("RecipeFormPage: the photo's preview", () => {
   });
 
   it("makes a new preview for a replacement and lets the old one go", async () => {
-    const make = vi.spyOn(URL, "createObjectURL").mockReturnValueOnce("blob:one").mockReturnValue("blob:two");
+    const make = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValueOnce("blob:one")
+      .mockReturnValue("blob:two");
     const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
     formBackend({});
     const { user } = renderApp("/recipes/new");

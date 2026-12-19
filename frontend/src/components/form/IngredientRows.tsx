@@ -66,7 +66,11 @@ export function IngredientRows({
       }
     >
       {/* The rows are this list's only children: the drag measures them. */}
-      <div ref={list} className={cn("flex flex-col gap-1.5", dragging && "select-none")}>
+      <div
+        ref={list}
+        // Wider apart on a phone, where a row's own 8px between its lines must stay the smaller.
+        className={cn("flex flex-col gap-1.5 phone:gap-4", dragging && "select-none")}
+      >
         {rows.map((row, i) => {
           const lifted = reorder.dragging === i;
           return (
@@ -82,18 +86,22 @@ export function IngredientRows({
                 // The rows it passes slide aside to show where it would land. Only then: once
                 // it is let go they are already in their new places, and sliding back from
                 // where they were drawn would be a jump.
-                dragging && !lifted && "transition-transform duration-(--duration-base) motion-reduce:transition-none",
-                lifted && "relative z-1 rounded-sm bg-background shadow-md",
+                dragging &&
+                  !lifted &&
+                  "transition-transform duration-(--duration-base) motion-reduce:transition-none",
+                lifted && "relative z-1 rounded-sm bg-card shadow-md",
               )}
             >
               <Button
                 size="icon"
                 variant="ghost"
                 // Narrower than the other icon buttons: six dots need no more, and the name
-                // field is worth the width. On a phone it stands the height of both lines, so a
-                // thumb finds it. A finger on it drags the row, never the page.
+                // field is worth the width, except under a finger, which needs 44px. On a phone
+                // it stands the height of both lines. A finger on it drags the row, never the
+                // page.
                 className={cn(
-                  "w-5.5 cursor-grab touch-none phone:col-start-1 phone:row-span-2 phone:row-start-1 phone:h-full phone:w-8",
+                  "w-5.5 cursor-grab touch-none pointer-coarse:w-11",
+                  "phone:col-start-1 phone:row-span-2 phone:row-start-1 phone:h-full",
                   lifted && "cursor-grabbing",
                 )}
                 aria-label={`Move ${row.name.trim() || "ingredient"}`}
@@ -140,7 +148,7 @@ export function IngredientRows({
         {moved}
       </p>
       <Button
-        className="self-start"
+        className="mt-1.5 self-start"
         variant="outline"
         size="sm"
         onClick={() => onChange((rows) => [...rows, emptyRow()])}

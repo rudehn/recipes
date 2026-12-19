@@ -2,7 +2,7 @@
  * The recipe's photo: a preview, and the buttons that choose, replace or remove it.
  */
 
-import { Button, Fieldset } from "@rudehn/ui";
+import { Button, cn, Fieldset } from "@rudehn/ui";
 import { useEffect, useState } from "react";
 
 /**
@@ -64,7 +64,10 @@ export function PhotoField({
             size="sm"
             variant="outline"
             render={<label />}
-            className="has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring"
+            className={cn(
+              "has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2",
+              "has-[input:focus-visible]:outline-ring",
+            )}
           >
             <input
               type="file"

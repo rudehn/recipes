@@ -13,7 +13,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ABOVE_TAB_BAR } from "../components/detail/styles";
+import { FORM_ABOVE_TAB_BAR } from "../components/form/styles";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
 import { pastedRecipeDraft, recipe, recipeDraft } from "../test/fixtures";
 import { renderApp } from "../test/render";
@@ -29,7 +29,8 @@ function formBackend(routes: Routes) {
  */
 function importBox(): HTMLElement {
   const inside =
-    screen.queryByRole("group", { name: "Import a recipe" }) ?? screen.queryByText(/Prefilled from/);
+    screen.queryByRole("group", { name: "Import a recipe" }) ??
+    screen.queryByText(/Prefilled from/);
   const box = inside?.parentElement;
   expect(box, "no import box on the page").toBeTruthy();
   const wrapper = document.createElement("div");
@@ -60,7 +61,9 @@ describe("the recipe form's import box", () => {
     [
       "a failed import",
       async () => {
-        formBackend({ "POST /api/import/recipe": new HttpError(422, "No recipe found on that page.") });
+        formBackend({
+          "POST /api/import/recipe": new HttpError(422, "No recipe found on that page."),
+        });
         const { user } = renderApp("/recipes/new");
         await user.type(screen.getByLabelText("Recipe link"), LINK);
         await user.click(screen.getByRole("button", { name: "Import" }));
@@ -142,7 +145,7 @@ describe("the recipe form's import box", () => {
     expect(screen.getByRole("button", { name: "Import" })).toHaveClass("phone:flex-1");
   });
 
-  it("draws the pasted text as a design-system textarea, tall and resizable vertically", async () => {
+  it("draws the pasted text as a tall textarea, resizable vertically", async () => {
     formBackend({});
     const { user } = renderApp("/recipes/new");
     await user.click(screen.getByRole("button", { name: "From text" }));
@@ -256,8 +259,8 @@ describe("the recipe form", () => {
     expect(row).not.toHaveClass("flex-wrap");
     expect(row).toContainElement(screen.getByLabelText("Cook (min)"));
     expect(row).toContainElement(screen.getByLabelText("Servings"));
-    // 96px each, so the three and their gaps fit 360px.
-    expect(screen.getByLabelText("Servings").parentElement).toHaveClass("min-w-24", "flex-1");
+    // Equal shares that may shrink, so the three and their gaps fit even 320px.
+    expect(screen.getByLabelText("Servings").parentElement).toHaveClass("min-w-0", "flex-1");
   });
 
   it("grows the description to ten lines, and sets the instructions at eight", () => {
@@ -306,13 +309,20 @@ describe("the recipe form", () => {
     renderApp("/recipes/new");
 
     const row = screen.getByLabelText("Ingredient name").parentElement!;
-    expect(row).toHaveClass("grid", "grid-cols-[auto_90px_110px_1fr_auto]", "phone:grid-cols-[auto_1fr_1fr_auto]");
+    expect(row).toHaveClass(
+      "grid",
+      "grid-cols-[auto_90px_110px_1fr_auto]",
+      "phone:grid-cols-[auto_1fr_1fr_auto]",
+    );
     // Grid tracks and inputs both need to be allowed below an input's own width.
     for (const label of ["Quantity", "Unit", "Ingredient name"]) {
       expect(screen.getByLabelText(label)).toHaveClass("min-w-0", "text-control");
     }
     // The name takes the first line with the remove button; the amounts the second.
-    expect(screen.getByLabelText("Ingredient name")).toHaveClass("phone:row-start-1", "phone:col-span-2");
+    expect(screen.getByLabelText("Ingredient name")).toHaveClass(
+      "phone:row-start-1",
+      "phone:col-span-2",
+    );
     expect(screen.getByLabelText("Quantity")).toHaveClass("phone:row-start-2");
     expect(screen.getByLabelText("Unit")).toHaveClass("phone:row-start-2");
   });
@@ -322,8 +332,22 @@ describe("the recipe form", () => {
     renderApp("/recipes/new");
 
     const handle = screen.getByRole("button", { name: "Move ingredient" });
-    expect(handle).toHaveClass("touch-none", "w-5.5", "phone:w-8", "phone:h-full");
+    expect(handle).toHaveClass(
+      "touch-none",
+      "w-5.5",
+      "pointer-coarse:w-11",
+      "phone:h-full",
+    );
     expect(handle.querySelector("svg")).toHaveAttribute("viewBox", "0 0 10 16");
+  });
+
+  it("spaces the rows 6px apart, 16px on a phone, and Add ingredient 12px under the last", () => {
+    formBackend({});
+    renderApp("/recipes/new");
+
+    const list = screen.getByLabelText("Ingredient name").parentElement!.parentElement!;
+    expect(list).toHaveClass("gap-1.5", "phone:gap-4");
+    expect(screen.getByRole("button", { name: "Add ingredient" })).toHaveClass("mt-1.5");
   });
 
   it("keeps the rows the only children of their list, and the announcement outside it", () => {
@@ -335,21 +359,23 @@ describe("the recipe form", () => {
     expect(list).not.toContainElement(within(list.closest("fieldset")!).getByRole("status"));
   });
 
-  it("clears the tab bar when the title or a refusal is scrolled to on a phone", async () => {
+  it("clears the tab bar when the title or a refusal is scrolled to, on a phone", async () => {
     formBackend({});
     const { user } = renderApp("/recipes/new");
     await user.click(screen.getByRole("button", { name: "Create recipe" }));
 
     const refusal = await screen.findByRole("alert");
-    expect(refusal).toHaveClass(ABOVE_TAB_BAR);
-    expect(screen.getByLabelText("Title").parentElement).toHaveClass(ABOVE_TAB_BAR);
+    expect(refusal).toHaveClass(FORM_ABOVE_TAB_BAR);
+    expect(screen.getByLabelText("Title").parentElement).toHaveClass(FORM_ABOVE_TAB_BAR);
   });
 
   it("lifts a dragged row, and slides the others only while it is dragged", async () => {
     formBackend({});
     const { user } = renderApp("/recipes/new");
     await user.click(screen.getByRole("button", { name: "Add ingredient" }));
-    const [first, second] = screen.getAllByLabelText("Ingredient name").map((e) => e.parentElement!);
+    const [first, second] = screen
+      .getAllByLabelText("Ingredient name")
+      .map((name) => name.parentElement!);
     expect(second).not.toHaveClass("transition-transform");
 
     fireEvent.pointerDown(screen.getAllByRole("button", { name: "Move ingredient" })[0], {
@@ -358,7 +384,7 @@ describe("the recipe form", () => {
       clientY: 20,
     });
 
-    expect(first).toHaveClass("relative", "z-1", "bg-background", "shadow-md");
+    expect(first).toHaveClass("relative", "z-1", "bg-card", "shadow-md");
     expect(second).toHaveClass("transition-transform", "motion-reduce:transition-none");
     expect(second).not.toHaveClass("shadow-md");
     expect(first.parentElement).toHaveClass("select-none");

@@ -24,12 +24,12 @@ import {
   type RecipeInput,
   type RecipePart,
 } from "../../api";
-import { ABOVE_TAB_BAR } from "../detail/styles";
 import { IngredientRows } from "./IngredientRows";
 import { ImportBox, PrefilledNote } from "./ImportBox";
 import { emptyRow, toRows, type IngredientDraft } from "./ingredientDrafts";
 import { askedImport, type ImportMode } from "./importMode";
 import { PhotoField } from "./PhotoField";
+import { FORM_ABOVE_TAB_BAR } from "./styles";
 import { MEAL_LABELS, MEALS } from "../planner/plan";
 import { TagInput } from "../TagInput";
 import { parseQuantity } from "../../quantity";
@@ -246,13 +246,13 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
             ref={errorBanner}
             variant="destructive"
             role="alert"
-            className={cn("max-w-none", ABOVE_TAB_BAR)}
+            className={cn("max-w-none", FORM_ABOVE_TAB_BAR)}
           >
             {error}
           </Alert>
         )}
 
-        <Field label="Title" ref={titleField} className={cn("max-w-none", ABOVE_TAB_BAR)}>
+        <Field label="Title" ref={titleField} className={cn("max-w-none", FORM_ABOVE_TAB_BAR)}>
           <Input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
@@ -298,11 +298,11 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
           }}
         />
 
-        {/* 96px each, narrow enough that the three share one row on a 360px phone,
-            where at 130px Servings dropped to a row of its own and stretched twice as
-            wide as the two above it; "Cook (min)" still fits its label. */}
+        {/* Equal shares that may shrink (min-w-0), so the three stay on one row even on a
+            320px phone: with a floor of 130px Servings dropped to a row of its own and
+            stretched twice as wide as the two above it. */}
         <div className="flex gap-4">
-          <Field label="Prep (min)" className="max-w-none min-w-24 flex-1">
+          <Field label="Prep (min)" className="max-w-none min-w-0 flex-1">
             <Input
               type="number"
               min="0"
@@ -310,7 +310,7 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
               onChange={(e) => setPrep(e.target.value)}
             />
           </Field>
-          <Field label="Cook (min)" className="max-w-none min-w-24 flex-1">
+          <Field label="Cook (min)" className="max-w-none min-w-0 flex-1">
             <Input
               type="number"
               min="0"
@@ -318,7 +318,7 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
               onChange={(e) => setCook(e.target.value)}
             />
           </Field>
-          <Field label="Servings" className="max-w-none min-w-24 flex-1">
+          <Field label="Servings" className="max-w-none min-w-0 flex-1">
             <Input
               type="number"
               min="1"
