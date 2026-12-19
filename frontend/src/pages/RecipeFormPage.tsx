@@ -1,76 +1,37 @@
 import {
   Alert,
   Button,
+  Checkbox,
+  cn,
   Field,
   Fieldset,
   Input,
   PageHeader,
   Textarea,
 } from "@rudehn/ui";
-import { Plus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import {
   api,
   imageUrl,
-  type Ingredient,
   type Meal,
+  type Recipe,
   type RecipeDraft,
   type RecipeInput,
   type RecipePart,
 } from "../api";
+import { ABOVE_TAB_BAR } from "../components/detail/styles";
+import { IngredientRows } from "../components/form/IngredientRows";
+import { emptyRow, toRows, type IngredientDraft } from "../components/form/ingredientDrafts";
 import { ImportBox, PrefilledNote } from "../components/form/ImportBox";
 import { askedImport, type ImportMode } from "../components/form/importMode";
+import { PhotoField } from "../components/form/PhotoField";
+import { LoadFailure } from "../components/LoadError";
 import { MEAL_LABELS, MEALS } from "../components/planner/plan";
 import { TagInput } from "../components/TagInput";
-import { FieldRow } from "../components/ui";
-import { formatAmount, parseQuantity } from "../quantity";
-import { moveItem } from "../reorder";
-import { useAutoGrow } from "../useAutoGrow";
-import { useDragReorder } from "../useDragReorder";
-import { errorMessage, useLoad } from "../useLoad";
-
-interface IngredientDraft {
-  /** The row's own, for as long as the form is open: rows move, so their place is not one. */
-  id: number;
-  quantity: string;
-  unit: string;
-  name: string;
-  /** The line as imported, carried through untouched so it is not lost on save. */
-  source_line: string | null;
-}
-
-let lastRowId = 0;
-
-function emptyRow(): IngredientDraft {
-  return { id: ++lastRowId, quantity: "", unit: "", name: "", source_line: null };
-}
-
-/** Ingredients as editable text, quantities shown as the fractions the rest of
- *  the app displays so editing a recipe doesn't turn "¾" into "0.75". */
-function toRows(ingredients: Omit<Ingredient, "id">[]): IngredientDraft[] {
-  if (ingredients.length === 0) return [emptyRow()];
-  return ingredients.map((i) => ({
-    id: ++lastRowId,
-    quantity: i.quantity != null ? formatAmount(i.quantity) : "",
-    unit: i.unit ?? "",
-    name: i.name,
-    source_line: i.source_line ?? null,
-  }));
-}
-
-/** The six dots a row is dragged by. Drawn rather than typed: "⠿" is a braille
- *  character, and how big and how dark it comes out is up to each platform's font. */
-function GripGlyph() {
-  return (
-    <svg className="drag-handle-glyph" viewBox="0 0 10 16" aria-hidden="true">
-      {[3, 8, 13].map((y) =>
-        [2.5, 7.5].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" />),
-      )}
-    </svg>
-  );
-}
+import { parseQuantity } from "../quantity";
+import { useLoad } from "../useLoad";
 
 /**
  * Whether the recipe page could open this as a link back to the original.
@@ -98,20 +59,11 @@ export default function RecipeFormPage() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const descriptionField = useAutoGrow(description);
   const [instructions, setInstructions] = useState("");
   const [prep, setPrep] = useState("");
   const [cook, setCook] = useState("");
   const [servings, setServings] = useState("");
   const [rows, setRows] = useState<IngredientDraft[]>(() => [emptyRow()]);
-  const rowList = useRef<HTMLDivElement>(null);
-  // Said aloud after a row is moved, since a screen reader would not see it go.
-  const [rowMoved, setRowMoved] = useState("");
-  const reorder = useDragReorder(rowList, rows.length, (from, to) => {
-    setRows((rows) => moveItem(rows, from, to));
-    const name = rows[from].name.trim() || "Ingredient";
-    setRowMoved(`${name} moved to ${to + 1} of ${rows.length}`);
-  });
   const [tags, setTags] = useState<string[]>([]);
   const [meals, setMeals] = useState<Meal[]>([]);
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -139,25 +91,28 @@ export default function RecipeFormPage() {
   // the suggestions: tags can still be typed.
   const { data: tagsInBox } = useLoad(useCallback(() => api.listRecipeTags(), []));
 
+  // The recipe being edited. A new recipe has nothing to load, and so makes no request.
+  const stored = useLoad<Recipe | null>(
+    useCallback(() => (isEdit ? api.getRecipe(Number(id)) : Promise.resolve(null)), [id, isEdit]),
+  );
+  const storedRecipe = stored.data;
+  // Fills the fields once for each load that succeeds, and so never over what has been typed
+  // since: the form is not on screen while it loads, and a load runs again only for another
+  // recipe or a retry.
   useEffect(() => {
-    if (!isEdit) return;
-    api
-      .getRecipe(Number(id))
-      .then((r) => {
-        setTitle(r.title);
-        setDescription(r.description);
-        setInstructions(r.instructions);
-        setPrep(r.prep_minutes?.toString() ?? "");
-        setCook(r.cook_minutes?.toString() ?? "");
-        setServings(r.servings?.toString() ?? "");
-        setTags(r.tags);
-        setMeals(r.meals);
-        setExistingImage(r.image_filename);
-        setRows(toRows(r.ingredients));
-        setSourceUrl(r.source_url ?? "");
-      })
-      .catch((e: unknown) => setError(errorMessage(e)));
-  }, [id, isEdit]);
+    if (!storedRecipe) return;
+    setTitle(storedRecipe.title);
+    setDescription(storedRecipe.description);
+    setInstructions(storedRecipe.instructions);
+    setPrep(storedRecipe.prep_minutes?.toString() ?? "");
+    setCook(storedRecipe.cook_minutes?.toString() ?? "");
+    setServings(storedRecipe.servings?.toString() ?? "");
+    setTags(storedRecipe.tags);
+    setMeals(storedRecipe.meals);
+    setExistingImage(storedRecipe.image_filename);
+    setRows(toRows(storedRecipe.ingredients));
+    setSourceUrl(storedRecipe.source_url ?? "");
+  }, [storedRecipe]);
 
   const applyDraft = useCallback((draft: RecipeDraft) => {
     setTitle(draft.title);
@@ -202,14 +157,6 @@ export default function RecipeFormPage() {
     if (textsRead === 0) return;
     titleField.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [textsRead]);
-
-  function updateRow(index: number, patch: Partial<IngredientDraft>) {
-    setRows((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
-  }
-
-  function removeRow(index: number) {
-    setRows((rows) => (rows.length > 1 ? rows.filter((_, i) => i !== index) : rows));
-  }
 
   function handleDraft(draft: RecipeDraft, from: ImportMode, notFound: RecipePart[]) {
     applyDraft(draft);
@@ -291,266 +238,190 @@ export default function RecipeFormPage() {
     }
   }
 
-  const previewUrl = imageFile
-    ? URL.createObjectURL(imageFile)
-    : !removeImage
-      ? (importedImageUrl ?? imageUrl(existingImage))
-      : null;
+  // The photo shown when none is chosen: the importer's, else the stored one, unless removed.
+  const photoUrl = removeImage ? null : (importedImageUrl ?? imageUrl(existingImage));
+
+  // Until the recipe being edited has come, the form is not shown: its empty fields would be
+  // saved over the recipe.
+  const waiting = isEdit && (stored.loading || (!stored.error && storedRecipe?.id !== Number(id)));
 
   return (
     <>
       <PageHeader className="page-header" title={isEdit ? "Edit recipe" : "New recipe"} />
 
-      {!isEdit && pickedDraft && (
-        <PrefilledNote draft={pickedDraft} savedRecipeId={savedRecipeId} />
-      )}
-
-      {!isEdit && !pickedDraft && (
-        <ImportBox
-          asked={asked}
-          savedRecipeId={savedRecipeId}
-          stillMissing={stillMissing}
-          onDraft={handleDraft}
+      {waiting ? (
+        <p className="m-0 py-8 text-center text-muted-foreground">Loading recipe…</p>
+      ) : isEdit && stored.error ? (
+        <LoadFailure
+          what="this recipe"
+          message={stored.error}
+          onRetry={stored.reload}
+          showing={false}
         />
-      )}
+      ) : (
+        <>
+          {!isEdit && pickedDraft && (
+            <PrefilledNote draft={pickedDraft} savedRecipeId={savedRecipeId} />
+          )}
 
-      <form className="form" onSubmit={handleSubmit}>
-        {error && (
-          <Alert ref={errorBanner} variant="destructive" role="alert" className="max-w-none">
-            {error}
-          </Alert>
-        )}
+          {!isEdit && !pickedDraft && (
+            <ImportBox
+              asked={asked}
+              savedRecipeId={savedRecipeId}
+              stillMissing={stillMissing}
+              onDraft={handleDraft}
+            />
+          )}
 
-        <Field label="Title" ref={titleField} className="max-w-none">
-          <Input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g. Weeknight chicken curry"
-            // Ready for a recipe typed in, unless an import was asked for.
-            autoFocus={!isEdit && asked === null}
-          />
-        </Field>
-
-        {/* Several lines, since pasted notes and tips land here as their
-            own paragraphs; it grows with them. See useAutoGrow. */}
-        <Field label="Description" className="max-w-none">
-          <Textarea
-            ref={descriptionField}
-            className="description-input"
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="A short note about this dish (optional)"
-          />
-        </Field>
-
-        <Field label="Source link" className="max-w-none">
-          <Input
-            type="url"
-            value={sourceUrl}
-            onChange={(e) => setSourceUrl(e.target.value)}
-            placeholder="Link to the original recipe (optional)"
-          />
-        </Field>
-
-        <Fieldset legend="Photo">
-          <div className="image-drop">
-            {previewUrl && <img src={previewUrl} alt="Recipe preview" />}
-            <div className="image-drop-actions">
-              {/* The platform's file control draws a grey box and "No file
-                  chosen" in its own type, so it is kept for its picker and
-                  reached through a label drawn as one of the app's buttons.
-                  Clipped rather than hidden, the input still takes focus and
-                  carries the label's words as its name; the label draws the
-                  Button's own keyboard ring for it. */}
-              <Button
-                size="sm"
-                variant="outline"
-                render={<label />}
-                className="file-pick has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-ring"
+          <form className="flex max-w-190 flex-col gap-6" onSubmit={handleSubmit}>
+            {error && (
+              <Alert
+                ref={errorBanner}
+                variant="destructive"
+                role="alert"
+                className={cn("max-w-none", ABOVE_TAB_BAR)}
               >
-                <input
-                  type="file"
-                  className="visually-hidden"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => {
-                    setImageFile(e.target.files?.[0] ?? null);
-                    setRemoveImage(false);
-                  }}
+                {error}
+              </Alert>
+            )}
+
+            <Field label="Title" ref={titleField} className={cn("max-w-none", ABOVE_TAB_BAR)}>
+              <Input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g. Weeknight chicken curry"
+                // Ready for a recipe typed in, unless an import was asked for.
+                autoFocus={!isEdit && asked === null}
+              />
+            </Field>
+
+            {/* Several lines, since pasted notes and tips land here as their own
+                paragraphs; it grows with them, to ten lines. */}
+            <Field label="Description" className="max-w-none">
+              <Textarea
+                autoGrow
+                rows={2}
+                maxRows={10}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="A short note about this dish (optional)"
+              />
+            </Field>
+
+            <Field label="Source link" className="max-w-none">
+              <Input
+                type="url"
+                value={sourceUrl}
+                onChange={(e) => setSourceUrl(e.target.value)}
+                placeholder="Link to the original recipe (optional)"
+              />
+            </Field>
+
+            <PhotoField
+              file={imageFile}
+              url={photoUrl}
+              onChoose={(file) => {
+                setImageFile(file);
+                setRemoveImage(false);
+              }}
+              onRemove={() => {
+                setImageFile(null);
+                setImportedImageUrl(null);
+                setRemoveImage(true);
+              }}
+            />
+
+            {/* 96px each, narrow enough that the three share one row on a 360px phone,
+                where at 130px Servings dropped to a row of its own and stretched twice as
+                wide as the two above it; "Cook (min)" still fits its label. */}
+            <div className="flex gap-4">
+              <Field label="Prep (min)" className="max-w-none min-w-24 flex-1">
+                <Input
+                  type="number"
+                  min="0"
+                  value={prep}
+                  onChange={(e) => setPrep(e.target.value)}
                 />
-                {previewUrl ? "Replace photo" : "Choose photo"}
-              </Button>
-              {(imageFile || importedImageUrl || (existingImage && !removeImage)) && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => {
-                    setImageFile(null);
-                    setImportedImageUrl(null);
-                    setRemoveImage(true);
-                  }}
-                >
-                  Remove photo
-                </Button>
-              )}
+              </Field>
+              <Field label="Cook (min)" className="max-w-none min-w-24 flex-1">
+                <Input
+                  type="number"
+                  min="0"
+                  value={cook}
+                  onChange={(e) => setCook(e.target.value)}
+                />
+              </Field>
+              <Field label="Servings" className="max-w-none min-w-24 flex-1">
+                <Input
+                  type="number"
+                  min="1"
+                  value={servings}
+                  onChange={(e) => setServings(e.target.value)}
+                />
+              </Field>
             </div>
-          </div>
-        </Fieldset>
 
-        <FieldRow>
-          <Field label="Prep (min)" className="max-w-none">
-            <Input
-              type="number"
-              min="0"
-              value={prep}
-              onChange={(e) => setPrep(e.target.value)}
-            />
-          </Field>
-          <Field label="Cook (min)" className="max-w-none">
-            <Input
-              type="number"
-              min="0"
-              value={cook}
-              onChange={(e) => setCook(e.target.value)}
-            />
-          </Field>
-          <Field label="Servings" className="max-w-none">
-            <Input
-              type="number"
-              min="1"
-              value={servings}
-              onChange={(e) => setServings(e.target.value)}
-            />
-          </Field>
-        </FieldRow>
+            <IngredientRows rows={rows} onChange={setRows} />
 
-        <Fieldset
-          legend="Ingredients"
-          hint={
-            <>
-              Quantity and unit are optional; leave them blank for “to taste”.
-              Fractions like “1 1/2” and “3/4” work.
-            </>
-          }
-        >
-          <div className="ingredient-rows" ref={rowList}>
-            {rows.map((row, i) => (
-              <div
-                className={reorder.dragging === i ? "ingredient-row dragged" : "ingredient-row"}
-                key={row.id}
-                style={reorder.rowStyle(i)}
-              >
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="drag-handle"
-                  aria-label={`Move ${row.name.trim() || "ingredient"}`}
-                  title="Drag to reorder, or use the arrow keys"
-                  {...reorder.handleProps(i)}
-                >
-                  <GripGlyph />
-                </Button>
-                <input
-                  aria-label="Quantity"
-                  placeholder="Qty"
-                  value={row.quantity}
-                  onChange={(e) => updateRow(i, { quantity: e.target.value })}
-                />
-                <input
-                  aria-label="Unit"
-                  placeholder="Unit"
-                  value={row.unit}
-                  onChange={(e) => updateRow(i, { unit: e.target.value })}
-                />
-                <input
-                  aria-label="Ingredient name"
-                  placeholder="Ingredient"
-                  value={row.name}
-                  onChange={(e) => updateRow(i, { name: e.target.value })}
-                />
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label="Remove ingredient"
-                  onClick={() => removeRow(i)}
-                >
-                  <X aria-hidden="true" />
-                </Button>
+            <Fieldset
+              legend="Meals"
+              hint="Which meals this is for. Only dinners are suggested for the week."
+            >
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {MEALS.map((meal) => (
+                  <Checkbox
+                    key={meal}
+                    label={MEAL_LABELS[meal]}
+                    checked={meals.includes(meal)}
+                    onCheckedChange={(checked) =>
+                      setMeals((now) =>
+                        checked ? [...now, meal] : now.filter((m) => m !== meal),
+                      )
+                    }
+                  />
+                ))}
               </div>
-            ))}
-          </div>
-          <p className="visually-hidden" role="status">
-            {rowMoved}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setRows((rows) => [...rows, emptyRow()])}
-          >
-            <Plus aria-hidden="true" />
-            Add ingredient
-          </Button>
-        </Fieldset>
+            </Fieldset>
 
-        <Fieldset
-          legend="Meals"
-          hint="Which meals this is for. Only dinners are suggested for the week."
-        >
-          <div className="meal-choices-row">
-            {MEALS.map((meal) => (
-              <label key={meal}>
-                <input
-                  type="checkbox"
-                  checked={meals.includes(meal)}
-                  onChange={(e) =>
-                    setMeals((now) =>
-                      e.target.checked ? [...now, meal] : now.filter((m) => m !== meal),
-                    )
-                  }
-                />
-                {MEAL_LABELS[meal]}
-              </label>
-            ))}
-          </div>
-        </Fieldset>
+            <Fieldset
+              legend="Tags"
+              hint="Enter or a comma adds one, e.g. quick, vegetarian, weeknight."
+            >
+              <TagInput
+                label="Tags"
+                tags={tags}
+                onChange={setTags}
+                suggestions={tagsInBox?.map((t) => t.name) ?? []}
+              />
+            </Fieldset>
 
-        <Fieldset
-          legend="Tags"
-          hint="Enter or a comma adds one, e.g. quick, vegetarian, weeknight."
-        >
-          <TagInput
-            label="Tags"
-            tags={tags}
-            onChange={setTags}
-            suggestions={tagsInBox?.map((t) => t.name) ?? []}
-          />
-        </Fieldset>
+            <Field
+              label="Instructions"
+              hint="One step per line; they will be numbered automatically."
+              className="max-w-none"
+            >
+              <Textarea
+                rows={8}
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
+                placeholder={"Preheat the oven to 400°F\nSeason the chicken\n…"}
+              />
+            </Field>
 
-        <Field
-          label="Instructions"
-          hint="One step per line; they will be numbered automatically."
-          className="max-w-none"
-        >
-          <Textarea
-            rows={8}
-            value={instructions}
-            onChange={(e) => setInstructions(e.target.value)}
-            placeholder={"Preheat the oven to 400°F\nSeason the chicken\n…"}
-          />
-        </Field>
-
-        <div className="form-actions">
-          <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? "Saving…" : isEdit ? "Save changes" : "Create recipe"}
-          </Button>
-          <Button
-            variant="outline"
-            render={<Link to={isEdit ? `/recipes/${id}` : "/recipes"} />}
-          >
-            Cancel
-          </Button>
-        </div>
-      </form>
+            <div className="flex items-center gap-3 phone:*:flex-1">
+              <Button type="submit" variant="primary" disabled={saving}>
+                {saving ? "Saving…" : isEdit ? "Save changes" : "Create recipe"}
+              </Button>
+              <Button
+                variant="outline"
+                render={<Link to={isEdit ? `/recipes/${id}` : "/recipes"} />}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </>
+      )}
     </>
   );
 }

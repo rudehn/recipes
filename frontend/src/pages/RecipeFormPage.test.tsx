@@ -1,9 +1,13 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RecipeInput, RecipePart } from "../api";
 import { HttpError, mockBackend, type MockBackend, type Routes } from "../test/backend";
 import { pastedRecipeDraft, recipe, recipeDraft, tagCount } from "../test/fixtures";
+import App from "../App";
 import { renderApp, type AppRender } from "../test/render";
 
 /**
@@ -332,13 +336,13 @@ describe("RecipeFormPage: editing a recipe", () => {
     });
     const { user } = renderApp("/recipes/7/edit");
     const meals = await screen.findByRole("group", { name: "Meals" });
-    await waitFor(() => expect(within(meals).getByLabelText("Dinner")).toBeChecked());
-    expect(within(meals).getByLabelText("Breakfast")).not.toBeChecked();
-    expect(within(meals).getByLabelText("Lunch")).not.toBeChecked();
-    expect(within(meals).getByLabelText("Snack")).not.toBeChecked();
+    await waitFor(() => expect(within(meals).getByRole("checkbox", { name: "Dinner" })).toBeChecked());
+    expect(within(meals).getByRole("checkbox", { name: "Breakfast" })).not.toBeChecked();
+    expect(within(meals).getByRole("checkbox", { name: "Lunch" })).not.toBeChecked();
+    expect(within(meals).getByRole("checkbox", { name: "Snack" })).not.toBeChecked();
 
-    await user.click(within(meals).getByLabelText("Lunch"));
-    await user.click(within(meals).getByLabelText("Dinner"));
+    await user.click(within(meals).getByRole("checkbox", { name: "Lunch" }));
+    await user.click(within(meals).getByRole("checkbox", { name: "Dinner" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(savedPayload(backend, "PUT /api/recipes/:id").meals).toEqual(["lunch"]);
@@ -684,8 +688,8 @@ describe("RecipeFormPage: importing from a URL", () => {
     await user.click(screen.getByRole("button", { name: "Import" }));
 
     const meals = screen.getByRole("group", { name: "Meals" });
-    await waitFor(() => expect(within(meals).getByLabelText("Breakfast")).toBeChecked());
-    expect(within(meals).getByLabelText("Dinner")).not.toBeChecked();
+    await waitFor(() => expect(within(meals).getByRole("checkbox", { name: "Breakfast" })).toBeChecked());
+    expect(within(meals).getByRole("checkbox", { name: "Dinner" })).not.toBeChecked();
   });
 
   it("shows why an import failed and leaves the form alone", async () => {
@@ -1333,5 +1337,129 @@ describe("RecipeFormPage: photos", () => {
     await waitFor(() =>
       expect(backend.requestsTo("DELETE /api/recipes/:id/image")).toHaveLength(1),
     );
+  });
+});
+
+describe("RecipeFormPage: tags still being typed", () => {
+  it("saves a tag still being typed when Save is pressed", async () => {
+    const backend = formBackend({
+      "POST /api/recipes": recipe({ id: 42 }),
+      "GET /api/recipes/:id": recipe({ id: 42 }),
+    });
+    const { user } = renderApp("/recipes/new");
+
+    await user.type(screen.getByLabelText("Title"), "Toast");
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "quick");
+    await user.click(screen.getByRole("button", { name: "Create recipe" }));
+
+    expect(savedPayload(backend, "POST /api/recipes").tags).toEqual(["quick"]);
+  });
+});
+
+describe("RecipeFormPage: loading the recipe to edit", () => {
+  /** The requests for one stored recipe; the tags' own path would match a ":id" pattern. */
+  function storedRecipeRequests(backend: MockBackend) {
+    return backend.requests.filter((r) => /^\/api\/recipes\/\d+$/.test(r.path));
+  }
+
+  it("offers to try again when the recipe cannot be loaded", async () => {
+    // A form shown empty would be saved over the recipe it failed to load.
+    let attempt = 0;
+    const stored = recipe({ id: 7, title: "Weeknight chicken curry" });
+    const backend = formBackend({
+      "GET /api/recipes/:id": () =>
+        ++attempt === 1 ? new HttpError(503, "Server is restarting") : stored,
+    });
+    const { user } = renderApp("/recipes/7/edit");
+
+    expect(await screen.findByRole("heading", { name: "Couldn't load this recipe" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue(stored.title));
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeInTheDocument();
+    expect(storedRecipeRequests(backend)).toHaveLength(2);
+  });
+
+  it("does not ask for a recipe when writing a new one", async () => {
+    const backend = formBackend({});
+    renderApp("/recipes/new");
+
+    await screen.findByLabelText("Title");
+    expect(storedRecipeRequests(backend)).toHaveLength(0);
+  });
+});
+
+describe("RecipeFormPage: the photo's preview", () => {
+  it("makes one preview for a chosen photo and lets it go", async () => {
+    const make = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:one");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    formBackend({});
+    const { user } = renderApp("/recipes/new");
+
+    await user.upload(photoInput(), new File(["x"], "curry.jpg", { type: "image/jpeg" }));
+    await user.type(screen.getByLabelText("Title"), "Curry");
+
+    expect(make).toHaveBeenCalledTimes(1);
+    expect(screen.getByAltText("Recipe preview")).toHaveAttribute("src", "blob:one");
+    expect(revoke).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Remove photo" }));
+
+    expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:one");
+    expect(screen.queryByAltText("Recipe preview")).not.toBeInTheDocument();
+  });
+
+  it("lets the preview go when the form closes", async () => {
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:one");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    formBackend({});
+    const { user, unmount } = renderApp("/recipes/new");
+    await user.upload(photoInput(), new File(["x"], "curry.jpg", { type: "image/jpeg" }));
+
+    unmount();
+
+    expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:one");
+  });
+
+  it("makes a new preview for a replacement and lets the old one go", async () => {
+    const make = vi.spyOn(URL, "createObjectURL").mockReturnValueOnce("blob:one").mockReturnValue("blob:two");
+    const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    formBackend({});
+    const { user } = renderApp("/recipes/new");
+
+    await user.upload(photoInput(), new File(["x"], "a.jpg", { type: "image/jpeg" }));
+    await user.upload(photoInput(), new File(["y"], "b.jpg", { type: "image/jpeg" }));
+
+    expect(make).toHaveBeenCalledTimes(2);
+    expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:one");
+    expect(screen.getByAltText("Recipe preview")).toHaveAttribute("src", "blob:two");
+  });
+
+  it("stays right when effects run twice, as under StrictMode", async () => {
+    // Each preview made is a preview let go, bar the one on show.
+    let made = 0;
+    const live = new Set<string>();
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      const url = `blob:${++made}`;
+      live.add(url);
+      return url;
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => void live.delete(url));
+    formBackend({});
+    const user = userEvent.setup({ delay: null });
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={["/recipes/new"]}>
+          <App />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    await user.upload(photoInput(), new File(["x"], "curry.jpg", { type: "image/jpeg" }));
+
+    expect([...live]).toEqual([screen.getByAltText("Recipe preview").getAttribute("src")]);
   });
 });

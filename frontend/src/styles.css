@@ -1032,144 +1032,6 @@ button.cook-duration:hover {
   background: var(--legacy-bg);
 }
 
-/* ---------- Forms ---------- */
-
-.form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-24);
-  max-width: var(--legacy-width-prose);
-}
-
-.meal-choices-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--legacy-space-4) var(--legacy-space-16);
-}
-
-/* A choice with its box, side by side with the others. */
-.meal-choices-row label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--legacy-space-8);
-  cursor: pointer;
-}
-
-/* The app's green, as every other checkbox in it is. */
-.meal-choices-row input[type="checkbox"] { accent-color: var(--legacy-green); }
-
-.field-row {
-  display: flex;
-  gap: var(--legacy-space-16);
-  flex-wrap: wrap;
-}
-
-/* A recipe's description, which grows with what is written in it from the
-   two lines it starts at (see useAutoGrow) to about ten, and scrolls past
-   that, so a long one cannot push the rest of the form off the screen. Its
-   height is the hook's to set, so it is not dragged by hand. The rest is the
-   Textarea's padding (py-2) and border, top and bottom. */
-.description-input {
-  max-height: calc(10lh + 2 * --spacing(2) + 2px);
-  resize: none;
-}
-
-/* Narrow enough that a recipe's three numbers share one row on a 360px
-   phone, where at 130px Servings dropped to a row of its own and stretched
-   twice as wide as the two above it; "Cook (min)" still fits its label. */
-.field-row > * { flex: 1; min-width: 96px; }
-
-.ingredient-rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--legacy-space-6);
-}
-
-/* While a row is dragged, the rows it passes slide aside to show where it
-   would land. Only then: once it is let go they are already in their new
-   places, and sliding back from where they were drawn would be a jump. */
-.ingredient-rows:has(.dragged) .ingredient-row:not(.dragged) {
-  transition: transform var(--legacy-transition);
-}
-
-.ingredient-rows:has(.dragged) { user-select: none; }
-
-.ingredient-row {
-  display: grid;
-  grid-template-columns: auto 90px 110px 1fr auto;
-  gap: var(--legacy-space-8);
-  align-items: center;
-}
-
-.ingredient-row.dragged {
-  position: relative;
-  z-index: 1;
-  border-radius: var(--legacy-radius-sm);
-  background: var(--legacy-bg);
-  box-shadow: var(--legacy-shadow-lift);
-}
-
-/* Narrower than the other icon buttons: six dots need no more, and the name
-   field is worth the width. The whole height is still the target. */
-.drag-handle {
-  width: 22px;
-  cursor: grab;
-  /* A finger on the handle drags the row, never the page. */
-  touch-action: none;
-}
-
-.dragged .drag-handle { cursor: grabbing; }
-
-.drag-handle-glyph {
-  width: 10px;
-  height: 16px;
-  fill: currentColor;
-}
-
-/* A grid track's automatic minimum is its content's, and an <input>'s is the
-   ~180px its default size attribute asks for - so these tracks would not
-   shrink below about 440px however narrow the form got, and simply overflowed
-   instead. Nothing here wants that floor. */
-.ingredient-row > * { min-width: 0; }
-
-.image-drop {
-  display: flex;
-  align-items: center;
-  gap: var(--legacy-space-20);
-}
-
-.image-drop-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--legacy-space-8);
-  /* A flex item's automatic minimum is its content's, and a file input's is
-     whatever the platform draws - about 360px in Chrome on a phone. Beside
-     the preview that stood the column past the screen's edge, and the whole
-     page scrolled sideways, taking the tab bar's last tab off screen. */
-  min-width: 0;
-}
-
-/* A button in a group's column sizes to its label rather than stretching the
-   full width the way an input should. */
-.form fieldset > :is(button, a) {
-  align-self: flex-start;
-}
-
-.image-drop img {
-  width: 148px;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  border-radius: var(--legacy-radius-sm);
-  box-shadow: var(--legacy-shadow);
-}
-
-.form-actions {
-  display: flex;
-  gap: var(--legacy-space-12);
-  align-items: center;
-}
-
 /* ---------- Install hint ---------- */
 
 /*
@@ -3535,8 +3397,7 @@ body.has-install-hint .page {
   .meal-popover [role="menuitem"],
   .repeat-choice,
   .scope-choice,
-  .label-checklist li label,
-  .meal-choices-row label { min-height: var(--legacy-tap); }
+  .label-checklist li label { min-height: var(--legacy-tap); }
 
   .repeat-weekdays button,
   .scope-cancel { min-height: var(--legacy-tap); }
@@ -3738,38 +3599,6 @@ body.has-install-hint .page {
   .price-toggle { margin-left: 0; }
 
   .pricing-summary .store { margin-left: 0; flex: 0 0 100%; }
-
-  /* ------------------------------------------------------------ forms --- */
-
-  /*
-   * 90px of quantity plus 110px of unit plus a name plus a delete button does
-   * not fit a phone. The name takes the line above the amounts it is the name
-   * of, which is also the order the row is read in. The handle it is dragged
-   * by stands beside both.
-   */
-  .ingredient-row { grid-template-columns: auto 1fr 1fr auto; }
-  .ingredient-row > :nth-child(1) { grid-area: 1 / 1 / 3 / 2; }
-  .ingredient-row > :nth-child(2) { grid-area: 2 / 2; }
-  .ingredient-row > :nth-child(3) { grid-area: 2 / 3; }
-  .ingredient-row > :nth-child(4) { grid-area: 1 / 2 / 2 / 4; }
-  .ingredient-row > :nth-child(5) { grid-area: 1 / 4; }
-  /* The handle stands the height of both lines, so a thumb finds it. */
-  .ingredient-row > .drag-handle { width: 32px; height: 100%; }
-
-  /* A field scrolled to - the title, once pasted text has filled it in - is
-     brought clear of the tab bar rather than stopping behind it. */
-  .form > * {
-    scroll-margin-bottom: calc(var(--legacy-tabbar) + var(--legacy-space-16) + env(safe-area-inset-bottom, 0px));
-  }
-
-  /* Beside the photo the file input gets under two thirds of the width it
-     asks for, and squeezed into that the browser cuts "No file chosen" down
-     to "No fil...hosen". Under the photo it has the field's whole width. */
-  .image-drop { gap: var(--legacy-space-12); flex-wrap: wrap; }
-
-  .image-drop img { width: 120px; }
-
-  .form-actions :is(button, a) { flex: 1; }
 
   /* ------------------------------------------------------------ misc --- */
 

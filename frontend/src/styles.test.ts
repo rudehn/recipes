@@ -196,14 +196,6 @@ describe("the phone's edges", () => {
       /\.page\s*\{[^}]*padding-bottom:[^;]*var\(--legacy-tabbar\)/,
     );
   });
-
-  it("lets the controls beside a recipe's photo be narrower than a file input wants", () => {
-    // A file input is as wide as the platform draws it - about 360px in
-    // Chrome on a phone - and a flex item will not shrink below its content
-    // unless told it may. Beside the photo's preview that ran the column off
-    // the screen, and the whole edit form scrolled sideways.
-    expect(css).toMatch(/\.image-drop-actions\s*\{[^}]*min-width:\s*0/);
-  });
 });
 
 /**
@@ -323,17 +315,6 @@ describe("the old panel rules", () => {
 describe("the old banner rules", () => {
   it("has no rule left for the old banners", () => {
     expect(css).not.toMatch(/\.(?:error-banner|notice-banner|spaced)(?![\w-])/);
-  });
-});
-
-/**
- * A description is written in a field that grows with it - but only so far,
- * or a long one would push the rest of the form off the screen. How it is
- * shown is RecipeDetailStyles.test.tsx's.
- */
-describe("a description", () => {
-  it("is written in a field that stops growing and scrolls", () => {
-    expect(css).toMatch(/\.description-input\s*\{[^}]*max-height/);
   });
 });
 

@@ -26,6 +26,14 @@ export const DETAIL_CARD = cn(
 );
 
 /**
+ * On a phone, what is scrolled to stops clear of the tab bar along the bottom
+ * (its home-indicator inset included, as the bar's own padding has it) rather
+ * than behind it.
+ */
+export const ABOVE_TAB_BAR =
+  "phone:scroll-mb-[calc(var(--legacy-tabbar)+env(safe-area-inset-bottom))]";
+
+/**
  * A row the app sent the reader to: an ingredient a grocery line stood for, or
  * a nutrition line "Needs a look" named. Tinted rather than recoloured, so it
  * is findable at a glance while still reading as a row like the rest; the
@@ -38,6 +46,6 @@ export const DETAIL_CARD = cn(
  */
 export const MARKED_ROW = cn(
   "-mx-3 scroll-mt-(--legacy-topbar-clearance) rounded-md border-transparent bg-accent px-3",
-  "phone:scroll-mb-[calc(var(--legacy-tabbar)+env(safe-area-inset-bottom))]",
+  ABOVE_TAB_BAR,
   "focus:outline-none [&+li]:border-t-transparent",
 );
