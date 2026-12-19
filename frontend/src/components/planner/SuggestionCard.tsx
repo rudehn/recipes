@@ -33,7 +33,7 @@ export function SuggestionCard({
   nights,
   placing,
   adding,
-  turning,
+  choosing,
   onAdd,
   onAnother,
   onDrag,
@@ -46,15 +46,15 @@ export function SuggestionCard({
   placing: boolean;
   /** Whether it is on its way onto the plan. */
   adding: boolean;
-  /** Whether a suggestion is being turned down. */
-  turning: boolean;
+  /** Whether another suggestion is being chosen, in its place or for the week. */
+  choosing: boolean;
   onAdd: () => void;
   onAnother: () => void;
   onDrag: (placing: Placing | null) => void;
 }) {
   const headingId = useId();
   const { recipe } = pick;
-  const busy = adding || turning;
+  const busy = adding || choosing;
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-2">
       <h2
@@ -64,11 +64,14 @@ export function SuggestionCard({
         Suggestion for {nights} open night{nights === 1 ? "" : "s"}
       </h2>
       <article
-        draggable
+        draggable={!busy}
         onDragStart={(event: DragEvent) =>
           startDrag(event, { kind: "recipe", recipe, suggestion: true }, onDrag)
         }
-        className="cursor-grab overflow-hidden rounded-lg border border-solid border-border bg-card"
+        className={cn(
+          "overflow-hidden rounded-lg border border-solid border-border bg-card",
+          !busy && "cursor-grab",
+        )}
       >
         <RecipePhoto recipe={recipe} decorative className="pointer-events-none h-24" />
         <div className="flex flex-col gap-1 p-3">

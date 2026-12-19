@@ -161,10 +161,23 @@ export default function PlannerPage() {
   // The suggestion on its way onto the plan, by its recipe, until the week is
   // back with it: its card is still up until then, and would add it twice.
   const [adding, setAdding] = useState<number | null>(null);
-  if (adding !== null && !picks.waiting.some((p) => p.recipe.id === adding)) setAdding(null);
+  const isWaiting = (recipeId: number) => picks.waiting.some((p) => p.recipe.id === recipeId);
+  if (adding !== null && !isWaiting(adding)) setAdding(null);
+  // What a second press or drop in the same moment reads.
+  const addingNow = useRef(false);
+  useEffect(() => {
+    if (adding === null) addingNow.current = false;
+  }, [adding]);
+
+  // A suggestion being placed is let go of once another takes its place.
+  if (placing?.kind === "recipe" && placing.suggestion && !isWaiting(placing.recipe.id)) {
+    setPlacing(null);
+  }
 
   /** Puts a suggestion on a cell. Answers whether it went through. */
   async function addSuggestion(cell: CellRef, recipeId: number) {
+    if (addingNow.current) return false;
+    addingNow.current = true;
     setAdding(recipeId);
     const ok = await writes.plan(cell, recipeId);
     if (!ok) setAdding(null);
@@ -315,8 +328,12 @@ export default function PlannerPage() {
     setWeekStart(next);
     setPlacedOn(null);
     setPlacing((p) => (forSuggestion(p) ? null : p));
+    // Why something failed there would read as about the week now shown.
+    action.clear();
+    picks.clearError();
   }
 
+  const choosing = picks.turning || picks.suggesting;
   const [next] = picks.waiting;
   const card = next && open.length > 0 && (
     <SuggestionCard
@@ -325,7 +342,7 @@ export default function PlannerPage() {
       nights={open.length}
       placing={forSuggestion(placing)}
       adding={adding !== null}
-      turning={picks.turning}
+      choosing={choosing}
       onAdd={() => {
         if (open.length === 1) void addSuggestion({ date: open[0], meal: "dinner" }, next.recipe.id);
         else
@@ -361,6 +378,12 @@ export default function PlannerPage() {
   );
   // What the Dinner view leaves out, so no meal is planned without a word.
   const note = view === "dinner" && loaded ? otherMealsLine(entries) : null;
+  const filteredBy = labels?.find((l) => l.id === filter.label);
+  // A folded day counts all its meals, whatever the view and the filter show.
+  const perDay = new Map<string, number>();
+  for (const { plan_date } of entries ?? []) {
+    perDay.set(plan_date, (perDay.get(plan_date) ?? 0) + 1);
+  }
 
   const layout = {
     days,
@@ -384,12 +407,15 @@ export default function PlannerPage() {
   // The wrapper is what widens the page for the panel (see .planner-page in
   // styles.css), whatever the page shows.
   return (
-    <div
-      className="planner-page font-sans tracking-normal"
-      data-dragging={dragging ? "" : undefined}
-    >
+    <div className="planner-page font-sans tracking-normal">
       {phone ? (
-        <PhoneHeader {...header} view={toggle} labels={filterMenu} note={note} />
+        <PhoneHeader
+          {...header}
+          view={toggle}
+          labels={filterMenu}
+          filteredBy={filteredBy?.name}
+          note={note}
+        />
       ) : (
         <WideHeader {...header} />
       )}
@@ -422,6 +448,7 @@ export default function PlannerPage() {
             <DayAgenda
               key={week}
               {...layout}
+              planned={perDay}
               onOpen={(meal) => setSheetKey(meal.key)}
               nights={{
                 offers: new Map(
@@ -430,7 +457,7 @@ export default function PlannerPage() {
                     { pick, note: picks.noteOf(pick) },
                   ]),
                 ),
-                busy: adding !== null || picks.turning,
+                busy: adding !== null || choosing,
                 onAdd: (date, pick) => void addToNight(date, pick.recipe.id),
                 onAnother: (pick) => void picks.turnDown(pick),
                 onSuggest: picks.offered && picks.toFill > 0 ? () => void picks.suggest() : null,
@@ -473,7 +500,11 @@ export default function PlannerPage() {
                 {note && <p className="m-0 text-sm text-muted-foreground">{note}</p>}
                 {filterMenu && <div className="ml-auto">{filterMenu}</div>}
               </div>
-              {agenda ? <DayAgenda key={week} {...layout} /> : <WeekGrid {...layout} />}
+              {agenda ? (
+                <DayAgenda key={week} {...layout} planned={perDay} />
+              ) : (
+                <WeekGrid {...layout} />
+              )}
             </div>
           </div>
         ))}

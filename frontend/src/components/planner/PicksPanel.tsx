@@ -341,8 +341,8 @@ function SuggestButton({ week, open }: { week: WeekPicks; open: boolean }) {
     <Button
       variant={again ? "ghost" : "secondary"}
       className={cn("mt-1", again && "justify-start px-0 [--button-ink:var(--primary-text)]")}
-      aria-disabled={week.suggesting}
-      onClick={() => !week.suggesting && void week.suggest()}
+      aria-disabled={week.suggesting || week.turning}
+      onClick={() => void week.suggest()}
     >
       {again && <RefreshCw aria-hidden="true" />}
       {week.suggesting ? "Suggesting…" : again ? "Suggest a different week" : "Suggest dinners"}

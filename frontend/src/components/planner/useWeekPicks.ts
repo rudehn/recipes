@@ -26,6 +26,8 @@ export interface WeekPicks {
   turning: boolean;
   /** Why the last write failed. */
   actionError: string | null;
+  /** Forgets that failure. */
+  clearError: () => void;
   add: (recipeId: number) => Promise<void>;
   suggest: () => Promise<void>;
   /** Turns a suggestion down for the week; the next best takes its place. */
@@ -73,8 +75,9 @@ export function useWeekPicks(
 
   const action = useAction();
   const [suggesting, setSuggesting] = useState(false);
-  // The ref is what a second press in the same moment reads.
-  const turningNow = useRef(false);
+  // Suggesting and turning down both answer with the week's picks, so only one
+  // is out at a time. The ref is what a second press in the same moment reads.
+  const choosing = useRef(false);
   const [turning, setTurning] = useState(false);
 
   // The nights the last suggestion was asked to fill, to say so when the box
@@ -103,11 +106,14 @@ export function useWeekPicks(
   }
 
   async function suggest() {
+    if (choosing.current) return;
+    choosing.current = true;
     setSuggesting(true);
     let chosen: PlanPick[] | undefined;
     await action.run(async () => {
       chosen = await api.suggestDinners(week, today);
     });
+    choosing.current = false;
     setSuggesting(false);
     if (!chosen) return;
     setPicks(chosen);
@@ -115,15 +121,16 @@ export function useWeekPicks(
   }
 
   async function turnDown(pick: PlanPick) {
-    if (turningNow.current) return;
-    turningNow.current = true;
+    if (choosing.current) return;
+    choosing.current = true;
     setTurning(true);
     setShortOf(null);
+    const before = picks ?? [];
     await action.run(async () => {
       const after = await api.turnDownPick(pick.id, today);
-      setPicks((prev) => replacePick(prev ?? [], after, pick.id));
+      setPicks((now) => replacePick(before, now ?? [], after, pick.id));
     });
-    turningNow.current = false;
+    choosing.current = false;
     setTurning(false);
   }
 
@@ -148,6 +155,7 @@ export function useWeekPicks(
     suggesting,
     turning,
     actionError: action.error,
+    clearError: action.clear,
     add,
     suggest,
     turnDown,

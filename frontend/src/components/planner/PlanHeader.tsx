@@ -120,11 +120,14 @@ export function PhoneHeader({
   onToday,
   view,
   labels,
+  filteredBy,
   note,
 }: HeaderProps & {
   view: ReactNode;
   /** The labels' menu, once there are labels. */
   labels: ReactNode;
+  /** The label chosen in it, which its icon alone does not say. */
+  filteredBy: string | undefined;
   /** What the view leaves out, when that is anything. */
   note: string | null;
 }) {
@@ -165,6 +168,9 @@ export function PhoneHeader({
           <GroceryLink start={start} end={end} icon={!labels} />
         </div>
       </div>
+      {filteredBy && (
+        <p className="m-0 mt-2 text-sm font-medium break-words">Labels: {filteredBy}</p>
+      )}
       {note && <p className="m-0 mt-2 text-xs text-muted-foreground">{note}</p>}
     </header>
   );

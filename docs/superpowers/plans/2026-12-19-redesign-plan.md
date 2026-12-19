@@ -74,7 +74,7 @@ Board frames: "Plan: dinner-first week" (1280) and "Plan on a phone" (390).
 
 ### Task 5: The week and its header
 
-**Files:** Create `PlanHeader.tsx`, `ViewBar.tsx`, `MealCard.tsx`; rewrite `WeekGrid.tsx`, `PlanCell.tsx`, `LabelFilter.tsx`, `PlannerPage.tsx`.
+**Files:** Create `PlanHeader.tsx`, `MealCard.tsx`; rewrite `WeekGrid.tsx`, `PlanCell.tsx`, `LabelFilter.tsx`, `PlannerPage.tsx`.
 
 - [ ] Failing tests: totals and coverage, Dinner and All meals remembered, Open and cost on each day, the labels menu. Implement. Commit.
 

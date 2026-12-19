@@ -66,14 +66,21 @@ describe("pairNights", () => {
 
 describe("replacePick", () => {
   it("puts the suggestion that came back where the one turned down was", () => {
+    const before = [pick(1), pick(2), pick(3)];
     const after = [pick(1), pick(3), pick(9)];
-    expect(replacePick([pick(1), pick(2), pick(3)], after, 2).map((p) => p.id)).toEqual([1, 9, 3]);
+    expect(replacePick(before, before, after, 2).map((p) => p.id)).toEqual([1, 9, 3]);
   });
 
   it("keeps the order when nothing came back", () => {
-    expect(
-      replacePick([pick(1), pick(2), pick(3)], [pick(1), pick(3)], 2).map((p) => p.id),
-    ).toEqual([1, 3]);
+    const before = [pick(1), pick(2), pick(3)];
+    expect(replacePick(before, before, [pick(1), pick(3)], 2).map((p) => p.id)).toEqual([1, 3]);
+  });
+
+  it("keeps a pick added meanwhile, and does not bring back one removed", () => {
+    const before = [pick(1), pick(2), pick(3)];
+    const now = [pick(1), pick(2), pick(7, false)];
+    const after = [pick(1), pick(3), pick(9)];
+    expect(replacePick(before, now, after, 2).map((p) => p.id)).toEqual([1, 9, 7]);
   });
 });
 
@@ -92,9 +99,14 @@ describe("foldedLine", () => {
   it("names a day's dinner, or its first meal, and how many more there are", () => {
     const soup = plannedMeal({ meal: "lunch", recipe: recipeSummary({ title: "Soup" }) });
     const curry = plannedMeal({ meal: "dinner", recipe: recipeSummary({ title: "Curry" }) });
-    expect(foldedLine([])).toBe("Nothing planned");
-    expect(foldedLine([soup])).toBe("Soup");
-    expect(foldedLine([soup, curry])).toBe("Curry and 1 more");
+    expect(foldedLine([], 0)).toBe("Nothing planned");
+    expect(foldedLine([soup], 1)).toBe("Soup");
+    expect(foldedLine([soup, curry], 2)).toBe("Curry and 1 more");
+  });
+
+  it("counts a day's meals when none of them is shown", () => {
+    expect(foldedLine([], 1)).toBe("1 meal not shown");
+    expect(foldedLine([], 3)).toBe("3 meals not shown");
   });
 });
 

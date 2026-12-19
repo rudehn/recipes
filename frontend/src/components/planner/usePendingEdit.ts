@@ -12,7 +12,7 @@ export interface Edit {
    * Makes the edit: a one-off's with no scope, a repeated meal's only ever
    * with the owner's answer.
    */
-  commit: (scope?: Scope) => void;
+  commit: (scope?: Scope) => void | Promise<void>;
   /** Puts back whatever was shown for the edit, when its question is cancelled. */
   cancel?: () => void;
 }
@@ -44,7 +44,7 @@ export function usePendingEdit() {
     if (asksScope(edit.meal)) setHeld(edit);
     else {
       setHeld(null);
-      edit.commit();
+      void edit.commit();
     }
   }
 
@@ -54,7 +54,7 @@ export function usePendingEdit() {
     allowFrom: allowsFrom(held.meal),
     choose: (scope) => {
       setHeld(null);
-      held.commit(scope);
+      void held.commit(scope);
     },
     cancel: () => {
       setHeld(null);

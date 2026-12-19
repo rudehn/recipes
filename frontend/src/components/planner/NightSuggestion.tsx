@@ -46,7 +46,7 @@ export function NightSuggestion({
           <SuggestionWhy note={note} />
         </div>
       </div>
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         <Button
           variant="secondary"
           className="flex-1 px-2"

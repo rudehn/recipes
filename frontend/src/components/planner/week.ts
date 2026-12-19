@@ -33,17 +33,19 @@ export function pairNights(open: string[], waiting: PlanPick[]): Map<string, Pla
 /**
  * The picks after one was turned down, with the one that came back in its
  * place. The server lists a new pick last, which would move every later
- * night's suggestion up by one.
+ * night's suggestion up by one. Of its answer only that new one is taken,
+ * found by what there was when it was asked (`before`): a pick added or
+ * removed since is in `now`, and not in the answer.
  */
-export function replacePick(before: PlanPick[], after: PlanPick[], goneId: number): PlanPick[] {
-  const known = new Set(before.map((p) => p.id));
+export function replacePick(
+  before: PlanPick[],
+  now: PlanPick[],
+  after: PlanPick[],
+  goneId: number,
+): PlanPick[] {
+  const known = new Set([...before, ...now].map((p) => p.id));
   const added = after.filter((p) => !known.has(p.id));
-  const kept = new Map(after.map((p) => [p.id, p]));
-  return before.flatMap((p) => {
-    if (p.id === goneId) return added;
-    const still = kept.get(p.id);
-    return still ? [still] : [];
-  });
+  return now.flatMap((p) => (p.id === goneId ? added : [p]));
 }
 
 /** What the Dinner view leaves out, so no meal is planned without a word. */
@@ -52,9 +54,17 @@ export function otherMealsLine(meals: PlannedMeal[]): string {
   return `Breakfast, lunch and snacks: ${others === 0 ? "nothing" : others} planned this week`;
 }
 
-/** A day in one line: its dinner, or its first meal, and how many more. */
-export function foldedLine(meals: PlannedMeal[]): string {
-  if (meals.length === 0) return "Nothing planned";
+/**
+ * A day in one line: its dinner, or its first meal, and how many more.
+ * `planned` is how many meals the day has, shown or not, so a day whose meals
+ * the view or the label filter leaves out is not said to have none.
+ */
+export function foldedLine(meals: PlannedMeal[], planned: number): string {
+  if (meals.length === 0) {
+    return planned === 0
+      ? "Nothing planned"
+      : `${planned} ${planned === 1 ? "meal" : "meals"} not shown`;
+  }
   const first = meals.find((m) => m.meal === "dinner") ?? meals[0];
   const more = meals.length - 1;
   return more > 0 ? `${first.recipe.title} and ${more} more` : first.recipe.title;

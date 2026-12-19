@@ -55,7 +55,10 @@ export function DayAgenda({
   onOpen,
   nights,
   reveal = null,
+  planned,
 }: LayoutProps & {
+  /** How many meals each day has, shown or not. */
+  planned: ReadonlyMap<string, number>;
   /** Opens a meal's sheet, where its controls have no room beside it (a phone). */
   onOpen?: (meal: PlannedMeal) => void;
   /** What open nights offer; left out where the panel beside the week does. */
@@ -214,7 +217,7 @@ export function DayAgenda({
                     <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
                   )}
                   <span className="truncate">
-                    {name} · {folded ? (loaded ? foldedLine(meals) : formatDate(d)) : formatDate(d)}
+                    {name} · {folded ? (loaded ? foldedLine(meals, planned.get(iso) ?? 0) : formatDate(d)) : formatDate(d)}
                   </span>
                 </button>
               ) : (

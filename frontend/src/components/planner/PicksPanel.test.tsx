@@ -64,7 +64,7 @@ function renderPanel({ meals = [] }: { meals?: PlannedMeal[] } = {}) {
               nights={3}
               placing={false}
               adding={false}
-              turning={week.turning}
+              choosing={week.turning}
               onAdd={() => {}}
               onAnother={() => void week.turnDown(next)}
               onDrag={onDrag}

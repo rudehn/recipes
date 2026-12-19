@@ -5,10 +5,11 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import type { EntryCost, Label, Meal, PlannedMeal, Scope } from "../../api";
 import { formatWeekday, fromISODate } from "../../dates";
@@ -79,6 +80,12 @@ export const MealControls = forwardRef<
     days?: Date[];
     /** Starts placing the meal on the week itself, where its cells can be pressed. */
     onStartPlacing?: (meal: PlannedMeal, copy: boolean) => void;
+    /**
+     * Says when closing has something to finish first, and when it no longer
+     * has: a frame the page can be pressed through holds the page back then,
+     * or the press would take the controls away with what they hold.
+     */
+    onHold?: (holding: boolean) => void;
     onClose: () => void;
   }
 >(function MealControls(
@@ -95,6 +102,7 @@ export const MealControls = forwardRef<
     onPlace,
     days = [],
     onStartPlacing,
+    onHold,
     onClose,
   },
   ref,
@@ -145,24 +153,47 @@ export const MealControls = forwardRef<
     from.current = screen;
   }, [screen]);
 
+  const navigate = useNavigate();
+  // Closing, or going on to the recipe, once the label being made is in.
+  const [leaving, setLeaving] = useState<{ to?: string } | null>(null);
+
   /**
-   * However it is closed. A repeated meal with changes asks which days get
-   * them first; closing while that is asked is its Cancel, which drops them.
-   * A one-off's go at once.
+   * However it is closed, and whether to go on to another page. A label still
+   * being made is waited for. A repeated meal with changes asks which days get
+   * them; closing while that is asked is its Cancel, which drops them. A
+   * one-off's go at once.
    */
-  function dismiss() {
-    if (screen === "save" || !changed) return onClose();
+  function leave(to?: string) {
+    if (screen === "save") return onClose();
+    if (choice.creating) return setLeaving({ to });
+    if (!changed) {
+      onClose();
+      if (to) navigate(to);
+      return;
+    }
     setAsked("save");
     pending.propose({
       meal,
       ask: "Which days get these changes?",
-      commit: (scope) => {
+      commit: async (scope) => {
         onClose();
-        void onChange(meal, change, scope);
+        // Not until it is saved, as only this page says when it was not.
+        if ((await onChange(meal, change, scope)) && to) navigate(to);
       },
       cancel: onClose,
     });
   }
+  const dismiss = () => leave();
+
+  const { creating, error: refused } = choice;
+  useEffect(() => {
+    if (!leaving || creating) return;
+    setLeaving(null);
+    // A label that was refused keeps this open, to say why.
+    if (!refused) leave(leaving.to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- leave is as of this render
+  }, [leaving, creating, refused]);
+
   useImperativeHandle(ref, () => ({ dismiss }));
 
   function step(delta: number) {
@@ -222,8 +253,16 @@ export const MealControls = forwardRef<
   // Changing its days, or moving or copying it, is a write of its own, and
   // one made beside them would leave them unasked, or answer for them.
   const waiting = repeated && changed;
+  // A label being made is waited for too, but only for a moment.
+  const blocked = waiting || creating;
   // Its days change from this day on, which a passed day cannot take either.
-  const repeatBlocked = past || waiting;
+  const repeatBlocked = past || blocked;
+
+  // Before it is drawn, so no press comes between the change and the hold.
+  useLayoutEffect(() => {
+    onHold?.(blocked);
+    return () => onHold?.(false);
+  }, [blocked, onHold]);
 
   const row = "flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 border-0 border-t border-solid border-border py-2";
   const key = cn(KEY, "w-18 shrink-0");
@@ -236,7 +275,18 @@ export const MealControls = forwardRef<
         <>
           <TextLink
             className="mb-3 font-semibold break-words"
-            render={<Link to={`/recipes/${meal.recipe.id}`} />}
+            render={
+              <Link
+                to={`/recipes/${meal.recipe.id}`}
+                onClick={(event) => {
+                  // Opened in a tab of its own, it leaves this one as it is.
+                  const { metaKey, ctrlKey, shiftKey, altKey } = event;
+                  if (metaKey || ctrlKey || shiftKey || altKey || !(changed || creating)) return;
+                  event.preventDefault();
+                  leave(`/recipes/${meal.recipe.id}`);
+                }}
+              />
+            }
           >
             {title}
           </TextLink>
@@ -328,10 +378,10 @@ export const MealControls = forwardRef<
                 key={verb}
                 className="flex-1"
                 data-opens={verb}
-                aria-disabled={waiting}
+                aria-disabled={blocked}
                 aria-describedby={waiting ? waitingId : undefined}
                 onClick={() => {
-                  if (waiting) return;
+                  if (blocked) return;
                   if (onStartPlacing) void startPlacing(verb === "copy");
                   else setView(verb);
                 }}
@@ -352,9 +402,9 @@ export const MealControls = forwardRef<
             <Button
               variant="outline"
               className="flex-1"
-              aria-disabled={waiting}
+              aria-disabled={blocked}
               aria-describedby={waiting ? waitingId : undefined}
-              onClick={() => !waiting && addAnother()}
+              onClick={() => !blocked && addAnother()}
             >
               Add another {meal.meal}
             </Button>

@@ -428,20 +428,19 @@ describe("PlannerPage", () => {
       // Keys only, so the pointer stays where it was: the box still has focus.
       await user.keyboard("{Backspace>6/}curry");
       await waitFor(() => expect(row).not.toBeInTheDocument());
-      expect(body).toHaveAttribute("data-dragging");
 
       // A pointer event while the drag's own events still come is not its
       // end: a browser may send one as a drag starts.
       vi.setSystemTime(NOW.getTime() + DRAG_QUIET_MS);
       fireEvent.dragOver(cell("dinner", 0), { dataTransfer: dt });
       fireEvent.pointerMove(body);
-      expect(body).toHaveAttribute("data-dragging");
+      expect(cell("dinner", 0)).toHaveAttribute("data-over");
 
       // Once they have stopped, it is.
       vi.setSystemTime(NOW.getTime() + 2 * DRAG_QUIET_MS + 1);
       fireEvent.pointerMove(body);
 
-      expect(body).not.toHaveAttribute("data-dragging");
+      expect(cell("dinner", 0)).not.toHaveAttribute("data-over");
       fireEvent.drop(cell("lunch", 0), { dataTransfer: plannerDrag() });
       await act(async () => {});
       expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(0);

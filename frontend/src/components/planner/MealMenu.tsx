@@ -1,6 +1,7 @@
 import { Button, Popover } from "@rudehn/ui";
 import { Ellipsis } from "lucide-react";
 import { forwardRef, useRef, useState, type ComponentProps } from "react";
+import { createPortal } from "react-dom";
 
 import type { EntryCost, PlannedMeal } from "../../api";
 import { formatWeekday, fromISODate } from "../../dates";
@@ -41,29 +42,48 @@ export function MealMenu({
   onStartPlacing: (meal: PlannedMeal, copy: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [holding, setHolding] = useState(false);
   const handle = useRef<MealControlsHandle>(null);
   return (
-    <Popover
-      title={`${formatWeekday(fromISODate(meal.plan_date))} ${meal.meal}`}
-      align="end"
-      className="max-h-(--available-height) w-88 max-w-[calc(100vw-1rem)] overflow-y-auto font-sans tracking-normal"
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setOpen(true);
-        // Not while the controls are fading out, when there is nothing to ask.
-        else if (handle.current) handle.current.dismiss();
-        else setOpen(false);
-      }}
-      trigger={<MealMenuButton title={meal.recipe.title} />}
-    >
-      <MealControls
-        {...actions}
-        ref={handle}
-        meal={meal}
-        cost={cost}
-        onStartPlacing={onStartPlacing}
-        onClose={() => setOpen(false)}
-      />
-    </Popover>
+    <>
+      {/* Takes the press that closes the controls while they have something to
+          finish: the page under it would act on the press too, and turning the
+          week or following a link would take the question with it. */}
+      {open &&
+        holding &&
+        createPortal(
+          <div
+            data-backdrop=""
+            className="fixed inset-0 z-[calc(var(--z-modal)-1)]"
+            // The popover leaves this press alone, as one on something added
+            // to the page after it opened.
+            onClick={() => handle.current?.dismiss()}
+          />,
+          document.body,
+        )}
+      <Popover
+        title={`${formatWeekday(fromISODate(meal.plan_date))} ${meal.meal}`}
+        align="end"
+        className="max-h-(--available-height) w-88 max-w-[calc(100vw-1rem)] overflow-y-auto font-sans tracking-normal"
+        open={open}
+        onOpenChange={(next) => {
+          if (next) setOpen(true);
+          // Not while the controls are fading out, when there is nothing to ask.
+          else if (handle.current) handle.current.dismiss();
+          else setOpen(false);
+        }}
+        trigger={<MealMenuButton title={meal.recipe.title} />}
+      >
+        <MealControls
+          {...actions}
+          ref={handle}
+          meal={meal}
+          cost={cost}
+          onStartPlacing={onStartPlacing}
+          onHold={setHolding}
+          onClose={() => setOpen(false)}
+        />
+      </Popover>
+    </>
   );
 }

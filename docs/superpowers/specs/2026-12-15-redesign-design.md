@@ -276,6 +276,9 @@ Settled while building (my calls, 2026-12-19):
   Moving a meal to one of them shows all meals for that visit, and leaves the remembered choice alone.
 - Photos are on dinners only.
 - Labels are behind a Labels button, which names the label chosen; it appears once a label exists.
+  On a phone the button is an icon, and a line under it names the label.
+- An earlier day whose meals the view or the labels leave out says "2 meals not shown".
+- While a repeated meal has changes, the press that closes its controls does nothing else on the page, so its question is always asked.
 - Earlier days fold only in the week that holds today, and the phone no longer scrolls to today by itself.
 - On a phone, Today appears when another week is shown, and the picks open from a row under the week.
 - An open night on a phone with no suggestion offers Suggest dinners, once, and Add dinner.

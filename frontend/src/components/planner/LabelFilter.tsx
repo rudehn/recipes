@@ -9,7 +9,8 @@ const ALL = "all";
 /**
  * Whose meals the week shows: everything, or one label's. With a label chosen
  * the unlabelled meals stay in view, dimmed, or are hidden too. The button
- * names the label, so a week with meals missing says why.
+ * names the label, so a week with meals missing says why; where it is the icon
+ * alone, the page says it beside.
  */
 export function LabelFilterMenu({
   labels,

@@ -31,10 +31,12 @@ export interface MealChange {
  * What the page does once an edit has gone through: put the meal the server
  * answered in place of the loaded one, load the week again, or nothing, for
  * an edit that changed nothing and was never sent. `labels` says the label
- * counts follow the meals that carry them, and need loading again too.
+ * counts follow the meals that carry them, and need loading again too. A saved
+ * meal also says whether its servings were written: only what was is taken from
+ * it, as another write to the same meal may have been answered since.
  */
 export type EditOutcome =
-  | { kind: "saved"; meal: PlannedMeal; labels: boolean }
+  | { kind: "saved"; meal: PlannedMeal; servings: boolean; labels: boolean }
   | { kind: "reload"; labels: boolean }
   | { kind: "nothing" };
 
@@ -100,7 +102,7 @@ export const mealEdits = {
     const known = classify(meal);
     if (known.repeat === null) {
       const saved = await api.updateMealPlanEntry(known.entry_id, fields);
-      return { kind: "saved", meal: saved, labels };
+      return { kind: "saved", meal: saved, servings: servings !== undefined, labels };
     }
     await api.changeRepeatDay(
       known.repeat.id,

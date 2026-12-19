@@ -203,14 +203,6 @@ describe("PlannerPage", () => {
     await waitFor(() => expect(cell("dinner", 2)).toHaveFocus());
   });
 
-  it("no longer has a Copy last week button", async () => {
-    mockBackend({ "GET /api/meal-plan": [] });
-    renderApp("/plan");
-    await screen.findByText("Jul 27 - Aug 2");
-
-    expect(screen.queryByRole("button", { name: /Copy last week/ })).not.toBeInTheDocument();
-  });
-
   it("reports a failed load instead of showing an empty week", async () => {
     mockBackend({ "GET /api/meal-plan": new HttpError(500, "Database is down") });
     renderApp("/plan");
