@@ -1,11 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { StrictMode } from "react";
-import { MemoryRouter } from "react-router-dom";
+import { StrictMode, type ReactElement } from "react";
+import { MemoryRouter, useNavigate } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RecipeInput, RecipePart } from "../api";
-import { HttpError, mockBackend, type MockBackend, type Routes } from "../test/backend";
+import { HttpError, mockBackend, type MockBackend, type MockRequest, type Routes } from "../test/backend";
 import { pastedRecipeDraft, recipe, recipeDraft, tagCount } from "../test/fixtures";
 import App from "../App";
 import { renderApp, type AppRender } from "../test/render";
@@ -1461,5 +1461,98 @@ describe("RecipeFormPage: the photo's preview", () => {
     await user.upload(photoInput(), new File(["x"], "curry.jpg", { type: "image/jpeg" }));
 
     expect([...live]).toEqual([screen.getByAltText("Recipe preview").getAttribute("src")]);
+  });
+});
+
+describe("RecipeFormPage: going from one recipe to another", () => {
+  const seven = recipe({ id: 7, title: "Recipe seven", image_filename: "seven.jpg" });
+  const eight = recipe({ id: 8, title: "Recipe eight", image_filename: "eight.jpg" });
+
+  /** The app at `path`, with a way to go to another path the way a link would. */
+  function renderWithGoTo(path: string) {
+    let goTo!: (to: string) => void;
+    function Capture(): ReactElement | null {
+      const navigate = useNavigate();
+      goTo = (to) => act(() => navigate(to));
+      return null;
+    }
+    const user = userEvent.setup({ delay: null });
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+        <Capture />
+      </MemoryRouter>,
+    );
+    return { user, goTo: (to: string) => goTo(to) };
+  }
+
+  function routes() {
+    return formBackend({
+      "GET /api/recipes/:id": (req: MockRequest) => (req.params.id === "7" ? seven : eight),
+      "PUT /api/recipes/:id": (req: MockRequest) => (req.params.id === "7" ? seven : eight),
+      "DELETE /api/recipes/:id/image": undefined,
+      "POST /api/recipes/:id/image": eight,
+    });
+  }
+
+  it("starts a new recipe empty after editing one", async () => {
+    routes();
+    const { goTo } = renderWithGoTo("/recipes/7/edit");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Recipe seven"));
+
+    goTo("/recipes/new");
+
+    expect(await screen.findByRole("heading", { name: "New recipe" })).toBeVisible();
+    expect(screen.getByLabelText("Title")).toHaveValue("");
+    expect(screen.queryByAltText("Recipe preview")).not.toBeInTheDocument();
+  });
+
+  it("does not delete the next recipe's photo because the last one's was removed", async () => {
+    const backend = routes();
+    const { user, goTo } = renderWithGoTo("/recipes/7/edit");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Recipe seven"));
+    await user.click(screen.getByRole("button", { name: "Remove photo" }));
+
+    goTo("/recipes/8/edit");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Recipe eight"));
+    expect(screen.getByAltText("Recipe preview")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await screen.findByRole("heading", { name: "Recipe eight" });
+    expect(backend.requestsTo("PUT /api/recipes/:id")).toHaveLength(1);
+    expect(backend.requests.filter((r) => r.method === "DELETE")).toEqual([]);
+  });
+
+  it("does not upload a photo chosen for one recipe to the next", async () => {
+    const backend = routes();
+    const { user, goTo } = renderWithGoTo("/recipes/7/edit");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Recipe seven"));
+    await user.upload(photoInput(), new File(["x"], "a.jpg", { type: "image/jpeg" }));
+
+    goTo("/recipes/8/edit");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Recipe eight"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await screen.findByRole("heading", { name: "Recipe eight" });
+    expect(backend.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+
+  it("shows nothing of the last recipe while the next loads", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    formBackend({
+      "GET /api/recipes/:id": async (req: MockRequest) => {
+        if (req.params.id === "8") await held;
+        return req.params.id === "7" ? seven : eight;
+      },
+    });
+    const { goTo } = renderWithGoTo("/recipes/7/edit");
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Recipe seven"));
+
+    goTo("/recipes/8/edit");
+
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+    release();
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Recipe eight"));
   });
 });
