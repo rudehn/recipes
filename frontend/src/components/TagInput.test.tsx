@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -62,6 +62,17 @@ describe("TagInput: adding tags", () => {
     expect(field).toHaveValue("");
   });
 
+  it("announces a tag added by a comma while the list is still open", async () => {
+    // Base UI hides the page from assistive technology while the list is open,
+    // sparing only live regions.
+    const { user, field } = setup();
+
+    await user.type(field, "fish,");
+
+    expect(field).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Added fish");
+  });
+
   it("adds on a comma, and takes a pasted list apart", async () => {
     const { user, field } = setup();
 
@@ -82,7 +93,8 @@ describe("TagInput: adding tags", () => {
     await user.tab();
 
     expect(chosen()).toEqual(["dinner"]);
-    expect(screen.getByRole("button", { name: "Next field" })).toHaveFocus();
+    // The list is still closing, and the rest of the page hidden, until a later effect.
+    expect(await screen.findByRole("button", { name: "Next field" })).toHaveFocus();
   });
 
   it("keeps what was typed when focus leaves without adding it", async () => {
@@ -113,6 +125,35 @@ describe("TagInput: adding tags", () => {
     await user.click(document.body);
 
     expect(chosen()).toEqual(["dinner"]);
+  });
+
+  it("adds the suggestion moved to, not the exact match typed, when focus leaves", async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup({ delay: null });
+    render(
+      <TagInput
+        label="Tags"
+        tags={[]}
+        onChange={onChange}
+        suggestions={["dinner", "weeknight dinner"]}
+      />,
+    );
+
+    await user.type(screen.getByRole("combobox", { name: "Tags" }), "dinner");
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    await user.click(document.body);
+
+    expect(onChange.mock.calls).toEqual([[["weeknight dinner"]]]);
+  });
+
+  it("does not add a suggestion moved to when focus goes into the list", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.keyboard("{ArrowDown}");
+    act(() => screen.getByRole("listbox").focus());
+
+    expect(chosen()).toEqual([]);
   });
 
   it("keeps what is typed when Escape closes the list", async () => {

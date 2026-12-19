@@ -117,8 +117,10 @@ export function TagInput({
   function handleBlur(e: FocusEvent<HTMLInputElement>) {
     const suggestion = highlighted.current ?? leavingWith.current;
     leavingWith.current = null;
-    // Focus moving to a chip's x is not leaving the field.
-    if (suggestion && !e.currentTarget.parentElement?.contains(e.relatedTarget)) {
+    // Focus moving to a chip's x, or into the list, is not leaving the field.
+    const list = document.getElementById(e.currentTarget.getAttribute("aria-controls") ?? "");
+    const into = e.relatedTarget as Node | null;
+    if (suggestion && !e.currentTarget.parentElement?.contains(into) && !list?.contains(into)) {
       add([suggestion]);
       setText("");
       tookSuggestion.current = true;
@@ -156,6 +158,9 @@ export function TagInput({
           if (!tookSuggestion.current) add([typed]);
         }}
         createOnBlur
+        // Typed text always goes through onCreate, which knows when a suggestion
+        // moved to is taking its place; a match picked by the Combobox would not.
+        createOnExactMatch
         onKeyDown={handleKeyDown}
         onBlur={handleBlur}
         onClick={() => setOpen(true)}
@@ -168,7 +173,9 @@ export function TagInput({
         spellCheck={false}
         enterKeyHint="enter"
       />
-      <span className="visually-hidden" role="status">
+      {/* Base UI hides the rest of the page while the list is open, sparing only
+          elements with aria-live; the role alone does not count. */}
+      <span className="visually-hidden" role="status" aria-live="polite">
         {announcement}
       </span>
     </>
