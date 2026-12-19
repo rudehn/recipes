@@ -926,8 +926,8 @@ describe("PlannerPage", () => {
           // Saturday still offers what it did.
           expect(agendaDay(5)).toHaveTextContent("Banana bread");
           await waitFor(() => expect(scrolled.mock.contexts.at(-1)).toBe(agendaDay(6)));
-          // The button went with the open night, so the day takes the focus.
-          expect(agendaDay(6)).toHaveFocus();
+          // The button went with the open night, so the focus stays in its place.
+          expect(document.querySelector('[data-cell="2026-08-02|dinner"]')).toHaveFocus();
         });
 
         it("swaps one night's suggestion and leaves the others' be", async () => {

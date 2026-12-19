@@ -126,9 +126,16 @@ export function DayAgenda({
     const suggest = iso === firstOpen ? nights?.onSuggest : null;
     return (
       <div className="flex flex-wrap items-center gap-2 pr-2">
-        <p className="m-0 mr-auto text-base font-medium text-foreground">Open night</p>
+        <p
+          className={cn(
+            "m-0 mr-auto text-base font-medium text-foreground",
+            suggest && "basis-full",
+          )}
+        >
+          Open night
+        </p>
         {suggest && (
-          <Button variant="secondary" aria-disabled={nights?.suggesting} onClick={suggest}>
+          <Button variant="secondary" className="flex-1" aria-disabled={nights?.suggesting} onClick={suggest}>
             {nights?.suggesting ? "Suggesting…" : "Suggest dinners"}
           </Button>
         )}
@@ -236,7 +243,8 @@ export function DayAgenda({
                       )}
                       <PlanCell
                         {...ref}
-                        className="min-h-11"
+                        // Out to the left, so a target stands clear of the words in it.
+                        className="-ml-2 min-h-11 pl-2"
                         marked={Boolean(forOpenNights) && meal === "dinner" && open.has(iso)}
                         target={cellTarget(placing, ref, onPlace)}
                         drop={cellDrop(dragging, ref, onDrop)}

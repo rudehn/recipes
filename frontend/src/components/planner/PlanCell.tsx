@@ -1,5 +1,5 @@
 import { cn } from "@rudehn/ui";
-import { useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import type { Meal } from "../../api";
 import { isPlacingDrag, type CellDrop, type CellTarget } from "./placing";
@@ -40,6 +40,16 @@ export function PlanCell({
   const [over, setOver] = useState(false);
   if (over && !drop) setOver(false);
 
+  // What held the focus here can go: a target once it is pressed, a meal once
+  // it is removed. The cell keeps it then, so Tab goes on from where it was.
+  const cell = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (focused.current && document.activeElement === document.body) {
+      cell.current?.focus({ preventScroll: true });
+    }
+  });
+
   // Taken only where something can be put, and only from the planner's own
   // drags: anywhere else, and for a file or text from elsewhere, the browser
   // shows that a drop does nothing, and does nothing.
@@ -54,6 +64,13 @@ export function PlanCell({
 
   return (
     <div
+      ref={cell}
+      tabIndex={-1}
+      onFocus={() => (focused.current = true)}
+      onBlur={(event) => {
+        // Gone somewhere else, rather than nowhere.
+        if (event.relatedTarget) focused.current = false;
+      }}
       data-cell={`${date}|${meal}`}
       data-target={target ? "" : undefined}
       data-over={over ? "" : undefined}
@@ -75,7 +92,7 @@ export function PlanCell({
           : undefined
       }
       className={cn(
-        "relative isolate min-w-0 rounded-lg",
+        "relative isolate min-w-0 rounded-lg outline-none",
         over && "outline-2 outline-primary",
         className,
       )}

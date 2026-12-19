@@ -9,7 +9,8 @@ export function LabelPills({ labels }: { labels: Label[] }) {
       {labels.map((l) => (
         <li
           key={l.id}
-          className="max-w-full truncate rounded-full bg-secondary px-2 text-xs text-secondary-foreground"
+          // Outlined: a filled one has the same ground as today's row.
+          className="max-w-full truncate rounded-full border border-solid border-border bg-card px-2 text-xs text-foreground"
           title={l.name}
         >
           {l.name}

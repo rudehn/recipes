@@ -28,7 +28,7 @@ export function LabelFilterMenu({
   const on = chosen && "[--button-fill:var(--accent)] [--button-edge:var(--primary)]";
   return (
     <Popover
-      title="Show meals for"
+      title="Labels"
       align="end"
       className="max-h-(--available-height) w-64 overflow-y-auto font-sans tracking-normal"
       trigger={
@@ -46,7 +46,7 @@ export function LabelFilterMenu({
     >
       <div className="flex flex-col gap-4">
         <RadioGroup
-          label="Meals"
+          label="Show meals for"
           value={filter.label === null ? ALL : String(filter.label)}
           onValueChange={(value) =>
             onChange(

@@ -63,7 +63,7 @@ describe("PlannerPage", () => {
       /** Opens the label choices and gives them back. */
       async function openLabels(user: ReturnType<typeof renderApp>["user"], name = "Labels") {
         await user.click(await screen.findByRole("button", { name }));
-        return screen.findByRole("dialog", { name: "Show meals for" });
+        return screen.findByRole("dialog", { name: "Labels" });
       }
 
       it("shows no label choices until a label exists", async () => {
@@ -207,6 +207,20 @@ describe("PlannerPage", () => {
       expect(patch.path).toBe("/api/meal-plan/3");
       expect(patch.body).toEqual({ label_ids: [1, 2] });
       expect(await within(cell("dinner", 0)).findByText("Kids")).toBeInTheDocument();
+    });
+
+    it("does not move a control from under the press that leaves an empty new label", async () => {
+      // Put away as it lost the focus, the field shortened the controls before
+      // the press on what is below it had landed.
+      mockBackend({ "GET /api/labels": [], "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-30", recipe: curry })] });
+      const { user } = renderApp("/plan");
+      await user.click(await screen.findByRole("button", { name: /^Actions for/ }));
+      await user.click(await screen.findByRole("button", { name: "+ New" }));
+      const repeat = screen.getByRole("button", { name: /^Repeat/ });
+      await user.pointer({ keys: "[MouseLeft>]", target: repeat });
+      expect(screen.getByRole("textbox", { name: "New label" })).toBeInTheDocument();
+      await user.pointer({ keys: "[/MouseLeft]", target: repeat });
+      expect(await screen.findByRole("button", { name: "Every day" })).toBeVisible();
     });
 
     it("makes a new label from a meal's controls and puts it on the meal", async () => {

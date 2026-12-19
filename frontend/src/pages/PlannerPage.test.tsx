@@ -187,6 +187,22 @@ describe("PlannerPage", () => {
     expect(backend.requestsTo("DELETE /api/meal-plan/:id")[0].path).toBe("/api/meal-plan/3");
   });
 
+  it("keeps the focus in the cell of a meal that was removed", async () => {
+    let meals = [plannedMeal({ entry_id: 3, plan_date: "2026-07-29" })];
+    mockBackend({
+      "GET /api/meal-plan": () => meals,
+      "DELETE /api/meal-plan/:id": () => {
+        meals = [];
+      },
+    });
+    const { user } = renderApp("/plan");
+    await user.click(await screen.findByRole("button", { name: /^Actions for/ }));
+    await user.click(await screen.findByRole("button", { name: /^Remove from/ }));
+
+    await within(cell("dinner", 2)).findByRole("button", { name: /^Add dinner/ });
+    await waitFor(() => expect(cell("dinner", 2)).toHaveFocus());
+  });
+
   it("no longer has a Copy last week button", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
     renderApp("/plan");

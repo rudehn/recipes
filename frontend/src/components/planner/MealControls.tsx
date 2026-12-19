@@ -433,17 +433,17 @@ function PlaceMeal({
 
 /**
  * The "+ New" chip, which turns into a field for a label's name. Enter makes
- * the label; Escape, or leaving the field empty, puts the chip back without
- * closing what is around it.
+ * the label; Escape puts the chip back without closing what is around it.
+ * Leaving the field does not: what is below it would move up from under the
+ * press that left it.
  */
 function NewLabel({ choice }: { choice: LabelChoice }) {
   const [naming, setNaming] = useState(false);
-  const { draft, error, creating } = choice;
+  const { draft, error } = choice;
   const chip = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const fieldId = useId();
-  // Whether the chip takes focus back once it is in place again: after
-  // Escape, not after a press somewhere else, which has a focus of its own.
+  // The chip takes focus back once it is in place again.
   const refocus = useRef(false);
 
   useEffect(() => {
@@ -452,8 +452,8 @@ function NewLabel({ choice }: { choice: LabelChoice }) {
     chip.current?.focus();
   }, [naming]);
 
-  function stop(focusChip: boolean) {
-    refocus.current = focusChip;
+  function stop() {
+    refocus.current = true;
     setNaming(false);
     choice.stopNaming();
   }
@@ -489,9 +489,6 @@ function NewLabel({ choice }: { choice: LabelChoice }) {
         enterKeyHint="done"
         value={draft}
         onChange={(e) => choice.setDraft(e.target.value)}
-        onBlur={() => {
-          if (!draft.trim() && !creating) stop(false);
-        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
@@ -501,7 +498,7 @@ function NewLabel({ choice }: { choice: LabelChoice }) {
             // closes on an Escape that reaches the document.
             e.preventDefault();
             e.stopPropagation();
-            stop(true);
+            stop();
           }
         }}
       />
