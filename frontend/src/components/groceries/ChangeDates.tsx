@@ -46,10 +46,10 @@ export function ChangeDates({
       }
     >
       <div className="grid grid-cols-2 gap-4 phone:grid-cols-1">
-        <Field label="From">
+        <Field label="From" className="max-w-none">
           <Input type="date" value={start} onChange={(e) => change({ start: e.target.value })} />
         </Field>
-        <Field label="To">
+        <Field label="To" className="max-w-none">
           <Input type="date" value={end} onChange={(e) => change({ end: e.target.value })} />
         </Field>
       </div>

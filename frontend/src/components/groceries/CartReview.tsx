@@ -205,7 +205,12 @@ function ReviewLine({
         <ProductImage src={line.image} />
         <span className="min-w-0 wrap-anywhere">
           {line.description}
-          {line.size && ` · ${line.size}`}
+          {line.size && (
+            <>
+              {" "}
+              · <span className="whitespace-nowrap">{line.size}</span>
+            </>
+          )}
           {line.issue === "unsized" && (
             // The count is one by default, not worked out, and the stepper is
             // the shopper's to use knowingly.
@@ -248,7 +253,7 @@ function AlreadySent({
               checked={resend.has(line.key)}
               onCheckedChange={(on) => onToggle(line.key, on)}
             />
-            <span className="pl-7 text-xs text-muted-foreground wrap-anywhere">
+            <span className="pl-6 text-xs text-muted-foreground wrap-anywhere">
               {line.quantity}× {line.description} · sent {formatWhen(new Date(line.sent_at))}
             </span>
           </li>
