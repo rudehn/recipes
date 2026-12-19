@@ -17,7 +17,7 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -422,7 +422,8 @@ async def _resolve_all(
     Another request can record the same key while this one searches: the
     grocery page asks for its prices and for what is cheaper together, and a
     person can choose a product meanwhile. Whatever is there first is the
-    answer, so each new row goes in on its own savepoint and gives way to it.
+    answer: each new row goes in on its own savepoint and gives way to it, and
+    a row being remade is only written while it is still an automatic pick.
     """
     gate = asyncio.Semaphore(SEARCH_CONCURRENCY)
     answers = await asyncio.gather(
@@ -449,14 +450,27 @@ async def _resolve_all(
                 row = await session.get_one(IngredientProductMatch, (key, location_id))
             resolved[key] = Pick(row.product_id, row.user_confirmed)
             continue
-        row.product_id = product_id
-        row.user_confirmed = False
-        row.matcher_version = MATCHER_VERSION
-        # Set rather than left to `onupdate`, which only fires when something
-        # else changed: the same out-of-stock answer found again still has
-        # to count as asked.
-        row.resolved_at = utcnow()
+        remade = await session.execute(
+            update(IngredientProductMatch)
+            .where(
+                IngredientProductMatch.canonical_key == key,
+                IngredientProductMatch.location_id == location_id,
+                IngredientProductMatch.user_confirmed.is_(False),
+            )
+            .values(
+                product_id=product_id,
+                matcher_version=MATCHER_VERSION,
+                # The same out-of-stock answer found again still counts as asked.
+                resolved_at=utcnow(),
+            )
+        )
         resolved[key] = Pick(product_id, False)
+        if remade.rowcount == 0:
+            chosen = await session.get(
+                IngredientProductMatch, (key, location_id), populate_existing=True
+            )
+            if chosen is not None:
+                resolved[key] = Pick(chosen.product_id, chosen.user_confirmed)
     return resolved
 
 

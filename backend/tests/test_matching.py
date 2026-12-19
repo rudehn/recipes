@@ -556,6 +556,36 @@ async def test_a_choice_made_during_the_search_stands(catalog, monkeypatch):
     }
 
 
+async def test_a_choice_made_while_a_pick_is_remade_stands(catalog, monkeypatch):
+    """Remaking an old automatic pick must not land on a product chosen by a
+    person meanwhile: the row would say they chose what they did not."""
+    async with session_factory() as session:
+        session.add(
+            IngredientProductMatch(
+                canonical_key="all-purpose-flour", location_id=LOCATION, product_id="0001",
+                matcher_version=1,
+            )
+        )
+        await session.commit()
+    catalog.results = FLOURS
+    search = matching._search
+
+    async def chosen_meanwhile(key, *args):
+        answer = await search(key, *args)
+        async with session_factory() as other:
+            await matching.confirm(other, key, LOCATION, "0007101201050")
+        return answer
+
+    monkeypatch.setattr(matching, "_search", chosen_meanwhile)
+
+    async with session_factory() as session:
+        picked = await matching.picks(session, ["all-purpose-flour"], LOCATION)
+
+    assert picked["all-purpose-flour"] == matching.Pick("0007101201050", True)
+    (row,) = await stored_rows()
+    assert (row.product_id, row.user_confirmed) == ("0007101201050", True)
+
+
 # ------------------------------------------------------ older rules ---
 
 
