@@ -156,6 +156,58 @@ describe("TagInput: adding tags", () => {
     expect(chosen()).toEqual([]);
   });
 
+  it("adds nothing on Tab for a suggestion the mouse is only resting on, in an empty field", async () => {
+    const { user, field } = setup();
+
+    await user.click(field);
+    await user.hover(screen.getByRole("option", { name: "dinner" }));
+    await user.tab();
+
+    expect(chosen()).toEqual([]);
+  });
+
+  it("adds what was typed on Tab, not a suggestion the mouse is resting on", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.hover(screen.getByRole("option", { name: "dinner" }));
+    await user.tab();
+
+    expect(chosen()).toEqual(["din"]);
+  });
+
+  it("adds what was typed on a press outside, not a suggestion the mouse is resting on", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.hover(screen.getByRole("option", { name: "dinner" }));
+    await user.click(document.body);
+
+    expect(chosen()).toEqual(["din"]);
+  });
+
+  it("takes the suggestion an arrow key moved to over one the mouse rested on before", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.hover(screen.getByRole("option", { name: "weeknight dinner" }));
+    await user.keyboard("{ArrowUp}");
+    await user.tab();
+
+    expect(chosen()).toEqual(["dinner"]);
+  });
+
+  it("goes back to the typing when the mouse moves onto another suggestion after the keys", async () => {
+    const { user, field } = setup();
+
+    await user.type(field, "din");
+    await user.keyboard("{ArrowDown}");
+    await user.hover(screen.getByRole("option", { name: "weeknight dinner" }));
+    await user.tab();
+
+    expect(chosen()).toEqual(["din"]);
+  });
+
   it("keeps what is typed when Escape closes the list", async () => {
     const { user, field } = setup();
 

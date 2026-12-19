@@ -59,11 +59,13 @@ export function TagInput({
   // What a screen reader is told after a chip comes or goes, since the field
   // itself only ever empties.
   const [announcement, setAnnouncement] = useState("");
-  // The suggestion moved to, which the Combobox takes on Enter but not on Tab
-  // or when focus leaves.
-  const highlighted = useRef<string | null>(null);
-  // A press outside closes the list, and with it the highlight, before focus
-  // leaves; the suggestion moved to is kept here for that blur.
+  // The suggestion highlighted, and whether the arrow keys moved to it rather than the mouse
+  // resting on it. The Combobox takes either on Enter, but neither on Tab or when focus leaves.
+  const highlighted = useRef<{ tag: string; byKeys: boolean } | null>(null);
+  // An arrow key was pressed and the highlight it moves has not been reported yet.
+  const arrowed = useRef(false);
+  // A press outside closes the list, and with it the highlight, before focus leaves; what
+  // leaving then adds is kept here for that blur (null when nothing was highlighted).
   const leavingWith = useRef<string | null>(null);
   const dismissed = useRef(false);
   // The Combobox then adds the letters typed as well, which the suggestion replaces.
@@ -98,14 +100,21 @@ export function TagInput({
     setText(rest.trimStart());
   }
 
+  /** What leaving takes: a suggestion moved to with the keys, else the typing. */
+  function leavingTake(): string | null {
+    const now = highlighted.current;
+    return now && (now.byKeys ? now.tag : text);
+  }
+
   function handleOpenChange(next: boolean) {
     // Escape drops the suggestion moved to: it is not taken when focus leaves later.
-    leavingWith.current = next || dismissed.current ? null : highlighted.current;
+    leavingWith.current = next || dismissed.current ? null : leavingTake();
     setOpen(next);
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     dismissed.current = e.key === "Escape";
+    arrowed.current = e.key === "ArrowDown" || e.key === "ArrowUp";
     // Enter is how a tag is added, so with nothing to add a second press must
     // not save a recipe half-written. With a suggestion moved to it is the
     // Combobox's to take, and mid-composition the key is the keyboard's own.
@@ -115,13 +124,14 @@ export function TagInput({
   }
 
   function handleBlur(e: FocusEvent<HTMLInputElement>) {
-    const suggestion = highlighted.current ?? leavingWith.current;
+    // While anything is highlighted the Combobox leaves the typing alone, so it is added here.
+    const taken = leavingTake() ?? leavingWith.current;
     leavingWith.current = null;
     // Focus moving to a chip's x, or into the list, is not leaving the field.
     const list = document.getElementById(e.currentTarget.getAttribute("aria-controls") ?? "");
     const into = e.relatedTarget as Node | null;
-    if (suggestion && !e.currentTarget.parentElement?.contains(into) && !list?.contains(into)) {
-      add([suggestion]);
+    if (taken !== null && !e.currentTarget.parentElement?.contains(into) && !list?.contains(into)) {
+      add([taken]);
       setText("");
       tookSuggestion.current = true;
       queueMicrotask(() => {
@@ -152,7 +162,8 @@ export function TagInput({
         open={open}
         onOpenChange={handleOpenChange}
         onItemHighlighted={(tag) => {
-          highlighted.current = tag;
+          highlighted.current = tag === null ? null : { tag, byKeys: arrowed.current };
+          arrowed.current = false;
         }}
         onCreate={(typed) => {
           if (!tookSuggestion.current) add([typed]);
