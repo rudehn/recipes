@@ -10,15 +10,16 @@
 
 import { useCallback } from "react";
 
-import { useLoad, type Load } from "./useLoad";
+import { useLoad, type Load, type LoadOptions } from "./useLoad";
 
 /** `load` must keep its identity between renders, or it is asked again on each one. */
 export function useLoadFor<K, T>(
   key: K,
   load: (key: K) => Promise<T>,
+  options?: LoadOptions,
 ): Pick<Load<T>, "data" | "error" | "loading" | "reload"> {
   const ask = useCallback(async () => ({ key, answer: await load(key) }), [key, load]);
-  const { data, error, loading, settledBy, reload } = useLoad(ask);
+  const { data, error, loading, settledBy, reload } = useLoad(ask, options);
   const settled = settledBy === ask;
   return {
     data: data && data.key === key ? data.answer : null,
