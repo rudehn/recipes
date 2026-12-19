@@ -100,15 +100,23 @@ describe("useKeepFresh", () => {
   it.each([
     ["shown", shown],
     ["back online", online],
-  ])("tries a first load that failed again as soon as the page is %s", (_, back) => {
+  ])("tries what failed again as soon as the page is %s", (_, back) => {
     const [good, bad, stale] = [answered(), failed(), failedRefresh()];
     keepFresh([good, bad, stale]);
     pass(10 * SECOND);
     back();
     expect(bad.reload).toHaveBeenCalledTimes(1);
-    // A refresh that failed has an answer to show, and waits for the next ask.
-    expect(stale.reload).not.toHaveBeenCalled();
+    // A wake can beat the network by more than the retries cover, and what is up is hours old.
+    expect(stale.reload).toHaveBeenCalledTimes(1);
     expect(good.reload).not.toHaveBeenCalled();
+  });
+
+  it("still asks after the device's clock is set back", () => {
+    const load = answered();
+    keepFresh([load]);
+    vi.setSystemTime(new Date(2026, 11, 18, 9, 0));
+    focused();
+    expect(load.reload).toHaveBeenCalledTimes(1);
   });
 
   it("leaves a new day to the loads, which ask for it themselves", () => {

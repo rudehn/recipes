@@ -24,7 +24,7 @@ const EVERY_MS = 5 * 60_000;
 /** The events of one return to the page arrive together, well within this. */
 const SAME_WAKE_MS = 1_000;
 
-type Refreshable = Pick<Load<unknown>, "data" | "error" | "reload">;
+type Refreshable = Pick<Load<unknown>, "error" | "reload">;
 
 /** `today` is the day the loads are keyed by, as `useToday` gives it. */
 export function useKeepFresh(today: string, loads: Refreshable[]): void {
@@ -42,25 +42,32 @@ export function useKeepFresh(today: string, loads: Refreshable[]): void {
       timer = setInterval(wake, EVERY_MS);
     };
 
+    /** Whether the last ask was within `ms`; a clock set back since makes it no guide. */
+    const askedWithin = (ms: number) => {
+      const since = Date.now() - asked;
+      return since >= 0 && since <= ms;
+    };
+
     const canAsk = () =>
       document.visibilityState === "visible" && toISODate(new Date()) === today;
 
     /** Ask for everything again, unless that was just done. */
     const wake = () => {
-      if (!canAsk() || Date.now() - asked <= RECENT_MS) return;
+      if (!canAsk() || askedWithin(RECENT_MS)) return;
       asked = Date.now();
       arm();
       for (const load of latest.current) load.reload();
     };
 
     /**
-     * Try what has nothing to show again at once: a launch that raced the
-     * network would succeed now. Unless this same wake has already asked.
+     * Try what failed again at once: a launch or a wake that raced the network
+     * would succeed now, and what is on screen instead may be hours old. Unless
+     * this same wake has already asked.
      */
     const repair = () => {
-      if (!canAsk() || Date.now() - asked <= SAME_WAKE_MS) return;
+      if (!canAsk() || askedWithin(SAME_WAKE_MS)) return;
       for (const load of latest.current) {
-        if (load.error !== null && load.data === null) load.reload();
+        if (load.error !== null) load.reload();
       }
     };
 
