@@ -267,6 +267,9 @@ async def test_meals_are_read_from_tags(db_url):
 
 
 MARKS_BEFORE = "e7a9c1d3f5b6"
+# The revision that made marks belong to days. These tests read the old
+# `cart_sent_lines`, which the next revision rebuilds.
+MARKS_AFTER = "a1c3e5f7b9d2"
 
 
 def seed_marks(sends: list[str], marks: dict[str, str]) -> Callable[[Connection], None]:
@@ -305,7 +308,7 @@ def marks_now(conn: Connection) -> list[tuple[str, str, str]]:
 async def migrate_marks(db_url, sends, marks):
     await run(db_url, upgrade_to(MARKS_BEFORE))
     await run(db_url, seed_marks(sends, marks))
-    await run(db_url, upgrade_to("head"))
+    await run(db_url, upgrade_to(MARKS_AFTER))
     return await run(db_url, marks_now)
 
 
@@ -378,3 +381,100 @@ async def test_the_marks_migration_can_be_taken_back(db_url):
         return conn.execute(text("SELECT key, status FROM grocery_checks")).all()
 
     assert [tuple(r) for r in await run(db_url, old)] == [("a", "have")]
+
+
+
+def seed_old_sends(sends: dict[str, str], staples: dict[str, bool]) -> Callable[[Connection], None]:
+    """Old cart lines by key and `sent_at`, and staples by name and stock."""
+
+    def seed(conn: Connection) -> None:
+        for key, sent_at in sends.items():
+            conn.execute(
+                text(
+                    "INSERT INTO cart_sent_lines (key, upc, description, quantity, sent_at)"
+                    " VALUES (:key, '0001', 'Thing', 2, :sent_at)"
+                ),
+                {"key": key, "sent_at": sent_at},
+            )
+        for name, in_stock in staples.items():
+            conn.execute(
+                text("INSERT INTO pantry_items (name, in_stock) VALUES (:name, :in_stock)"),
+                {"name": name, "in_stock": in_stock},
+            )
+
+    return seed
+
+
+def sends_now(conn: Connection):
+    sends = [
+        (str(start), str(end), state, modality)
+        for start, end, state, modality in conn.execute(
+            text('SELECT start, "end", state, modality FROM cart_sends')
+        )
+    ]
+    lines = [
+        tuple(row)
+        for row in conn.execute(
+            text(
+                "SELECT key, quantity, received, restocked, spare_base FROM cart_sent_lines"
+                " ORDER BY key"
+            )
+        )
+    ]
+    uses = conn.execute(text("SELECT COUNT(*) FROM cart_sent_uses")).scalar()
+    staples = dict(conn.execute(text("SELECT name, in_stock FROM pantry_items")).all())
+    return sends, lines, uses, staples
+
+
+async def migrate_sends(db_url, sends, staples):
+    await run(db_url, upgrade_to(MARKS_AFTER))
+    await run(db_url, seed_old_sends(sends, staples))
+    await run(db_url, upgrade_to("head"))
+    return await run(db_url, sends_now)
+
+
+async def test_only_the_newest_days_lines_are_kept_as_one_send_of_the_shopped_week(db_url):
+    """A send on Sunday 20 Dec shopped for Monday 21 to 27."""
+    sends, lines, uses, staples = await migrate_sends(
+        db_url,
+        sends={
+            "old": "2026-12-14 09:00:00.000000",
+            "chicken": "2026-12-20 18:30:00.000000",
+            "rice": "2026-12-20 18:30:01.000000",
+        },
+        staples={"Rice": False, "Salt": False},
+    )
+
+    assert sends == [("2026-12-21", "2026-12-27", "sent", "PICKUP")]
+    assert lines == [("chicken", 2, 1, 0, None), ("rice", 2, 1, 0, None)]
+    assert uses == 0
+    # What was sent is in stock, and nothing else moved.
+    assert staples == {"Rice": 1, "Salt": 0}
+
+
+async def test_a_wednesday_send_covers_its_own_week(db_url):
+    sends, lines, _, _ = await migrate_sends(
+        db_url, sends={"chicken": "2026-12-16 12:00:00.000000"}, staples={}
+    )
+
+    assert sends == [("2026-12-14", "2026-12-20", "sent", "PICKUP")]
+    assert [line[0] for line in lines] == ["chicken"]
+
+
+async def test_with_no_sends_there_are_no_sends_afterwards(db_url):
+    sends, lines, uses, _ = await migrate_sends(db_url, sends={}, staples={})
+
+    assert (sends, lines, uses) == ([], [], 0)
+
+
+async def test_the_sends_migration_can_be_taken_back(db_url):
+    await migrate_sends(
+        db_url, sends={"chicken": "2026-12-16 12:00:00.000000"}, staples={}
+    )
+
+    await run(db_url, downgrade_to("a1c3e5f7b9d2"))
+
+    def old(conn: Connection):
+        return conn.execute(text("SELECT key, quantity FROM cart_sent_lines")).all()
+
+    assert [tuple(r) for r in await run(db_url, old)] == [("chicken", 2)]

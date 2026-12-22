@@ -39,6 +39,7 @@ import hashlib
 import hmac
 import logging
 import time
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -46,7 +47,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ... import config
-from ...models import CartSentLine, utcnow
+from ...models import CartSend, CartSentLine, CartSentUse, PantryItem, utcnow
 from ...schemas import (
     CartLine,
     CartPlan,
@@ -225,43 +226,102 @@ async def _token(session: AsyncSession, stale: str | None = None) -> str:
 # ------------------------------------------------------------------- send ---
 
 
-def _sendable(grocery_list: GroceryList) -> list[GroceryItem]:
+def _sendable(grocery_list: GroceryList, resend: set[str]) -> list[GroceryItem]:
     """The lines worth ordering.
 
     Lines marked "have it" are left out: the thing is already at home, and
     ordering it again is the one mistake the cart cannot be asked to undo.
+    Lines already sent are left out for the same reason, unless the shopper
+    names them in `resend`.
     """
-    return pricing.to_buy(grocery_list)
+    again = [line for line in _held_lines(grocery_list) if line.key in resend]
+    return [*pricing.to_buy(grocery_list), *again]
 
 
-async def sent_lines(session: AsyncSession) -> dict[str, CartSentLine]:
-    """What this trip's earlier sends put in the cart, by line key."""
-    rows = (await session.execute(select(CartSentLine))).scalars().all()
-    return {row.key: row for row in rows}
+def _held_lines(grocery_list: GroceryList) -> list[GroceryItem]:
+    """The lines an earlier send already covers."""
+    return [
+        line
+        for line in [*grocery_list.items, *grocery_list.pantry_restock]
+        if line.status == "sent" and line.sent is not None
+    ]
 
 
 async def list_sent_at(session: AsyncSession) -> datetime | None:
-    """When the grocery list last went to the cart this trip, if it has."""
-    return await session.scalar(select(func.max(CartSentLine.sent_at)))
+    """When the grocery list last went to the cart, if it has."""
+    return await session.scalar(select(func.max(CartSend.sent_at)))
 
 
-async def record_sent(session: AsyncSession, lines: list[CartLine]) -> None:
-    """Remember what just went, so the next send can leave it out.
+def _sent_uses(line: GroceryItem, whole: bool) -> list[CartSentUse]:
+    """The meals a line was sent for, as stored: one use per meal and unit.
 
-    A line sent twice keeps the later record: it is the one whose quantity
-    describes the second order, and the first is already in the cart.
+    What a send covers is what was left to order, so a line partly covered
+    before records only the rest; a resent line orders its whole need and
+    records all of it.
     """
-    sent = await sent_lines(session)
-    for line in lines:
-        row = sent.get(line.key)
+    held = line.uses if whole or line.remaining_uses is None else line.remaining_uses
+    stored: dict[tuple[str, str | None, bool], CartSentUse] = {}
+    for use in held:
+        key = (use.meal_key, use.unit if use.quantity is not None else None, use.quantity is None)
+        row = stored.get(key)
         if row is None:
-            row = CartSentLine(key=line.key)
-            session.add(row)
-        row.upc = line.upc
-        row.description = line.description
-        row.quantity = line.quantity
-        row.sent_at = utcnow()
+            row = stored[key] = CartSentUse(
+                meal_key=use.meal_key,
+                plan_date=use.plan_date,
+                recipe_id=use.recipe_id,
+                unit=key[1],
+                quantity=None if use.quantity is None else 0.0,
+            )
+        if use.quantity is not None:
+            row.quantity = round((row.quantity or 0.0) + use.quantity, 6)
+    return list(stored.values())
+
+
+async def record_sent(
+    session: AsyncSession,
+    grocery_list: GroceryList,
+    lines: list[CartLine],
+    modality: str,
+    resend: list[str] | None = None,
+) -> CartSend:
+    """Remember what just went, and for which meals, so the next list can
+    leave it out (ADR 15).
+
+    One send, with a line per product and a use per meal it was for. A staple
+    that was out of stock is back in stock once it is sent, and its line says
+    so: taking the line back can then take that back too.
+    """
+    by_key = {line.key: line for line in [*grocery_list.items, *grocery_list.pantry_restock]}
+    again = set(resend or [])
+    send = CartSend(
+        id=str(uuid.uuid4()),
+        start=grocery_list.start,
+        end=grocery_list.end,
+        modality=modality,
+        state="sent",
+        sent_at=utcnow(),
+    )
+    for line in lines:
+        item = by_key.get(line.key)
+        row = CartSentLine(
+            key=line.key,
+            upc=line.upc,
+            description=line.description,
+            quantity=line.quantity,
+            uses=_sent_uses(item, line.key in again) if item is not None else [],
+        )
+        staple = (
+            await session.get(PantryItem, item.pantry_item_id)
+            if item is not None and item.pantry_item_id is not None
+            else None
+        )
+        if staple is not None and not staple.in_stock:
+            staple.in_stock = True
+            row.restocked = True
+        send.lines.append(row)
+    session.add(send)
     await session.commit()
+    return send
 
 
 async def plan(
@@ -270,7 +330,7 @@ async def plan(
     quantities: dict[str, int] | None = None,
     resend: list[str] | None = None,
 ) -> CartPlan:
-    """Exactly what sending this list would put in the cart.
+    """Exactly what sending this list would order.
 
     Shown before anything is sent, because nothing can be taken back out
     afterwards. It carries the quantities as well as the products: those are
@@ -284,10 +344,11 @@ async def plan(
     theirs to set: the product is still this app's choice, so a key the plan
     does not carry cannot smuggle anything in and is simply ignored.
 
-    Lines an earlier send this trip already put in the cart are left out and
-    listed as `sent`, unless `resend` names them. The cart cannot be read, so
-    this record is the only thing standing between a second send and two of
-    everything; the shopper who really does want a second bag says so.
+    Lines earlier sends already cover are left out and listed as `sent`,
+    unless `resend` names them. The cart cannot be read, so what was sent for
+    which meals is the only thing standing between a second send and two of
+    everything; the shopper who really does want a second bag says so. A line
+    partly covered orders only the rest.
 
     Lines that cannot be sent are named rather than counted. "2 not sent" is a
     number the shopper cannot act on; "parsley, bay leaf" is a shopping list.
@@ -296,7 +357,19 @@ async def plan(
     advice for a shelf that is merely empty this morning.
     """
     store = await settings_service.selected_store(session)
-    lines = _sendable(grocery_list)
+    again = set(resend or [])
+    sent = [
+        SentLine(
+            key=line.key,
+            name=line.name,
+            description=line.sent.description,
+            quantity=line.sent.quantity,
+            sent_at=line.sent.sent_at,
+        )
+        for line in _held_lines(grocery_list)
+        if line.sent is not None and line.key not in again
+    ]
+    lines = _sendable(grocery_list, again)
     if store is None or not lines:
         return CartPlan(
             lines=[],
@@ -304,28 +377,13 @@ async def plan(
                 LeftOut(key=line.key, name=line.name, amounts=line.amounts, problem="no_match")
                 for line in lines
             ],
+            sent=sent,
         )
-
-    already = await sent_lines(session)
-    again = set(resend or [])
-    sent = [
-        SentLine(
-            key=line.key,
-            name=line.name,
-            description=already[line.key].description,
-            quantity=already[line.key].quantity,
-            sent_at=already[line.key].sent_at,
-        )
-        for line in lines
-        if line.key in already and line.key not in again
-    ]
-    held_back = {line.key for line in sent}
-    lines = [line for line in lines if line.key not in held_back]
 
     ingredients = await pricing.ingredients_of(session, {line.key for line in lines})
     ordered = await _order(
         session,
-        [_wanted(line, ingredients[line.key]) for line in lines],
+        [_wanted(line, ingredients[line.key], line.key in again) for line in lines],
         store.location_id,
         quantities or {},
     )
@@ -381,11 +439,13 @@ def left_out(ordered: list[Ordered]) -> list[LeftOut]:
     ]
 
 
-def _wanted(line: GroceryItem, ingredient: Weights) -> Wanted:
+def _wanted(line: GroceryItem, ingredient: Weights, whole: bool = False) -> Wanted:
+    """A line as something to order: what is still to cover of it, or all of
+    it for a line resent."""
     return Wanted(
         key=line.key,
         name=line.name,
-        need=pricing.needed(line, ingredient),
+        need=pricing.needed(line, ingredient) if whole else pricing.to_cover(line, ingredient),
         ingredient=ingredient,
         measured=any(use.quantity for use in line.uses),
         amounts=tuple(line.amounts),
@@ -471,7 +531,7 @@ async def order_pasted(
     """What a pasted shopping list would order, line by line, in its order.
 
     Its own path to the cart, and nothing else's: it is not a grocery list,
-    so it holds nothing back that a grocery list sent this trip, and records
+    so it holds nothing back that a grocery list sent, and records
     nothing that would hold a grocery list's lines back in turn. Products are
     chosen from every department, since a shopping list has paper towels on
     it, and a choice made here is remembered by key like any other.

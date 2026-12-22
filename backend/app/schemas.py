@@ -12,6 +12,7 @@ from pydantic import (
 )
 
 from .models import MEAL_ORDER
+from .services.amount import Measure
 from .services.recipe_source import without_tracking
 from .services.repeats import from_mask
 
@@ -376,6 +377,11 @@ class GroceryRecipeUse(BaseModel):
     ingredient_id: int
     quantity: float | None
     unit: str | None
+    # The day and the meal this use is for. `meal_key` names the meal rather
+    # than the row behind it (`PlannedMeal.cover_key`), so what a send covered
+    # follows the meal when it moves.
+    plan_date: date
+    meal_key: str
 
 
 class ItemPrice(BaseModel):
@@ -646,11 +652,30 @@ class GroceryPricing(BaseModel):
     total_lines: int
 
 
-# What a shopper has said about a line this trip. "to_buy" is the default and
-# is what the absence of a mark means. "have" is the one mark - enough at home
-# already, or no longer needed - and takes the line out of the estimate and
-# the cart. There was once a tick as well; see ADR 14.
-GroceryStatus = Literal["to_buy", "have"]
+# What a shopper can say about a line: "to_buy" is the default and is what the
+# absence of a mark means. "have" is the one mark - enough at home already, or
+# no longer needed - and takes the line out of the estimate and the cart. There
+# was once a tick as well; see ADR 14.
+MarkStatus = Literal["to_buy", "have"]
+
+# What a line is: a mark, or "sent" when what the line needs has gone to the
+# Kroger cart already (ADR 15). "have" wins over "sent".
+GroceryStatus = Literal["to_buy", "have", "sent"]
+
+
+class SentInfo(BaseModel):
+    """The sends that cover a grocery line, in one answer.
+
+    A fact about this app's requests, not about the cart. `uncertain` is true
+    when any of them is a send Kroger has not answered yet: its lines are held
+    back, and the shopper is yet to say whether they arrived.
+    """
+
+    line_ids: list[int]
+    description: str
+    quantity: int
+    sent_at: datetime
+    uncertain: bool = False
 
 
 class GroceryItem(BaseModel):
@@ -676,6 +701,15 @@ class GroceryItem(BaseModel):
     # shopper cannot see is indistinguishable from a guess, and the way back
     # to the automatic pick only makes sense for a line that has left it.
     hand_picked: bool = False
+    # What covers the line from earlier sends, and when the line is only partly
+    # covered, what is left to get, as amounts ("½ lb").
+    sent: SentInfo | None = None
+    still: list[str] = []
+    # What the line still needs after the sends that cover it, kept for the
+    # estimate and the cart and left out of the answer. None where nothing has
+    # worked it out, which is all of the line's uses.
+    remaining_uses: list[GroceryRecipeUse] | None = Field(default=None, exclude=True)
+    remaining: Measure | None = Field(default=None, exclude=True)
 
 
 class GroceryList(BaseModel):
@@ -688,6 +722,8 @@ class GroceryList(BaseModel):
     pantry_restock: list[GroceryItem]
     # Absent whenever prices could not be attached, for any reason.
     pricing: GroceryPricing | None = None
+    # The latest send among the lines the list holds as sent.
+    sent_at: datetime | None = None
 
 
 class LinePricing(BaseModel):
@@ -733,7 +769,7 @@ class GroceryMark(BaseModel):
     """
 
     key: str = Field(min_length=1, max_length=300)
-    status: GroceryStatus
+    status: MarkStatus
     start: date
     end: date
 
@@ -763,9 +799,9 @@ class CartStatus(BaseModel):
     went.
 
     `list_sent_at` is the narrower fact: when the grocery list itself last
-    went, this trip. A pasted list stamps `last_sent_at` and not this, since
-    it says nothing about the week's lines, and a new trip clears this and not
-    that. It is the one to read for "is this list in the cart?".
+    went. A pasted list stamps `last_sent_at` and not this, since it says
+    nothing about the week's lines. It is the one to read for "is this list in
+    the cart?".
     """
 
     configured: bool
@@ -815,7 +851,7 @@ MAX_CART_QUANTITY = 99
 
 
 class SentLine(BaseModel):
-    """A line this app already sent to the cart this trip.
+    """A line this app already sent to the cart for the meals on the list.
 
     A fact about this app's request, not about the cart, which cannot be
     read: the shopper may have taken it out again on kroger.com. So it is
@@ -856,7 +892,7 @@ class CartPlan(BaseModel):
     """What sending the list would order, and what it would leave behind.
 
     `left_out` are the lines that cannot go, and `sent` the lines a previous
-    send this trip already put in the cart and this one therefore leaves out
+    send already put in the cart and this one therefore leaves out
     unless asked.
     """
 
@@ -890,7 +926,7 @@ class CartRequest(BaseModel):
     # behind the automatic count is bounded by the density table, and a
     # person reading "1 × 12 ct, for 24 eggs" can do the sum it could not.
     quantities: dict[str, int] = {}
-    # Lines already sent this trip that the shopper wants sent again anyway,
+    # Lines already sent that the shopper wants sent again anyway,
     # by key. Without this a second send leaves them out, which is the only
     # guard there is against ordering the first send twice.
     resend: list[str] = []

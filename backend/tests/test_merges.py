@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from app.db import session_factory
 from app.models import (
+    CartSend,
     CartSentLine,
     GroceryMarkRow,
     IngredientFoodMatch,
@@ -152,7 +153,19 @@ async def test_marks_and_cart_lines_follow_the_merge(client):
         GroceryMarkRow(key="ground-cumin", status="have", start=MONDAY, end=SUNDAY),
         GroceryMarkRow(key="ground-cumin", status="have", start=NEXT_MONDAY, end=NEXT_SUNDAY),
         GroceryMarkRow(key="cumin", status="have", start=MONDAY, end=SUNDAY),
-        CartSentLine(key="ground-cumin", upc="0001", description="Ground Cumin", quantity=1),
+        CartSend(
+            id="send-1",
+            start=MONDAY,
+            end=SUNDAY,
+            modality="PICKUP",
+            state="sent",
+            lines=[
+                CartSentLine(
+                    key="ground-cumin", upc="0001", description="Ground Cumin", quantity=1
+                ),
+                CartSentLine(key="cumin", upc="0002", description="Cumin", quantity=1),
+            ],
+        ),
     )
 
     await do_merge("ground-cumin", "cumin")
@@ -163,7 +176,11 @@ async def test_marks_and_cart_lines_follow_the_merge(client):
         ("cumin", MONDAY),
         ("cumin", NEXT_MONDAY),
     ]
-    assert [(c.key, c.upc) for c in await rows(CartSentLine)] == [("cumin", "0001")]
+    # Every line moves: a send can hold both, and each is something sent.
+    assert sorted((c.key, c.upc) for c in await rows(CartSentLine)) == [
+        ("cumin", "0001"),
+        ("cumin", "0002"),
+    ]
 
 
 async def test_merging_onward_repoints_earlier_merges(client):

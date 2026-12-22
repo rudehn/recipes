@@ -4,7 +4,8 @@ The planner, the grocery list, the plan's cost and the Recipes page all want
 "the meals on these days". They read them here, so a meal that exists is the
 same meal to each of them. Every meal carries a key that names it for a
 client; a row's key is `e<id>`, and a repeat's day that has no row of its
-own is `r<repeat id>-<date>`.
+own is `r<repeat id>-<date>`. `cover_key` names the meal to what was sent for
+it, and stays when the meal moves or its row appears.
 
 The writes are here too, for a one-off meal and for what the plan holds of a
 recipe; a repeat's own are in `services.repeats`. As there, they flush and
@@ -27,6 +28,7 @@ from ..models import (
     Recipe,
     SuggestionShown,
 )
+from . import repeats
 from .labels import unlabel_entries, unlabel_repeats
 from .repeats import UNSET, Unset, occurs_on
 
@@ -53,6 +55,19 @@ class PlannedMeal:
     entry_id: int | None
     repeat: MealRepeat | None = None
     labels: list[PlanLabel] = field(default_factory=list)
+
+    @property
+    def cover_key(self) -> str:
+        """What names the meal to what was sent for it (ADR 15).
+
+        A one-off is `e<id>`. A repeat's day is `r<origin id>-<date>`, with or
+        without a row of its own: the row only appears when the day is changed,
+        and a change from a day on makes a new repeat row, so neither may
+        change the name of a day that already has food sent for it.
+        """
+        if self.repeat is None:
+            return self.key
+        return repeats.cover_key(self.repeat, self.plan_date)
 
 
 def from_entry(entry: MealPlanEntry) -> PlannedMeal:
@@ -190,6 +205,7 @@ async def change_meal(
         raise RepeatedMeal("A repeated meal moves through its repeat.")
     if plan_date is not UNSET:
         entry.plan_date = plan_date
+        await repeats.rekey_sent_uses(session, f"e{entry.id}", f"e{entry.id}", plan_date)
     if meal is not UNSET:
         entry.meal = meal
     if servings is not UNSET:

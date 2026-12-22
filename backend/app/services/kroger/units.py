@@ -28,9 +28,10 @@ recipe uses - reads the same `Fit`, so those answers cannot disagree.
 
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .. import amount as amounts
 from .. import weights
@@ -107,6 +108,43 @@ def measure_of(quantity: float | None, unit: str | None) -> Measure | None:
     if canonical == "piece":
         return Measure(COUNT, quantity)
     return Measure(_singularize(canonical), quantity)
+
+
+def need_of(
+    key: str, uses: Iterable[Any], ingredient: weights.Weights | None = None
+) -> Measure | None:
+    """How much of an ingredient some uses of it call for, if it is countable.
+
+    Summed from the individual uses rather than read off the rendered amounts,
+    which are display strings ("1½ cups"). One amount is answered: uses asked
+    for in one dimension are that total, and uses asked for in several - a
+    stick of butter here, two tablespoons there - are weighed whole, through
+    `ingredient`, when every part of them can be. Where some part cannot, the
+    measures are used if they agree on a dimension, as they were before pieces
+    could be read, and otherwise there is no single amount to fit a package to.
+
+    Here rather than in `pricing` so the grocery list can answer the same
+    question without importing the layer that sits over it.
+    """
+    totals: dict[str, float] = {}
+    for use in uses:
+        found = measure_of(use.quantity, use.unit)
+        if found is not None:
+            totals[found.dimension] = totals.get(found.dimension, 0.0) + found.base
+    if len(totals) == 1:
+        dimension, base = next(iter(totals.items()))
+        return Measure(dimension, base)
+    if not totals:
+        return None
+    ingredient = ingredient if ingredient is not None else weights.by_default(key)
+    grams = [weighed(Measure(d, base), ingredient) for d, base in totals.items()]
+    if all(g is not None for g in grams):
+        return Measure(WEIGHT, sum(g for g in grams if g is not None))
+    measures = {d: base for d, base in totals.items() if d in (WEIGHT, VOLUME, COUNT)}
+    if len(measures) == 1:
+        dimension, base = next(iter(measures.items()))
+        return Measure(dimension, base)
+    return None
 
 
 def as_weight(amount: Measure | None, grams_per_cup: float | None) -> Measure | None:

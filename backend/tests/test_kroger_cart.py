@@ -14,19 +14,25 @@ state check is tested as the security control it is rather than as plumbing.
 """
 
 import time
+import uuid
 from datetime import date
 
 import httpx
 import pytest
+from sqlalchemy import select
 
 from app import config
 from app.db import session_factory
 from app.models import (
     AppSettings,
+    CartSend,
+    CartSentLine,
+    CartSentUse,
     GroceryMarkRow,
     Ingredient,
     IngredientProductMatch,
     MealPlanEntry,
+    PantryItem,
     Recipe,
 )
 from app.services.kroger import cart
@@ -700,6 +706,93 @@ async def test_the_shopper_can_send_a_line_again_on_purpose(client, fake):
 
     assert resp.json()["added"] == 1
     assert [i["upc"] for i in fake.carts[1]["items"]] == ["000111100001"]
+
+
+async def test_a_send_is_stored_with_its_lines_and_the_meals_they_were_for(client, fake):
+    await seed(["flour"], quantity=2, unit="cup")
+    await send(client)
+
+    async with session_factory() as session:
+        (stored,) = (await session.scalars(select(CartSend))).all()
+        (line,) = stored.lines
+        (use,) = line.uses
+        meal = await session.scalar(select(MealPlanEntry.id))
+
+    assert (stored.start, stored.end, stored.modality, stored.state) == (
+        DAY, DAY, "PICKUP", "sent"
+    )
+    assert uuid.UUID(stored.id)
+    assert (line.key, line.upc, line.quantity, line.received) == ("flour", "000111100001", 1, True)
+    assert (use.meal_key, use.plan_date, use.unit, use.quantity) == (f"e{meal}", DAY, "cup", 2.0)
+
+
+async def test_a_send_puts_an_out_of_stock_staple_back_in_stock(client, fake):
+    await seed(["flour"])
+    async with session_factory() as session:
+        session.add(PantryItem(name="Flour", in_stock=False))
+        await session.commit()
+
+    await send(client)
+
+    async with session_factory() as session:
+        assert (await session.scalar(select(PantryItem.in_stock))) is True
+        assert (await session.scalar(select(CartSentLine.restocked))) is True
+
+
+async def test_a_staple_sent_once_is_off_the_list_until_it_runs_out_again(client, fake):
+    await seed(["flour"])
+    async with session_factory() as session:
+        session.add(PantryItem(name="Flour", in_stock=False))
+        await session.commit()
+    await send(client)
+
+    params = {"start": str(DAY), "end": str(DAY)}
+    lists = (await client.get("/api/grocery-list", params=params)).json()
+    assert [(i["key"], i["status"]) for i in lists["items"]] == [("flour", "sent")]
+    assert (await send(client)).json()["added"] == 0
+
+    # It runs out: out of stock is always to buy, whatever was sent before.
+    async with session_factory() as session:
+        pantry = await session.scalar(select(PantryItem))
+        pantry.in_stock = False
+        await session.commit()
+    lists = (await client.get("/api/grocery-list", params=params)).json()
+    assert [(i["key"], i["status"]) for i in lists["items"]] == [("flour", "to_buy")]
+
+
+async def test_a_line_partly_covered_orders_only_the_rest(client, fake):
+    """Fourteen eggs against twelve sent: one more dozen, not two."""
+    await seed(["egg"], quantity=14, unit=None)
+    async with session_factory() as session:
+        meal = await session.scalar(select(MealPlanEntry.id))
+        recipe = await session.scalar(select(MealPlanEntry.recipe_id))
+        session.add(
+            CartSend(
+                id=str(uuid.uuid4()), start=DAY, end=DAY, modality="PICKUP", state="sent",
+                lines=[
+                    CartSentLine(
+                        key="egg", upc="x", description="Eggs", quantity=1,
+                        uses=[
+                            CartSentUse(
+                                meal_key=f"e{meal}", plan_date=DAY, recipe_id=recipe,
+                                unit=None, quantity=12,
+                            )
+                        ],
+                    )
+                ],
+            )
+        )
+        await session.commit()
+
+    rest = (await client.get(f"/api/cart/preview?{RANGE}")).json()
+
+    assert [(line["key"], line["quantity"]) for line in rest["lines"]] == [("egg", 1)]
+    assert rest["sent"] == []
+
+    # Sent again on purpose, a line orders for its whole need.
+    resp = await send(client, resend=["egg"])
+    assert [i["quantity"] for i in fake.carts[0]["items"]] == [2]
+    assert resp.json()["added"] == 1
 
 
 # ------------------------------------------------------- out of stock ---

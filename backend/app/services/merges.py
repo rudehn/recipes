@@ -227,17 +227,6 @@ async def _join_staples(
             await session.delete(staple)
 
 
-async def _move_mark(session: AsyncSession, model, from_key: str, to_key: str) -> None:
-    """Re-key the row for the line, unless the target has its own."""
-    old = await session.get(model, from_key)
-    if old is None:
-        return
-    if await session.get(model, to_key) is None:
-        values = {column.key: getattr(old, column.key) for column in model.__table__.columns}
-        session.add(model(**{**values, "key": to_key}))
-    await session.delete(old)
-
-
 async def merge(session: AsyncSession, from_key: str, to_key: str, choices: MergeChoices) -> None:
     """Make `from_key` mean `to_key`, moving everything decided about it."""
     identity = await Identity.of(session)
@@ -257,7 +246,10 @@ async def merge(session: AsyncSession, from_key: str, to_key: str, choices: Merg
     await session.execute(
         update(GroceryMarkRow).where(GroceryMarkRow.key == from_key).values(key=to_key)
     )
-    await _move_mark(session, CartSentLine, from_key, to_key)
+    # Lines a send put in the cart: each one names the ingredient it was for.
+    await session.execute(
+        update(CartSentLine).where(CartSentLine.key == from_key).values(key=to_key)
+    )
     # Names already merged into the one going away now mean the target, so
     # a lookup stays one step.
     await session.execute(
