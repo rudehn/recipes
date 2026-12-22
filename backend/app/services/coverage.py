@@ -13,11 +13,14 @@ sent follows the meal when the meal moves. The rules, for one ingredient:
    no sent use has covers only when the recipe's unit changed, which is when
    some sent unit is no longer planned for the meal; otherwise it is a second
    row or a merged name, and still to buy.
-2. A sent use whose meal no longer exists covers the nearest uncovered
-   meal of the same recipe within seven days, once, and is taken off all that
-   meal's rows of the recipe for the ingredient (a recipe may list it twice),
-   any surplus ignored. That is a meal taken off the plan and put back a day
-   later.
+2. The sent uses whose meal no longer exists, of all lines, are grouped by
+   that old meal and their recipe. Each group covers one meal: the nearest
+   within seven days (the earlier on a tie) that has a row of the recipe for
+   the ingredient and is not already covered by another group of that recipe.
+   The group's amounts, unit by unit, come off all that meal's rows of the
+   recipe by the rules of 1, any surplus ignored, and every line of the group
+   counts as covering. That is a meal taken off the plan and put back a day
+   later, and so one sent for in half the amount leaves half of each unit.
 3. What remains is less the spare of the sent lines that have a use in the
    same Monday to Sunday week: the packages bought for a meal usually hold
    more than it needed. Spare is spent on the remaining uses of the week in
@@ -166,16 +169,28 @@ def cover(
         remaining[key] = _after_sent(planned, [use for _, use in given])
 
     # Rule 2.
+    groups: dict[tuple[str, int], list[tuple[SentLine, SentUse]]] = {}
+    for line, orphan in orphans:
+        groups.setdefault((orphan.meal_key, orphan.recipe_id), []).append((line, orphan))
+    taken: dict[int, set[str]] = {}
     leftover: list[tuple[SentLine, SentUse]] = []
-    for line, orphan in sorted(orphans, key=lambda o: (o[1].plan_date, o[0].id)):
-        target = _nearest(orphan, remaining, day_of)
+    for (_, recipe_id), group in sorted(
+        groups.items(),
+        key=lambda g: (g[1][0][1].plan_date, min(line.id for line, _ in g[1]), g[0]),
+    ):
+        target = _nearest(
+            group[0][1], remaining, day_of, taken.setdefault(recipe_id, set())
+        )
         if target is None:
-            leftover.append((line, orphan))
+            leftover.extend(group)
             continue
-        key = target
-        remaining[key] = _after_orphan(remaining[key], orphan)
-        covering[key][line.id] = line
-        weeks[line.id].add(monday(day_of[key]))
+        taken[recipe_id].add(target)
+        remaining[target] = _after_orphans(
+            remaining[target], recipe_id, [orphan for _, orphan in group]
+        )
+        for line, _ in group:
+            covering[target][line.id] = line
+            weeks[line.id].add(monday(day_of[target]))
     for line, orphan in leftover:
         weeks[line.id].add(monday(orphan.plan_date))
         if orphan.quantity is None:
@@ -271,11 +286,15 @@ def _nearest(
     orphan: SentUse,
     remaining: dict[str, list[GroceryRecipeUse]],
     day_of: dict[str, date],
+    taken: set[str],
 ) -> str | None:
     """The meal of the orphan's recipe nearest its day that still has a use to
-    cover, if one is within a week. The earlier day wins a tie."""
+    cover and is not in `taken`, if one is within a week. The earlier day wins
+    a tie."""
     best: tuple[int, date, str] | None = None
     for key, group in remaining.items():
+        if key in taken:
+            continue
         away = abs((day_of[key] - orphan.plan_date).days)
         if away > REPLAN_DAYS:
             continue
@@ -287,28 +306,26 @@ def _nearest(
     return None if best is None else best[2]
 
 
-def _after_orphan(
-    group: list[GroceryRecipeUse], orphan: SentUse
+def _after_orphans(
+    group: list[GroceryRecipeUse], recipe_id: int, orphans: list[SentUse]
 ) -> list[GroceryRecipeUse]:
-    """A meal's uses less what a sent use left without a meal covers of them.
+    """A meal's uses less what the sent uses left without it cover of them.
 
-    It comes off every row of its recipe in the meal, in order, since the
-    recipe may list the ingredient twice; what is more than they need is
-    ignored. Unmeasured, it covers those rows whole, and so does a row in
-    another unit.
+    The sent uses are all those of one old meal and one recipe, across lines.
+    They come off the recipe's rows in the meal by the rules of `_after_sent`:
+    unit by unit, the rows of a unit together (a recipe may list the
+    ingredient twice), what is more than they need ignored, a unit nothing
+    was sent for left to buy unless the recipe's unit changed. The rows of
+    other recipes stay as they are.
     """
-    left = orphan.quantity
+    rows = [use for use in group if use.recipe_id == recipe_id]
+    after = iter(_after_sent(rows, orphans))
     out: list[GroceryRecipeUse] = []
+    placed = False
     for use in group:
-        if use.recipe_id != orphan.recipe_id:
+        if use.recipe_id != recipe_id:
             out.append(use)
-        elif orphan.quantity is None or use.quantity is None or orphan.unit != use.unit:
-            continue
-        elif left is not None and left > _EPS:
-            short = use.quantity - left
-            left = max(0.0, -short)
-            if short > _EPS:
-                out.append(_cut(use, short))
-        else:
-            out.append(use)
+        elif not placed:
+            placed = True
+            out.extend(after)
     return out

@@ -157,6 +157,45 @@ describe("a send whose answer was lost", () => {
     expect(second).toMatch(UUID);
   });
 
+  it("leaves no resend tick and no hand-set count behind once the reload shows it was stored", async () => {
+    let stored = false;
+    const sentLine = (key: string) => ({ ...FLOUR_SENT, key, name: key, description: key });
+    const backend = withCart({
+      "GET /api/cart/preview": () =>
+        stored
+          ? cartPlan({
+              lines: [cartLine({ key: "sugar", name: "sugar" })],
+              sent: [sentLine("flour"), sentLine("eggs")],
+            })
+          : cartPlan({
+              lines: [cartLine({ key: "flour", name: "flour" })],
+              sent: [sentLine("eggs")],
+            }),
+      "POST /api/cart/add": () => {
+        if (!stored) {
+          stored = true;
+          throw new TypeError("Failed to fetch");
+        }
+        return cartResult();
+      },
+    });
+    const { user } = renderApp(WEEK);
+    const dialog = await openReview(user);
+
+    await within(dialog).findByRole("button", { name: "Send 1 item to Kroger" });
+    for (const open of within(dialog).queryAllByRole("button", { name: /already sent/i })) {
+      await user.click(open);
+    }
+    await user.click(within(dialog).getAllByRole("checkbox")[0]);
+    await user.click(await within(dialog).findByRole("button", { name: "Send 2 items to Kroger" }));
+    await within(dialog).findByText(/did go through/);
+    await user.click(within(dialog).getByRole("button", { name: /^Send/ }));
+
+    await waitFor(() => expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(2));
+    const [, second] = backend.requestsTo("POST /api/cart/add");
+    expect((second.body as { resend?: string[] }).resend ?? []).toEqual([]);
+  });
+
   it("keeps its id while the reload still cannot say whether it was stored", async () => {
     let failing = true;
     const backend = withCart({

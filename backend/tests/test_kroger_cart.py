@@ -1384,6 +1384,24 @@ async def test_not_arrived_leaves_a_staple_another_line_still_vouches_for(client
     assert await staple_in_stock() is True
 
 
+async def test_taking_back_the_line_that_restocked_hands_the_restock_to_the_one_that_vouches(
+    client, fake
+):
+    await staple(in_stock=False)
+    await seed(["flour"])
+    fake.put_error = httpx.ReadTimeout("slow")
+    first, second = str(uuid.uuid4()), str(uuid.uuid4())
+    await send(client, send_id=first)
+    await send(client, send_id=second, resend=["flour"])
+    assert await staple_in_stock() is True
+
+    await client.post(f"/api/cart/sends/{first}/arrived", json={"arrived": False})
+    assert await staple_in_stock() is True
+
+    await client.post(f"/api/cart/sends/{second}/arrived", json={"arrived": False})
+    assert await staple_in_stock() is False
+
+
 async def test_not_arrived_leaves_a_staple_the_send_did_not_restock(client, fake):
     await staple(in_stock=True)
     send_id = str(uuid.uuid4())

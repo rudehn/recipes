@@ -378,8 +378,9 @@ async def _take_out_of_stock(session: AsyncSession, row: CartSentLine) -> None:
     stock: out of stock it has been told so since, by the owner, and that
     stands. And only while no other line that arrived vouches for it, since
     a *newer* send of the same staple is a second reason it is in stock - an
-    older one proves nothing, the staple was out when this line was sent. What
-    cannot be told apart is the owner marking it out and then in again, which
+    older one proves nothing, the staple was out when this line was sent. That
+    newer line takes over the restock, so taking it back too finishes the job.
+    What cannot be told apart is the owner marking it out and then in again, which
     is then taken for the send's doing.
     """
     if not row.restocked:
@@ -388,15 +389,21 @@ async def _take_out_of_stock(session: AsyncSession, row: CartSentLine) -> None:
     if staple is None or not staple.in_stock:
         return
     vouched = await session.scalar(
-        select(CartSentLine.id)
+        select(CartSentLine)
         .where(
             CartSentLine.key == row.key,
             CartSentLine.id > row.id,
             CartSentLine.received.is_(True),
         )
+        .order_by(CartSentLine.id)
         .limit(1)
     )
-    if vouched is None:
+    if vouched is not None:
+        # The staple is in stock now on that line's word as well, so taking
+        # it back in turn is what puts the staple out of stock.
+        vouched.restocked = True
+        await session.flush()
+    else:
         staple.in_stock = False
 
 

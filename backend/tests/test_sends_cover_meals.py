@@ -526,3 +526,23 @@ async def test_spare_is_not_promised_twice_on_a_long_range(client):
     assert first["status"] == "sent"
     assert whole["still"] == ["3 lb"]
     assert (last["status"], last["still"]) == (whole["status"], whole["still"])
+
+
+async def test_a_meal_in_the_extra_weeks_that_another_send_covers_takes_no_spare(client):
+    """The weeks read around a list for the spare must also read the sends that
+    cover their meals, or those meals ask for spare that is not theirs to take."""
+    one = await chicken(client, 1)
+    extra = await chicken(client, 3)
+    early, late = [(await plan(client, day(d), "dinner", one))["entry_id"] for d in (1, 29)]
+    covered = (await plan(client, day(2), "dinner", extra))["entry_id"]
+    await plan(client, day(30), "dinner", extra)
+    await sent([(f"e{covered}", 2, extra, 3, "lb")])
+    await sent(
+        [(f"e{early}", 1, one, 1, "lb"), (f"e{late}", 29, one, 1, "lb")],
+        start=0, end=34, spare_lb=3,
+    )
+
+    part = await line_of(client, start=day(28), end=day(34))
+    whole = await line_of(client, start=day(0), end=day(34))
+
+    assert (part["status"], part["still"]) == (whole["status"], whole["still"])

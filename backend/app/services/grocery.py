@@ -314,8 +314,10 @@ async def build_grocery_list(
     # its spare only in weeks it has a use in, so once every such week is on
     # the plan the demands on its spare are all in view; a list that left one
     # out would promise the spare again, and a list for a week and a list for
-    # the range around it would disagree. One round is the bound: a line that
-    # only these extra weeks would match is not chased in turn, as that would
+    # the range around it would disagree. The sent lines are then read again
+    # over the widened range, so a meal in the extra weeks that another send
+    # covers does not take spare. One round is the bound: the weeks of a line
+    # that only these extra weeks match are not read in turn, as that would
     # need its own weeks read and so on, and it shares weeks with a matched
     # line only through sends overlapping in a staggered chain.
     if reach is not None:
@@ -329,6 +331,15 @@ async def build_grocery_list(
             more = await planned_meals(session, high + timedelta(days=1), wider_high)
             around = [*around, *more]
             read(more)
+        sent_by_key, seen, _ = await _sent_lines(
+            session,
+            sendable,
+            {meal.cover_key for meal in around},
+            wider_low,
+            wider_high,
+            start,
+            end,
+        )
     moved = await _moved(session, seen, {meal.cover_key for meal in around})
     wanted = {*around_uses, *sent_by_key}
     picks = await weights.hand_picks(session, wanted)

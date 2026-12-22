@@ -395,3 +395,66 @@ def test_an_orphan_smaller_than_the_rows_leaves_the_rest_of_them():
     )
 
     assert left(covered) == [(1, 0.5)]
+
+
+def test_an_orphan_in_two_units_leaves_each_unit_what_it_was_not_sent_for():
+    """Half sent, the meal replanned at double: half of each unit is still to buy."""
+    covered = ask(
+        [
+            planned(1, quantity=2, unit="tbsp", meal="e9"),
+            planned(1, quantity=0.5, unit="cup", meal="e9"),
+        ],
+        [
+            line(
+                used(1, quantity=1, unit="tbsp", meal="e8"),
+                used(1, quantity=0.25, unit="cup", meal="e8"),
+            )
+        ],
+    )
+
+    assert [(u.unit, u.quantity) for u in covered.remaining] == [("tbsp", 1), ("cup", 0.25)]
+
+
+def test_orphans_of_two_lines_for_one_meal_are_one_group_with_one_target():
+    covered = ask(
+        [
+            planned(1, quantity=2, unit="tbsp", meal="e9"),
+            planned(1, quantity=0.5, unit="cup", meal="e9"),
+            planned(4, quantity=2, unit="tbsp", meal="e10"),
+            planned(4, quantity=0.5, unit="cup", meal="e10"),
+        ],
+        [
+            line(used(1, quantity=1, unit="tbsp", meal="e8")),
+            line(used(1, quantity=0.25, unit="cup", meal="e8")),
+        ],
+    )
+
+    assert [(u.meal_key, u.unit, u.quantity) for u in covered.remaining] == [
+        ("e9", "tbsp", 1),
+        ("e9", "cup", 0.25),
+        ("e10", "tbsp", 2),
+        ("e10", "cup", 0.5),
+    ]
+    assert len(covered.lines) == 2
+
+
+def test_an_orphan_of_a_recipe_planned_on_two_days_covers_only_one_of_them():
+    covered = ask(
+        [
+            planned(2, quantity=2, unit="tbsp", meal="e9"),
+            planned(2, quantity=0.5, unit="cup", meal="e9"),
+            planned(5, quantity=2, unit="tbsp", meal="e10"),
+            planned(5, quantity=0.5, unit="cup", meal="e10"),
+        ],
+        [
+            line(
+                used(1, quantity=2, unit="tbsp", meal="e8"),
+                used(1, quantity=0.5, unit="cup", meal="e8"),
+            )
+        ],
+    )
+
+    assert [(u.meal_key, u.unit, u.quantity) for u in covered.remaining] == [
+        ("e10", "tbsp", 2),
+        ("e10", "cup", 0.5),
+    ]

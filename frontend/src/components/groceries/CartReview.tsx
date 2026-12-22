@@ -91,7 +91,11 @@ export function CartReview({
   // The lines of a send whose answer was lost, and the plan as it was then,
   // until a reload says whether it was stored. While that is unknown the id
   // stays, so trying again cannot order twice.
-  const [unconfirmed, setUnconfirmed] = useState<{ keys: string[]; before: CartPlan } | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState<{
+    keys: string[];
+    resent: string[];
+    before: CartPlan;
+  } | null>(null);
 
   useEffect(() => {
     if (!unconfirmed || !plan || plan === unconfirmed.before) return;
@@ -100,6 +104,11 @@ export function CartReview({
       unconfirmed.keys.every((key) => plan.sent.some((line) => line.key === key));
     if (stored) {
       setId(newSendId());
+      // What was in it is sent now: neither its ticks nor its hand-set counts
+      // may carry into the next send, which would order it again.
+      const inIt = new Set([...unconfirmed.keys, ...unconfirmed.resent]);
+      setResend((prev) => new Set([...prev].filter((key) => !inIt.has(key))));
+      setQuantities((prev) => new Map([...prev].filter(([key]) => !inIt.has(key))));
       setSendError("That send did go through: its lines are under Already sent for these meals.");
     }
     setUnconfirmed(null);
@@ -161,6 +170,7 @@ export function CartReview({
         if (plan) {
           setUnconfirmed({
             keys: plan.lines.filter((line) => !skip.has(line.key)).map((line) => line.key),
+            resent: [...resend],
             before: plan,
           });
         }
