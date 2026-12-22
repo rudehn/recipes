@@ -33,7 +33,8 @@ import { FORM_ABOVE_TAB_BAR } from "./styles";
 import { MEAL_LABELS, MEALS } from "../planner/plan";
 import { TagInput } from "../TagInput";
 import { parseQuantity } from "../../quantity";
-import { useLoad } from "../../useLoad";
+import { smoothly } from "../../smoothly";
+import { errorMessage, useLoad } from "../../useLoad";
 
 /**
  * Whether the recipe page could open this as a link back to the original.
@@ -57,6 +58,12 @@ function isWebLink(text: string): boolean {
  */
 export function RecipeForm({ id, stored }: { id: string | undefined; stored: Recipe | null }) {
   const isEdit = id !== undefined;
+  // The new recipe once it is saved, when its photo then was not: saving again
+  // finishes that recipe rather than making a second one.
+  const [created, setCreated] = useState<number | null>(null);
+  const recipeId = isEdit ? Number(id) : created;
+  // The last save kept everything but the photo, so leaving loses only that.
+  const [photoFailed, setPhotoFailed] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   // Set when arriving from the recipe search having picked a result.
@@ -130,7 +137,7 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
   // is at the head, so without this a refusal looks like a button that does
   // nothing. Centred rather than at the top, where the sticky header sits.
   useEffect(() => {
-    if (error) errorBanner.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (error) errorBanner.current?.scrollIntoView({ block: "center", behavior: smoothly() });
   }, [error, attempts]);
 
   // On a phone the pasted recipe fills the screen and the form it was read
@@ -139,7 +146,7 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
   // a form already on screen, as under a desktop's box, does not move.
   useEffect(() => {
     if (textsRead === 0) return;
-    titleField.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    titleField.current?.scrollIntoView({ block: "nearest", behavior: smoothly() });
   }, [textsRead]);
 
   function handleDraft(draft: RecipeDraft, from: ImportMode, notFound: RecipePart[]) {
@@ -203,21 +210,35 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
     }
 
     setSaving(true);
+    setPhotoFailed(false);
+    let saved: Recipe | null = null;
     try {
-      const recipe = isEdit
-        ? await api.updateRecipe(Number(id), payload)
-        : await api.createRecipe(payload);
+      saved =
+        recipeId !== null
+          ? await api.updateRecipe(recipeId, payload)
+          : await api.createRecipe(payload);
       if (imageFile) {
-        await api.uploadImage(recipe.id, imageFile);
+        await api.uploadImage(saved.id, imageFile);
       } else if (importedImageUrl && !removeImage) {
         // Best effort: a recipe without its photo is still worth saving.
-        await api.imageFromUrl(recipe.id, importedImageUrl).catch(() => undefined);
+        await api.imageFromUrl(saved.id, importedImageUrl).catch(() => undefined);
       } else if (removeImage && existingImage) {
-        await api.deleteImage(recipe.id);
+        await api.deleteImage(saved.id);
       }
-      navigate(`/recipes/${recipe.id}`);
+      navigate(`/recipes/${saved.id}`);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      const reason = errorMessage(e, "Something went wrong.");
+      if (saved) {
+        if (!isEdit) setCreated(saved.id);
+        setPhotoFailed(true);
+        setError(
+          imageFile
+            ? `The recipe is saved, but its photo is not: ${reason}`
+            : `The recipe is saved, but its old photo is still there: ${reason}`,
+        );
+      } else {
+        setError(reason);
+      }
       setSaving(false);
     }
   }
@@ -231,7 +252,9 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
         <PrefilledNote draft={pickedDraft} savedRecipeId={savedRecipeId} />
       )}
 
-      {!isEdit && !pickedDraft && (
+      {/* Gone once the recipe is saved: another one read into the form would be
+          saved over it. */}
+      {recipeId === null && !pickedDraft && (
         <ImportBox
           asked={asked}
           savedRecipeId={savedRecipeId}
@@ -377,13 +400,13 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
 
         <div className="flex items-center gap-3 phone:*:flex-1">
           <Button type="submit" variant="primary" disabled={saving}>
-            {saving ? "Saving…" : isEdit ? "Save changes" : "Create recipe"}
+            {saving ? "Saving…" : recipeId !== null ? "Save changes" : "Create recipe"}
           </Button>
           <Button
             variant="outline"
-            render={<Link to={isEdit ? `/recipes/${id}` : "/recipes"} />}
+            render={<Link to={recipeId !== null ? `/recipes/${recipeId}` : "/recipes"} />}
           >
-            Cancel
+            {photoFailed ? "Go to recipe" : "Cancel"}
           </Button>
         </div>
       </form>
