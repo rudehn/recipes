@@ -7,6 +7,7 @@ import { HomeNotes } from "../components/home/HomeNotes";
 import { TonightCard } from "../components/home/TonightCard";
 import { WeekStrip } from "../components/home/WeekStrip";
 import { LoadFailure } from "../components/LoadError";
+import { waitingPicks } from "../components/planner/week";
 import { fromISODate, thisWeek } from "../dates";
 import {
   lookLine,
@@ -16,7 +17,6 @@ import {
   stillToGet,
   toBuyCount,
   tonightsDinner,
-  waitingSuggestions,
   weekNights,
 } from "../home";
 import { WEEK_GRID, below } from "../layout";
@@ -150,7 +150,7 @@ export default function HomePage() {
         <WeekStrip
           nights={nights}
           loaded={meals !== null}
-          suggestions={meals && picks.data ? waitingSuggestions(picks.data, meals) : 0}
+          suggestions={meals && picks.data ? waitingPicks(picks.data, meals).length : 0}
         />
       )}
       <HomeNotes out={list.data ? staplesToBuy(list.data) : []} look={look} />

@@ -14,8 +14,8 @@ import { DRAG_QUIET_MS, isPlacingDrag, type Placing } from "./placing";
  * the row even while the pointer is outside the window). A row that went
  * while it was dragged may never hear its drag end (Firefox does not tell a
  * row no longer in the page), and a drag left in the air would keep the
- * cells taking drops and the meals' menus hidden. A pointer event while the
- * drag's events still come is a stray one, and is not its end.
+ * cells taking drops. A pointer event while the drag's events still come is a
+ * stray one, and is not its end.
  *
  * `setDragging` is the state the drag is kept in, which a lost drag sets to
  * null.

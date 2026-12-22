@@ -1,6 +1,5 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PlannedMeal } from "../../api";
@@ -9,10 +8,13 @@ import { page, plannedMeal, recipeSummary } from "../../test/fixtures";
 import { renderInRouter } from "../../test/render";
 import { PicksPanel } from "./PicksPanel";
 import { PLACING_TYPE, placedDays, type Placing } from "./placing";
+import { SuggestionCard } from "./SuggestionCard";
+import { useWeekPicks } from "./useWeekPicks";
 
 const curry = recipeSummary({ id: 5, title: "Weeknight chicken curry" });
 const bread = recipeSummary({ id: 6, title: "Banana bread" });
 const WEEK = "2026-07-27";
+const TODAY = "2026-07-27";
 const pick = (recipe = curry, suggested = false) => ({
   id: recipe.id + 100,
   week_start: WEEK,
@@ -30,30 +32,55 @@ const notes = (
   notes: byPick,
 });
 
-/** The panel with the page's half of placing: it holds what the panel asks for. */
+/**
+ * The panel as the page has it: the week's picks read for it, what it asks to
+ * place held for it, and the meals it was given until `setMeals` changes them.
+ */
 function renderPanel({ meals = [] }: { meals?: PlannedMeal[] } = {}) {
   const onPlacing = vi.fn();
   const onDrag = vi.fn();
+  let setMeals: (meals: PlannedMeal[]) => void = () => {};
   function Page() {
     const [placing, setPlacing] = useState<Placing | null>(null);
+    const [shown, setShown] = useState(meals);
+    setMeals = setShown;
+    const week = useWeekPicks(WEEK, shown, TODAY);
+    const [next] = week.waiting;
     return (
       <PicksPanel
-        week={WEEK}
-        meals={meals}
+        picks={week}
+        meals={shown}
         placing={placing}
-        onPlacing={(next) => {
-          onPlacing(next);
-          setPlacing(next);
+        onPlacing={(p) => {
+          onPlacing(p);
+          setPlacing(p);
         }}
         onDrag={onDrag}
+        suggestion={
+          next && (
+            <SuggestionCard
+              pick={next}
+              note={week.noteOf(next)}
+              nights={3}
+              placing={false}
+              adding={false}
+              choosing={week.turning}
+              onAdd={() => {}}
+              onAnother={() => void week.turnDown(next)}
+              onDrag={onDrag}
+            />
+          )
+        }
       />
     );
   }
   const rendered = renderInRouter(<Page />);
-  return { ...rendered, onPlacing, onDrag };
+  return { ...rendered, onPlacing, onDrag, setMeals: (m: PlannedMeal[]) => act(() => setMeals(m)) };
 }
 
 const picks = () => screen.getByRole("list", { name: "This week's picks" });
+/** The suggestion shown above the picks. */
+const card = () => screen.findByRole("region", { name: "Suggestion for 3 open nights" });
 const searchBox = () =>
   screen.getByRole("combobox", { name: "Search recipes" });
 
@@ -64,9 +91,8 @@ describe("PicksPanel", () => {
     const backend = mockBackend({ "GET /api/meal-plan/picks": [pick()] });
     renderPanel();
 
-    expect(
-      await within(picks()).findByText("Weeknight chicken curry"),
-    ).toBeVisible();
+    // Open on its own, for a pick still to be put on a day.
+    expect(await screen.findByText("Weeknight chicken curry")).toBeVisible();
     expect(backend.requestsTo("GET /api/recipes")).toHaveLength(0);
     expect(
       screen.queryByRole("list", { name: "Search results" }),
@@ -75,11 +101,23 @@ describe("PicksPanel", () => {
 
   it("says how to start when the week has no picks", async () => {
     mockBackend({ "GET /api/meal-plan/picks": [] });
-    renderPanel();
+    const { user } = renderPanel();
 
-    expect(
-      await screen.findByText(/Search for a recipe and press \+/),
-    ).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "This week's picks, none yet" }));
+    expect(await screen.findByText(/Find a recipe and press \+/)).toBeVisible();
+  });
+
+  it("folds the picks away once each is on the plan, and counts them", async () => {
+    mockBackend({ "GET /api/meal-plan/picks": [pick(curry), pick(bread)] });
+    const { user } = renderPanel({
+      meals: [plannedMeal({ recipe: curry }), plannedMeal({ entry_id: 2, recipe: bread })],
+    });
+
+    const toggle = await screen.findByRole("button", { name: "This week's picks, 2 planned" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("list", { name: "This week's picks" })).not.toBeInTheDocument();
+    await user.click(toggle);
+    expect(within(picks()).getByText("Banana bread")).toBeVisible();
   });
 
   it("marks a result already picked instead of offering it again", async () => {
@@ -88,7 +126,7 @@ describe("PicksPanel", () => {
       "GET /api/recipes": page([curry, bread]),
     });
     const { user } = renderPanel();
-    await within(picks()).findByText("Weeknight chicken curry");
+    await screen.findByText("Weeknight chicken curry");
 
     await user.type(searchBox(), "b");
     const results = await screen.findByRole("list", { name: "Search results" });
@@ -143,7 +181,7 @@ describe("PicksPanel", () => {
       "POST /api/meal-plan/picks": new HttpError(500, "The server is down."),
     });
     const { user } = renderPanel();
-    await screen.findByText(/Search for a recipe/);
+    await screen.findByRole("button", { name: /none yet$/ });
 
     await user.type(searchBox(), "bread");
     await user.click(
@@ -162,7 +200,7 @@ describe("PicksPanel", () => {
     });
     const { user, onPlacing } = renderPanel();
 
-    const chosen = await within(picks()).findByRole("button", {
+    const chosen = await screen.findByRole("button", {
       name: /^Weeknight chicken curry/,
     });
     await user.click(chosen);
@@ -198,7 +236,7 @@ describe("PicksPanel", () => {
     const dataTransfer = { effectAllowed: "all", setData: vi.fn() };
 
     const row = (
-      await within(picks()).findByText("Weeknight chicken curry")
+      await screen.findByText("Weeknight chicken curry")
     ).closest("li")!;
     expect(row).toHaveAttribute("draggable", "true");
     fireEvent.dragStart(row, { dataTransfer });
@@ -248,7 +286,7 @@ describe("PicksPanel", () => {
       recipe_id: 5,
     });
     expect(
-      await within(picks()).findByText("Weeknight chicken curry"),
+      await screen.findByRole("button", { name: "Remove Weeknight chicken curry from picks" }),
     ).toBeVisible();
     expect(open).not.toHaveBeenCalled();
   });
@@ -299,9 +337,18 @@ describe("placedDays", () => {
       });
       renderPanel();
 
-      expect(
-        await screen.findByRole("button", { name: "Every night has a dinner" }),
-      ).toBeDisabled();
+      expect(await screen.findByText("Every night has a dinner")).toBeVisible();
+      expect(screen.queryByRole("button", { name: /Suggest/ })).toBeNull();
+    });
+
+    it("says the picks cover the nights that are still open", async () => {
+      mockBackend({
+        "GET /api/meal-plan/picks": [pick(curry)],
+        "GET /api/meal-plan/suggestions": notes(0),
+      });
+      renderPanel();
+
+      expect(await screen.findByText("Your picks cover the open nights")).toBeVisible();
     });
 
     it("offers nothing for a week that is over", async () => {
@@ -311,20 +358,14 @@ describe("placedDays", () => {
       });
       renderPanel();
 
-      await within(picks()).findByText("Weeknight chicken curry");
+      await screen.findByText("Weeknight chicken curry");
       await waitFor(() =>
         expect(screen.queryByRole("button", { name: /Suggest/ })).toBeNull(),
       );
-      expect(
-        screen.queryByRole("button", { name: "Every night has a dinner" }),
-      ).toBeNull();
+      expect(screen.queryByText(/dinner$|open nights$/)).toBeNull();
     });
 
     it("suggests for the week from today, and shows what came back", async () => {
-      vi.useFakeTimers({
-        toFake: ["Date"],
-        now: new Date(2026, 6, 25, 20, 30),
-      });
       const backend = mockBackend({
         "GET /api/meal-plan/picks": [],
         "GET /api/meal-plan/suggestions": notes(7),
@@ -339,15 +380,15 @@ describe("placedDays", () => {
         await screen.findByRole("button", { name: "Suggest dinners" }),
       );
 
-      expect(await within(picks()).findByText("Miso salmon")).toBeVisible();
-      expect(within(picks()).getByText("Banana bread")).toBeVisible();
+      // The next of them, and the rest wait their turn rather than fill the list.
+      expect(within(await card()).getByText("Miso salmon")).toBeVisible();
+      expect(screen.queryByText("Banana bread")).toBeNull();
       expect(
         backend.requestsTo("POST /api/meal-plan/suggestions")[0].body,
       ).toEqual({
         week_start: WEEK,
-        today: "2026-07-25",
+        today: TODAY,
       });
-      vi.useRealTimers();
     });
 
     it("shows a suggestion's cost and reasons, and none on a pick of your own", async () => {
@@ -367,14 +408,10 @@ describe("placedDays", () => {
       });
       renderPanel();
 
-      const row = (await within(picks()).findByText("Miso salmon")).closest(
-        "li",
-      )!;
-      expect(await within(row).findByText("est. $8.94")).toBeVisible();
-      expect(
-        within(row).getByText("green onion, also in Beef Ramen"),
-      ).toBeVisible();
-      expect(within(row).getByText("not planned before")).toBeVisible();
+      expect(await screen.findByText(/est\. \$8\.94/)).toBeVisible();
+      expect(await card()).toHaveTextContent(
+        /est\. \$8\.94\s*· green onion, also in Beef Ramen\s*· not planned before/,
+      );
       const mine = within(picks())
         .getByText("Weeknight chicken curry")
         .closest("li")!;
@@ -396,7 +433,7 @@ describe("placedDays", () => {
         "POST /api/meal-plan/picks": pick(salmon, false),
       });
       const { user } = renderPanel();
-      await within(picks()).findByText("not planned before");
+      await screen.findByText(/not planned before/);
 
       await user.type(searchBox(), "salmon");
       const results = await screen.findByRole("list", {
@@ -409,11 +446,11 @@ describe("placedDays", () => {
       );
 
       expect(
-        await within(picks()).findByRole("button", {
+        await screen.findByRole("button", {
           name: "Remove Miso salmon from picks",
         }),
       ).toBeVisible();
-      expect(within(picks()).queryByText("not planned before")).toBeNull();
+      expect(screen.queryByText(/not planned before/)).toBeNull();
       expect(backend.requestsTo("POST /api/meal-plan/picks")).toHaveLength(1);
     });
 
@@ -447,11 +484,11 @@ describe("placedDays", () => {
         await screen.findByRole("button", { name: "Suggest dinners" }),
       );
 
-      await within(picks()).findByText("Miso salmon");
+      await card();
       expect(screen.queryByText(/dinners? to suggest/)).toBeNull();
     });
 
-    it("keeps a placed suggestion's reasons out of the way", async () => {
+    it("lists a placed suggestion with the picks, without its reasons", async () => {
       mockBackend({
         "GET /api/meal-plan/picks": [pick(salmon, true)],
         "GET /api/meal-plan/suggestions": notes(6, {
@@ -463,19 +500,16 @@ describe("placedDays", () => {
           },
         }),
       });
-      renderPanel({ meals: [plannedMeal({ recipe: salmon })] });
+      const { user } = renderPanel({ meals: [plannedMeal({ recipe: salmon })] });
 
-      const row = (await within(picks()).findByText("Miso salmon")).closest(
-        "li",
-      )!;
-      expect(await within(row).findByText("Mon")).toBeVisible();
-      await new Promise((r) => setTimeout(r, 50));
-      expect(within(row).queryByText("not planned before")).toBeNull();
+      await user.click(await screen.findByRole("button", { name: /1 planned$/ }));
+      const row = within(picks()).getByText("Miso salmon").closest("li")!;
+      expect(within(row).getByText("Mon")).toBeVisible();
       expect(
-        within(row).getByRole("button", {
-          name: "Remove Miso salmon from picks",
-        }),
+        within(row).getByRole("button", { name: "Remove Miso salmon from picks" }),
       ).toBeVisible();
+      expect(screen.queryByText(/not planned before/)).toBeNull();
+      expect(screen.queryByRole("region", { name: /^Suggestion/ })).toBeNull();
     });
 
     it("marks a partly priced suggestion's cost as a floor, as the planner does", async () => {
@@ -492,7 +526,7 @@ describe("placedDays", () => {
       });
       renderPanel();
 
-      const figure = await within(picks()).findByText("est. $8.49+");
+      const figure = await screen.findByText("est. $8.49+");
       expect(figure).toHaveAttribute(
         "title",
         "at least $8.49, 10 of 15 ingredients priced",
@@ -511,13 +545,11 @@ describe("placedDays", () => {
       });
       const { user } = renderPanel();
 
-      await user.click(
-        await screen.findByRole("button", {
-          name: "Not this week: Miso salmon",
-        }),
-      );
-      expect(await within(picks()).findByText("Banana bread")).toBeVisible();
-      expect(within(picks()).queryByText("Miso salmon")).toBeNull();
+      // Twice as fast as it can be answered is still once.
+      await user.dblClick(await screen.findByRole("button", { name: "Another" }));
+      expect(await screen.findByText("Banana bread")).toBeVisible();
+      expect(screen.queryByText("Miso salmon")).toBeNull();
+      expect(backend.requestsTo("POST /api/meal-plan/picks/:id/turn-down")).toHaveLength(1);
       expect(
         backend.requestsTo("POST /api/meal-plan/picks/:id/turn-down")[0].params
           .id,
@@ -538,37 +570,14 @@ describe("placedDays", () => {
         "GET /api/meal-plan/picks": [pick(salmon, true)],
         "GET /api/meal-plan/suggestions": notes(7),
       });
-      const onPlacing = vi.fn();
-      const { rerender } = renderInRouter(
-        <PicksPanel
-          week={WEEK}
-          meals={[]}
-          placing={null}
-          onPlacing={onPlacing}
-        />,
-      );
-      await waitFor(() =>
-        expect(
-          backend.requestsTo("GET /api/meal-plan/suggestions"),
-        ).toHaveLength(1),
-      );
+      const { setMeals } = renderPanel();
+      // Once as the page opens, and again with the picks in.
+      await card();
+      const asked = () => backend.requestsTo("GET /api/meal-plan/suggestions").length;
+      await waitFor(() => expect(asked()).toBe(2));
 
-      rerender(
-        <MemoryRouter>
-          <PicksPanel
-            week={WEEK}
-            meals={[plannedMeal({ recipe: salmon })]}
-            placing={null}
-            onPlacing={onPlacing}
-          />
-        </MemoryRouter>,
-      );
-
-      await waitFor(() =>
-        expect(
-          backend.requestsTo("GET /api/meal-plan/suggestions"),
-        ).toHaveLength(2),
-      );
+      setMeals([plannedMeal({ recipe: salmon })]);
+      await waitFor(() => expect(asked()).toBe(3));
     });
   });
 });

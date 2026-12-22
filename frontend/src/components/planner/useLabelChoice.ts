@@ -8,9 +8,6 @@ import { errorMessage } from "../../useLoad";
  * ticked, whether that differs from what the meal has, and a new label being
  * named, which is ticked as soon as it is made, since nobody makes a label
  * they do not mean to use.
- *
- * Shared by the desktop's checklist and the phone's sheet, which save the
- * choice in their own ways (when the checklist closes, when the sheet does).
  */
 export function useLabelChoice({
   labels,

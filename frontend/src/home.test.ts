@@ -12,7 +12,6 @@ import {
   tonightMeta,
   tonightsDinner,
   toBuyCount,
-  waitingSuggestions,
   weekNights,
 } from "./home";
 import {
@@ -170,20 +169,6 @@ describe("weekNights", () => {
     expect(nights[0]).toMatchObject({ dinner: a, more: 0 });
     expect(nights[4]).toMatchObject({ dinner: b, more: 1 });
     expect(nights[5]).toMatchObject({ dinner: null, more: 0 });
-  });
-});
-
-describe("waitingSuggestions", () => {
-  it("counts suggested picks whose recipe is not planned this week in any slot", () => {
-    const planned = recipeSummary();
-    const waiting = recipeSummary();
-    const picks = [
-      { id: 1, week_start: "2026-12-14", recipe: planned, suggested: true },
-      { id: 2, week_start: "2026-12-14", recipe: waiting, suggested: true },
-      { id: 3, week_start: "2026-12-14", recipe: recipeSummary(), suggested: false },
-    ];
-    const meals = [plannedMeal({ meal: "lunch", recipe: planned })];
-    expect(waitingSuggestions(picks, meals)).toBe(1);
   });
 });
 

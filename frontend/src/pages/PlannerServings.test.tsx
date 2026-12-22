@@ -14,6 +14,12 @@ onWednesday();
 
 describe("PlannerPage", () => {
   describe("planned servings", () => {
+    /** Opens the one meal's controls, where its stepper is. */
+    async function openControls(user: ReturnType<typeof renderApp>["user"]) {
+      await user.click(await screen.findByRole("button", { name: /^Actions for/ }));
+      await screen.findByRole("dialog");
+    }
+
     it("starts from the recipe's own serving count", async () => {
       mockBackend({
         "GET /api/meal-plan": [
@@ -22,7 +28,7 @@ describe("PlannerPage", () => {
       });
       renderApp("/plan");
 
-      expect(await screen.findByText("×4")).toBeInTheDocument();
+      expect(await screen.findByText("Serves 4")).toBeInTheDocument();
     });
 
     it("saves a raised count for this meal only", async () => {
@@ -34,7 +40,8 @@ describe("PlannerPage", () => {
       });
       const { user } = renderApp("/plan");
 
-      await user.click(await screen.findByRole("button", { name: "More servings" }));
+      await openControls(user);
+      await user.click(screen.getByRole("button", { name: "More servings" }));
 
       await waitFor(() => expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(1));
       const [request] = backend.requestsTo("PATCH /api/meal-plan/:id");
@@ -52,7 +59,8 @@ describe("PlannerPage", () => {
       });
       const { user } = renderApp("/plan");
 
-      await user.click(await screen.findByRole("button", { name: "Fewer servings" }));
+      await openControls(user);
+      await user.click(screen.getByRole("button", { name: "Fewer servings" }));
 
       await waitFor(() => expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(1));
       expect(backend.requestsTo("PATCH /api/meal-plan/:id")[0].body).toEqual({ servings: null });
@@ -67,10 +75,9 @@ describe("PlannerPage", () => {
       });
       const { user } = renderApp("/plan");
 
-      await user.click(await screen.findByRole("button", { name: "Fewer servings" }));
-
-      await waitFor(() => expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(1));
-      expect(backend.requestsTo("PATCH /api/meal-plan/:id")[0].body).toEqual({ servings: 1 });
+      await openControls(user);
+      expect(screen.getByRole("button", { name: "Fewer servings" })).toBeDisabled();
+      expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(0);
     });
 
     it("counts every tap however fast, and saves them in the order they were made", async () => {
@@ -90,13 +97,14 @@ describe("PlannerPage", () => {
           ),
       });
       const { user } = renderApp("/plan");
-      const more = await screen.findByRole("button", { name: "More servings" });
+      await openControls(user);
+      const more = screen.getByRole("button", { name: "More servings" });
 
       await user.click(more);
       await user.click(more);
 
       // Shown at once, before the server has answered either tap.
-      expect(screen.getByText("×6")).toBeInTheDocument();
+      expect(screen.getByText("Serves 6")).toBeInTheDocument();
       // One write at a time, so an older one can never land after a newer.
       expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(1);
 
@@ -109,7 +117,7 @@ describe("PlannerPage", () => {
         { servings: 5 },
         { servings: 6 },
       ]);
-      expect(screen.getByText("×6")).toBeInTheDocument();
+      expect(screen.getByText("Serves 6")).toBeInTheDocument();
     });
 
     it("puts the count back when the server refuses it", async () => {
@@ -121,10 +129,11 @@ describe("PlannerPage", () => {
       });
       const { user } = renderApp("/plan");
 
-      await user.click(await screen.findByRole("button", { name: "More servings" }));
+      await openControls(user);
+      await user.click(screen.getByRole("button", { name: "More servings" }));
 
       expect(await screen.findByText("Server is restarting")).toBeInTheDocument();
-      expect(screen.getByText("×4")).toBeInTheDocument();
+      expect(screen.getByText("Serves 4")).toBeInTheDocument();
     });
 
     it("hides the stepper for a recipe with no serving count", async () => {
@@ -133,9 +142,10 @@ describe("PlannerPage", () => {
           plannedMeal({ servings: null, recipe: recipeSummary({ servings: null }) }),
         ],
       });
-      renderApp("/plan");
-      await screen.findByRole("link", { name: "Weeknight chicken curry" });
+      const { user } = renderApp("/plan");
+      await openControls(user);
 
+      expect(screen.queryByText(/^Serves/)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "More servings" })).not.toBeInTheDocument();
     });
   });

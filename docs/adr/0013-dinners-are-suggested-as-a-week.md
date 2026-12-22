@@ -15,7 +15,7 @@ A week is scored as one number in dollars (`services/suggestions/week.py`): the 
 A good week is found by starting from several weeks and swapping one night at a time while that improves the score (`search.py`).
 The first start is the dinners that look best on their own, so the week found is never worse than choosing night by night; the others are random, which is what makes "a different week" different.
 
-Suggestions are picks flagged `suggested`, in the Picks tray, placed by the owner like any other pick.
+Suggestions are picks flagged `suggested`, shown one at a time beside the week (on a phone, one on each open night) and placed by the owner like any other pick.
 Everything the owner decided is planned around rather than replaced: dinners on the plan that week, and dinners picked by hand.
 Only recipes marked for dinner (their meals, not their tags) are candidates.
 

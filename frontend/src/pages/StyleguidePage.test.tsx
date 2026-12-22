@@ -12,14 +12,14 @@ describe("StyleguidePage", () => {
 
     expect(screen.getByText("--accent")).toBeInTheDocument();
     expect(screen.getByText("--space-16")).toBeInTheDocument();
-    expect(screen.getByText("--danger-soft")).toBeInTheDocument();
+    expect(screen.getByText("--green-soft")).toBeInTheDocument();
   });
 
   it("groups them under the headings the stylesheet gives them", () => {
     renderInRouter(<StyleguidePage />);
 
     expect(screen.getByRole("heading", { name: "Space" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Danger" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Layering" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Radius" })).toBeInTheDocument();
   });
 

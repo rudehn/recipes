@@ -152,13 +152,21 @@ export function RecipePickerModal({
       <div className="modal-list">
         {pickError && <p className="modal-note">{pickError}</p>}
         {found.map((r) => (
-          <button key={r.id} className="modal-recipe" onClick={() => onPick(r)}>
-            {r.image_filename ? (
-              <img src={imageUrl(r.image_filename)!} alt="" />
-            ) : (
-              <span className="thumb-placeholder">🍽️</span>
+          <button
+            key={r.id}
+            type="button"
+            className={cn(
+              "flex w-full cursor-pointer items-center gap-3 rounded-md px-2.5 py-2 text-left",
+              "text-foreground outline-ring hover:bg-accent focus-visible:outline-2",
             )}
-            <span>{r.title}</span>
+            onClick={() => onPick(r)}
+          >
+            <RecipePhoto
+              recipe={r}
+              decorative
+              className="h-10 w-13 shrink-0 rounded-sm text-base"
+            />
+            <span className="min-w-0 break-words">{r.title}</span>
           </button>
         ))}
         {found.length === 0 && (

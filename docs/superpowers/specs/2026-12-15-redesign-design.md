@@ -262,6 +262,28 @@ The board's "Plan: dinner-first week" and "Plan on a phone".
   Each day: day and date, the meal, Serves N, cost with the "+".
   An open night carries the suggestion: "Suggested for the open night", the recipe, estimate, why, then Add to <day>, Another, Pick myself.
 
+Settled while building (my calls, 2026-12-19):
+- The panel never folds away.
+  Without a column of meal names the seven days fit beside it from 1141px, and it stays beside the agenda on a tablet.
+- A meal's menu is one set of controls: a popover beside the meal, and the sheet on a phone.
+  Servings and labels change there, and a card says only "Serves N".
+  A repeated meal's changes are asked about once, as the controls close.
+- Add another, for a night with two dinners, is in those controls.
+- This week's picks is folded, and open while a pick of the owner's still waits for a day.
+  A waiting suggestion is not in that list; the card shows it.
+- Another fills the same place, so on a phone only that night changes.
+- The Dinner view counts other meals it leaves out ("Breakfast, lunch and snacks: 2 planned this week").
+  Moving a meal to one of them shows all meals for that visit, and leaves the remembered choice alone.
+- Photos are on dinners only.
+- Labels are behind a Labels button, which names the label chosen; it appears once a label exists.
+  On a phone the button is an icon, and a line under it names the label.
+- An earlier day whose meals the view or the labels leave out says "2 meals not shown".
+- While a repeated meal has changes, the press that closes its controls does nothing else on the page, so its question is always asked.
+- Earlier days fold only in the week that holds today, and the phone no longer scrolls to today by itself.
+- On a phone, Today appears when another week is shown, and the picks open from a row under the week.
+- An open night on a phone with no suggestion offers Suggest dinners, once, and Add dinner.
+- The store's name is no longer beside the totals; it is in Settings.
+
 ### Cook (PR 7)
 
 The board's "Cook on a phone" and "Cook on a tablet, timer running".

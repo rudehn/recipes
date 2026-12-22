@@ -8,7 +8,7 @@ import { copies, type CellRef, type Placing } from "./placing";
 
 /**
  * Every write the planner makes to the week, and what follows each one: the
- * week loaded again, or the saved meal put in place of the loaded one. Which
+ * week loaded again, or what was saved put on the loaded meal. Which
  * of the two, and how a meal already planned is written, is mealEdits' to say.
  */
 export function usePlanWrites({
@@ -29,15 +29,19 @@ export function usePlanWrites({
   reloadLabels: () => void;
 }) {
   /**
-   * Puts an edit's outcome on the page. A saved meal takes the loaded one's
-   * place, which also asks for the cost again: the meal's figure follows its
+   * Puts an edit's outcome on the page. What was saved goes on the loaded
+   * meal, which also asks for the cost again: the meal's figure follows its
    * new count.
    */
   function settle(outcome: EditOutcome) {
     if (outcome.kind === "nothing") return;
     if (outcome.kind === "saved") {
-      const saved = outcome.meal;
-      setEntries((prev) => prev?.map((e) => (e.key === saved.key ? saved : e)) ?? prev);
+      const { meal, servings, labels } = outcome;
+      const written = {
+        ...(servings && { servings: meal.servings }),
+        ...(labels && { labels: meal.labels }),
+      };
+      setEntries((prev) => prev?.map((e) => (e.key === meal.key ? { ...e, ...written } : e)) ?? prev);
     } else {
       reload();
     }
@@ -89,8 +93,8 @@ export function usePlanWrites({
   }
 
   /**
-   * Changes a meal's servings, labels or both in one write, which is how a
-   * phone's meal sheet sends what it collected. A failed one loads the week
+   * Changes a meal's servings, labels or both in one write, which is how
+   * a meal's controls send what they collected. A failed one loads the week
    * again, since what it put on screen may not be what the server kept.
    * Answers whether it went through.
    */

@@ -3,9 +3,6 @@
  * phone, sheets for a meal's controls and for the week's picks.
  */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -31,61 +28,73 @@ describe("PlannerPage", () => {
   describe("below the width the week grid needs", () => {
     /** The rows of one day card, in the order the day is eaten. */
     function agendaDay(dayIndex: number): HTMLElement {
-      return document.querySelectorAll<HTMLElement>(".agenda-day")[dayIndex];
+      return document.querySelectorAll<HTMLElement>("li[data-day]")[dayIndex];
     }
 
     it("lays the week out as a day at a time", async () => {
       setViewportWidth(375);
       mockBackend({ "GET /api/meal-plan": [] });
       renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      await screen.findByText("Jul 27 - Aug 2");
 
-      expect(document.querySelector(".week-grid")).toBeNull();
-      expect(document.querySelectorAll(".agenda-day")).toHaveLength(7);
+      expect(document.querySelector('[data-layout="week"]')).toBeNull();
+      expect(within(screen.getByRole("list", { name: "The week" })).getAllByRole("heading", { level: 2 })
+        .map((h) => h.textContent)).toEqual([
+        "Mon · Nothing planned",
+        "Tue · Nothing planned",
+        "Today · Jul 29",
+        "Thu · Jul 30",
+        "Fri · Jul 31",
+        "Sat · Aug 1",
+        "Sun · Aug 2",
+      ]);
     });
 
-    it("gives every day all four of its meals", async () => {
+    it("folds the days before today to a line each, until one is pressed", async () => {
+      setViewportWidth(375);
+      mockBackend({
+        "GET /api/meal-plan": [
+          plannedMeal({ plan_date: "2026-07-27", recipe: recipeSummary({ title: "Banana bread" }) }),
+        ],
+      });
+      const { user } = renderApp("/plan");
+
+      const monday = await screen.findByRole("button", { name: "Mon · Banana bread" });
+      expect(monday).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("link", { name: "Banana bread" })).not.toBeInTheDocument();
+      await user.click(monday);
+
+      expect(screen.getByRole("button", { name: "Mon · Jul 27" })).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+      expect(screen.getByRole("link", { name: "Banana bread" })).toBeVisible();
+      // And no day of a week with no today in it.
+      await user.click(screen.getByRole("button", { name: "Previous week" }));
+      await screen.findByText("Jul 20 - 26");
+      expect(screen.queryByRole("button", { name: /^Mon ·/ })).not.toBeInTheDocument();
+    });
+
+    it("gives every open day all four of its meals in All meals", async () => {
       setViewportWidth(375);
       mockBackend({ "GET /api/meal-plan": [] });
       renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      await screen.findAllByRole("button", { name: /^Add breakfast/ });
 
       expect(
-        [...agendaDay(0).querySelectorAll(".meal-label")].map((l) => l.textContent),
-      ).toEqual(MEAL_ORDER);
-      // The same twenty-eight cells the grid has, arranged the other way round.
-      expect(document.querySelectorAll(".plan-cell")).toHaveLength(28);
+        [...agendaDay(3).querySelectorAll("[data-cell]")].map((c) => c.getAttribute("data-cell")),
+      ).toEqual(MEAL_ORDER.map((meal) => `2026-07-30|${meal}`));
     });
 
-    it("heads each day with its own date", async () => {
+    it("marks today", async () => {
       setViewportWidth(375);
       mockBackend({ "GET /api/meal-plan": [] });
       renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      await screen.findByText("Jul 27 - Aug 2");
 
-      const heads = [...document.querySelectorAll(".agenda-day .day-head")];
-      expect(heads.map((h) => h.querySelector(".dow")?.textContent)).toEqual([
-        "Mon",
-        "Tue",
-        "Wed",
-        "Thu",
-        "Fri",
-        "Sat",
-        "Sun",
-      ]);
-      expect(heads[0]).toHaveTextContent("Jul 27");
-    });
-
-    it("marks today's card, not a column", async () => {
-      setViewportWidth(375);
-      mockBackend({ "GET /api/meal-plan": [] });
-      renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
-
-      const today = document.querySelectorAll(".agenda-day.today");
+      const today = document.querySelectorAll("[aria-current='date']");
       expect(today).toHaveLength(1);
-      expect(today[0]).toHaveTextContent("Jul 29");
-      expect(within(today[0] as HTMLElement).getByText("Today")).toBeVisible();
+      expect(today[0]).toBe(agendaDay(2));
     });
 
     it("puts a planned meal in the right day's row", async () => {
@@ -116,12 +125,10 @@ describe("PlannerPage", () => {
         "POST /api/meal-plan": plannedMeal({ recipe: curry }),
       });
       const { user } = renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      await screen.findByText("Jul 27 - Aug 2");
 
-      // Friday's lunch: the third row of the fifth card.
-      const lunch = agendaDay(4).querySelectorAll<HTMLElement>(".agenda-meal")[1];
-      await user.click(within(lunch).getByRole("button", { name: "+ Add" }));
-      expect(await screen.findByRole("heading", { name: "Add to lunch" })).toBeVisible();
+      await user.click(await screen.findByRole("button", { name: "Add lunch, Fri Jul 31" }));
+      expect(await screen.findByRole("heading", { name: "Add to Friday lunch" })).toBeVisible();
       await user.click(await screen.findByRole("button", { name: /Weeknight chicken curry/ }));
 
       await waitFor(() => expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(1));
@@ -136,85 +143,46 @@ describe("PlannerPage", () => {
       setViewportWidth(375);
       const backend = mockBackend({ "GET /api/meal-plan": [] });
       const { user } = renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      await screen.findByText("Jul 27 - Aug 2");
 
       await user.click(screen.getByRole("button", { name: "Next week" }));
 
       await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-08-03", "2026-08-09"]));
-      expect(document.querySelectorAll(".agenda-day")).toHaveLength(7);
+      expect(document.querySelectorAll("li[data-day]")).toHaveLength(7);
     });
 
-    it("opens the phone's week at today", async () => {
+    it("shows none of last week's meals under the next while it loads", async () => {
       setViewportWidth(375);
-      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
-      mockBackend({ "GET /api/meal-plan": [] });
-      renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
-
-      expect(scrolled).toHaveBeenCalledWith({ block: "start" });
-      expect(scrolled.mock.contexts[0]).toHaveTextContent("Wed");
-    });
-
-    it("opens another week at its Monday", async () => {
-      setViewportWidth(375);
-      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
-      mockBackend({ "GET /api/meal-plan": [] });
-      const { user } = renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
-      scrolled.mockClear();
-
-      await user.click(screen.getByRole("button", { name: "Next week" }));
-      await screen.findByText("Aug 3 – Aug 9, 2026");
-      expect(scrolled).not.toHaveBeenCalled();
-    });
-
-    it("scrolls to today once the week's meals are in, and not on a reload", async () => {
-      setViewportWidth(375);
-      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
-      let release: () => void = () => {};
-      const backend = mockBackend({
-        "GET /api/meal-plan": () =>
-          new Promise((resolve) => {
-            release = () =>
-              resolve([plannedMeal({ entry_id: 3, plan_date: "2026-07-27", servings: 2 })]);
-          }),
-        "PATCH /api/meal-plan/:id": () => new HttpError(500),
+      const held: (() => void)[] = [];
+      mockBackend({
+        "GET /api/meal-plan": (req: MockRequest) =>
+          req.searchParams.get("start") === "2026-07-27"
+            ? [plannedMeal({ plan_date: "2026-07-30" })]
+            : new Promise((resolve) => held.push(() => resolve([]))),
       });
       const { user } = renderApp("/plan");
-      await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(1));
-      await screen.findByText("Jul 27 – Aug 2, 2026");
-      expect(scrolled).not.toHaveBeenCalled();
-
-      release();
-      await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
-      expect(scrolled.mock.contexts[0]).toHaveTextContent("Wed");
-      expect(document.querySelector(".plan-entry")).not.toBeNull();
-
-      // A failed servings write asks for the same week again.
-      await user.click(screen.getByRole("button", { name: "Weeknight chicken curry" }));
-      await user.click(await screen.findByRole("button", { name: "More servings" }));
-      await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(2));
-      release();
-      await screen.findByText("Server Error");
-      expect(scrolled).toHaveBeenCalledTimes(1);
-    });
-
-    it("scrolls to today again when Today brings back the current week", async () => {
-      setViewportWidth(375);
-      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
-      mockBackend({ "GET /api/meal-plan": [] });
-      const { user } = renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
-      await waitFor(() => expect(scrolled).toHaveBeenCalled());
+      await screen.findByText("Weeknight chicken curry");
 
       await user.click(screen.getByRole("button", { name: "Next week" }));
-      await screen.findByText("Aug 3 – Aug 9, 2026");
-      scrolled.mockClear();
-      await user.click(screen.getByRole("button", { name: "Today" }));
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      const week = screen.getByRole("list", { name: "The week" });
+      expect(week).toHaveAttribute("aria-busy", "true");
+      expect(screen.queryByText("Weeknight chicken curry")).not.toBeInTheDocument();
+      // Nor is a night open until the meals are in to say so.
+      expect(screen.queryByText("Open night")).not.toBeInTheDocument();
 
-      await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
-      expect(scrolled.mock.contexts[0]).toHaveTextContent("Wed");
+      await waitFor(() => expect(held).toHaveLength(1));
+      held[0]();
+      expect(await screen.findAllByText("Open night")).toHaveLength(7);
+      expect(week).not.toBe(null);
+    });
+
+    it("does not move the page on its own", async () => {
+      setViewportWidth(375);
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+      mockBackend({ "GET /api/meal-plan": [plannedMeal({ plan_date: "2026-07-30" })] });
+      renderApp("/plan");
+      await screen.findByText("Weeknight chicken curry");
+      expect(scrolled).not.toHaveBeenCalled();
     });
 
     /* The grid is what a tablet in portrait gets, and the width it needs is
@@ -223,16 +191,15 @@ describe("PlannerPage", () => {
       setViewportWidth(WEEK_GRID + 1);
       mockBackend({ "GET /api/meal-plan": [] });
       renderApp("/plan");
-      await screen.findByText("Jul 27 – Aug 2, 2026");
+      await screen.findByText("Jul 27 - Aug 2");
 
-      expect(document.querySelector(".week-grid")).not.toBeNull();
-      expect(document.querySelector(".day-agenda")).toBeNull();
+      expect(document.querySelector('[data-layout="week"]')).not.toBeNull();
+      expect(document.querySelector('[data-layout="agenda"]')).toBeNull();
     });
 
     /*
-     * On a phone a meal in the list is its title, its labels and its ↻, and
-     * a tap opens a sheet holding everything else: the stepper and the menu
-     * took a third of a 375px card for the few times they are wanted.
+     * On a phone a meal's "⋯" opens a sheet holding its servings, labels and
+     * the rest, and its title goes to the recipe, as it does everywhere.
      */
     describe("on a phone", () => {
       const dad = { id: 1, name: "Dad" };
@@ -254,6 +221,10 @@ describe("PlannerPage", () => {
         });
 
       const sheet = (name: string) => screen.findByRole("dialog", { name });
+      /** The "⋯" of the one meal on a day, Monday being 0. */
+      const actionsOn = (dayIndex: number) =>
+        waitFor(() => within(agendaDay(dayIndex)).getByRole("button", { name: /^Actions for/ }));
+      const openPicks = () => screen.getByRole("button", { name: /^This week's picks/ });
 
       it("opens a meal's sheet with its servings, labels, repeat and remove", async () => {
         setViewportWidth(375);
@@ -274,12 +245,12 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
 
-        // The list has the title and the labels, and no controls of the meal's own.
-        const open = await screen.findByRole("button", { name: "Weeknight chicken curry" });
-        const card = open.closest<HTMLElement>(".plan-entry")!;
-        expect(within(card).getByText("Dad")).toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: "More servings" })).not.toBeInTheDocument();
-        expect(screen.queryByRole("button", { name: /^Actions for/ })).not.toBeInTheDocument();
+        const open = await actionsOn(3);
+        expect(within(agendaDay(3)).getByText("Dad")).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Weeknight chicken curry" })).toHaveAttribute(
+          "href",
+          "/recipes/5",
+        );
 
         await user.click(open);
         const dialog = await sheet("Thursday dinner");
@@ -297,7 +268,7 @@ describe("PlannerPage", () => {
 
         // A one-off's servings save as they are tapped, as in a cell.
         await user.click(within(dialog).getByRole("button", { name: "More servings" }));
-        expect(within(dialog).getByText("×5")).toBeInTheDocument();
+        expect(within(dialog).getByRole("textbox", { name: "Servings" })).toHaveValue("5");
         await waitFor(() => expect(backend.requestsTo("PATCH /api/meal-plan/:id")).toHaveLength(1));
         expect(backend.requestsTo("PATCH /api/meal-plan/:id")[0].body).toEqual({ servings: 5 });
 
@@ -319,7 +290,7 @@ describe("PlannerPage", () => {
         });
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
-        await user.click(screen.getByRole("button", { name: "Weeknight chicken curry" }));
+        await user.click(await actionsOn(3));
         await user.click(
           within(await sheet("Thursday dinner")).getByRole("button", {
             name: "Remove from Thursday",
@@ -346,7 +317,7 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
 
-        await user.click(await screen.findByRole("button", { name: "Weeknight chicken curry" }));
+        await user.click(await actionsOn(3));
         await user.click(
           within(await sheet("Thursday dinner")).getByRole("button", { name: "Remove from Thursday" }),
         );
@@ -354,7 +325,7 @@ describe("PlannerPage", () => {
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
         await waitFor(() =>
           expect(
-            screen.queryByRole("button", { name: "Weeknight chicken curry" }),
+            screen.queryByRole("link", { name: "Weeknight chicken curry" }),
           ).not.toBeInTheDocument(),
         );
         const active = document.activeElement;
@@ -373,7 +344,7 @@ describe("PlannerPage", () => {
         mockBackend({ "GET /api/meal-plan": [meal], "DELETE /api/meal-plan/:id": undefined });
         const { user } = renderApp("/plan");
 
-        await user.click(await screen.findByRole("button", { name: "Weeknight chicken curry" }));
+        await user.click(await actionsOn(3));
         const dialog = await sheet("Thursday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Remove from Thursday" }));
 
@@ -393,7 +364,7 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
 
-        await user.click(await screen.findByRole("button", { name: "Weeknight chicken curry" }));
+        await user.click(await actionsOn(3));
         const dialog = await sheet("Thursday dinner");
         await user.click(within(dialog).getByRole("button", { name: "+ New" }));
         // Escape here only puts the field away, and leaves the sheet open.
@@ -421,9 +392,8 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
 
-        // In the list, its ↻ and title.
-        const open = await screen.findByRole("button", { name: /Weeknight chicken curry$/ });
-        expect(within(open).getByRole("img", { name: "Repeats" })).toHaveTextContent("↻");
+        const open = await actionsOn(3);
+        expect(within(agendaDay(3)).getByRole("img", { name: "Repeats" })).toBeVisible();
         await user.click(open);
         const dialog = await sheet("Thursday dinner");
         expect(within(dialog).getByRole("button", { name: /^Repeat/ })).toHaveTextContent(
@@ -433,7 +403,7 @@ describe("PlannerPage", () => {
         await user.click(within(dialog).getByRole("button", { name: "More servings" }));
         await user.click(within(dialog).getByRole("button", { name: "Dad" }));
         await user.click(within(dialog).getByRole("button", { name: "Kids" }));
-        expect(within(dialog).getByText("×6")).toBeInTheDocument();
+        expect(within(dialog).getByRole("textbox", { name: "Servings" })).toHaveValue("6");
         // Changing the days waits for these to be saved, since it is a change
         // of its own from this day on.
         expect(within(dialog).getByRole("button", { name: /^Repeat/ })).toHaveAttribute(
@@ -471,9 +441,7 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
 
-        await user.click(
-          await screen.findByRole("button", { name: /Weeknight chicken curry$/ }),
-        );
+        await user.click(await actionsOn(3));
         const dialog = await sheet("Thursday dinner");
         // A count stepped and back, and a label ticked and unticked, is no change.
         await user.click(within(dialog).getByRole("button", { name: "More servings" }));
@@ -495,9 +463,7 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
 
-        await user.click(
-          await screen.findByRole("button", { name: /Weeknight chicken curry$/ }),
-        );
+        await user.click(await actionsOn(3));
         const dialog = await sheet("Thursday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Remove from Thursday" }));
         await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -539,7 +505,8 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
 
-        await user.click(await screen.findByRole("button", { name: "Banana bread" }));
+        await user.click(await screen.findByRole("button", { name: "Mon · Banana bread" }));
+        await user.click(await actionsOn(0));
         let dialog = await sheet("Monday dinner");
         const past = within(dialog).getByRole("button", { name: /^Repeat/ });
         expect(past).toHaveAttribute("aria-disabled", "true");
@@ -548,7 +515,7 @@ describe("PlannerPage", () => {
         expect(within(dialog).queryByRole("button", { name: /^Every/ })).not.toBeInTheDocument();
         await user.click(within(dialog).getByRole("button", { name: "Close" }));
 
-        await user.click(screen.getByRole("button", { name: "Weeknight chicken curry" }));
+        await user.click(await actionsOn(3));
         dialog = await sheet("Thursday dinner");
         await user.click(within(dialog).getByRole("button", { name: /^Repeat/ }));
         await user.click(within(dialog).getByRole("button", { name: "Every Thursday" }));
@@ -576,7 +543,7 @@ describe("PlannerPage", () => {
           "GET /api/labels": labelRows,
           "GET /api/meal-plan": () => [
             moved ? { ...oneOff, plan_date: "2026-08-01", meal: "lunch" } : oneOff,
-            { ...repeatDay("2026-07-28"), servings: 2 },
+            { ...repeatDay("2026-08-02"), servings: 2 },
           ],
           "PATCH /api/meal-plan/:id": () => {
             moved = true;
@@ -586,11 +553,10 @@ describe("PlannerPage", () => {
           "POST /api/meal-plan/repeats/:id/days/:day/move": plannedMeal({ recipe: curry }),
         });
         const { user } = renderApp("/plan");
-        const open = (name: RegExp) => screen.findByRole("button", { name });
 
         // A one-off moves to the day and meal chosen; its own cell is no
         // place to move it to.
-        await user.click(await open(/^Weeknight chicken curry$/));
+        await user.click(await actionsOn(3));
         let dialog = await sheet("Thursday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Move to…" }));
         const day = () => within(dialog).getByRole("group", { name: "Day" });
@@ -621,13 +587,13 @@ describe("PlannerPage", () => {
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
         // Its new day is brought into view, as a placed pick's is, once the
         // week has loaded with it there: a day above it may be shorter now.
-        await waitFor(() => expect(scrolledTo.at(-1)).toMatch(/^Sat\s*Aug 1/));
+        await waitFor(() => expect(scrolledTo.at(-1)).toMatch(/^Sat · Aug 1/));
         expect(scrolledTo.at(-1)).toContain("Weeknight chicken curry");
 
         // A repeated day copies as a one-off with its own servings and labels;
         // Back leaves the sheet as it was.
-        await user.click(await open(/^Repeats/));
-        dialog = await sheet("Tuesday dinner");
+        await user.click(await actionsOn(6));
+        dialog = await sheet("Sunday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Copy to…" }));
         await user.click(within(dialog).getByRole("button", { name: "Back" }));
         expect(within(dialog).getByRole("button", { name: "Copy to…" })).toHaveFocus();
@@ -636,21 +602,21 @@ describe("PlannerPage", () => {
         await user.click(within(dialog).getByRole("button", { name: "Copy" }));
         await waitFor(() => expect(backend.requestsTo("POST /api/meal-plan")).toHaveLength(1));
         expect(backend.requestsTo("POST /api/meal-plan")[0].body).toEqual({
-          plan_date: "2026-07-28",
+          plan_date: "2026-08-02",
           meal: "breakfast",
           recipe_id: 5,
           servings: 2,
         });
 
         // And moves through its repeat, that day alone.
-        await user.click(await open(/^Repeats/));
-        dialog = await sheet("Tuesday dinner");
+        await user.click(await actionsOn(6));
+        dialog = await sheet("Sunday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Move to…" }));
         await user.click(within(day()).getByRole("button", { name: "Friday, Jul 31" }));
         await user.click(within(dialog).getByRole("button", { name: "Move" }));
         const moves = () => backend.requestsTo("POST /api/meal-plan/repeats/:id/days/:day/move");
         await waitFor(() => expect(moves()).toHaveLength(1));
-        expect(moves()[0].params).toEqual({ id: "1", day: "2026-07-28" });
+        expect(moves()[0].params).toEqual({ id: "1", day: "2026-08-02" });
         expect(moves()[0].body).toEqual({ plan_date: "2026-07-31", meal: "dinner" });
       });
 
@@ -660,14 +626,14 @@ describe("PlannerPage", () => {
           "GET /api/labels": labelRows,
           "GET /api/meal-plan": [
             plannedMeal({ entry_id: 3, plan_date: "2026-07-30", recipe: curry }),
-            repeatDay("2026-07-28"),
+            repeatDay("2026-08-02"),
           ],
           "PATCH /api/meal-plan/:id": plannedMeal({ entry_id: 3 }),
           "POST /api/meal-plan": plannedMeal({ recipe: curry }),
         });
         const { user } = renderApp("/plan");
 
-        await user.click(await screen.findByRole("button", { name: /^Weeknight chicken curry$/ }));
+        await user.click(await actionsOn(3));
         const dialog = await sheet("Thursday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Kids" }));
         await user.click(within(dialog).getByRole("button", { name: "Copy to…" }));
@@ -688,7 +654,7 @@ describe("PlannerPage", () => {
         setViewportWidth(375);
         mockBackend({
           "GET /api/labels": labelRows,
-          "GET /api/meal-plan": [repeatDay("2026-07-28")],
+          "GET /api/meal-plan": [repeatDay("2026-08-02")],
         });
         const { user } = renderApp("/plan");
 
@@ -696,13 +662,12 @@ describe("PlannerPage", () => {
           ["Move to…", "Move"],
           ["Copy to…", "Copy"],
         ]) {
-          await user.click(await screen.findByRole("button", { name: /^Repeats/ }));
-          const dialog = await sheet("Tuesday dinner");
+          await user.click(await actionsOn(6));
+          const dialog = await sheet("Sunday dinner");
           await user.click(within(dialog).getByRole("button", { name: verb }));
           const button = within(dialog).getByRole("button", { name: action });
-          // The class that stretches Place in its own sheet, inside the row that lets it.
-          expect(button).toHaveClass("place-sheet-place");
-          expect(button.parentElement).toHaveClass("place-sheet-actions");
+          // A column of full-width controls.
+          expect(button.parentElement).toHaveClass("flex", "flex-col");
           await user.click(within(dialog).getByRole("button", { name: "Close" }));
           await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
         }
@@ -712,12 +677,12 @@ describe("PlannerPage", () => {
         setViewportWidth(375);
         mockBackend({
           "GET /api/labels": labelRows,
-          "GET /api/meal-plan": [repeatDay("2026-07-28")],
+          "GET /api/meal-plan": [repeatDay("2026-08-02")],
         });
         const { user } = renderApp("/plan");
 
-        await user.click(await screen.findByRole("button", { name: /^Repeats/ }));
-        const dialog = await sheet("Tuesday dinner");
+        await user.click(await actionsOn(6));
+        const dialog = await sheet("Sunday dinner");
         await user.click(within(dialog).getByRole("button", { name: "Kids" }));
         for (const name of ["Move to…", "Copy to…"]) {
           const button = within(dialog).getByRole("button", { name });
@@ -741,9 +706,9 @@ describe("PlannerPage", () => {
           "GET /api/recipes/searches": [],
         });
         const { user } = renderApp("/plan");
-        await screen.findByText("Jul 27 – Aug 2, 2026");
+        await screen.findByText("Jul 27 - Aug 2");
 
-        await user.click(screen.getByRole("button", { name: "Picks" }));
+        await user.click(openPicks());
         const picks = await sheet("Picks");
 
         const search = within(picks).getByRole("combobox", { name: "Search recipes" });
@@ -763,9 +728,9 @@ describe("PlannerPage", () => {
           "GET /api/meal-plan/picks": [{ id: 105, week_start: "2026-07-27", recipe: curry }],
         });
         const { user } = renderApp("/plan");
-        await screen.findByText("Jul 27 – Aug 2, 2026");
+        await screen.findByText("Jul 27 - Aug 2");
 
-        await user.click(screen.getByRole("button", { name: "Picks" }));
+        await user.click(openPicks());
         await user.click(
           await within(await sheet("Picks")).findByRole("button", { name: /^Weeknight chicken curry/ }),
         );
@@ -773,7 +738,7 @@ describe("PlannerPage", () => {
         await user.click(within(place).getByRole("button", { name: "Close" }));
 
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-        await waitFor(() => expect(screen.getByRole("button", { name: "Picks" })).toHaveFocus());
+        await waitFor(() => expect(openPicks()).toHaveFocus());
       });
 
       it("places a pick on a day and meal from the picks sheet", async () => {
@@ -785,11 +750,9 @@ describe("PlannerPage", () => {
           "POST /api/meal-plan": plannedMeal({ recipe: curry }),
         });
         const { user } = renderApp("/plan?label=2");
-        await screen.findByText("Jul 27 – Aug 2, 2026");
+        await screen.findByText("Jul 27 - Aug 2");
 
-        // A button, not the strip's toggle: no strip to open beside the week.
-        const open = screen.getByRole("button", { name: "Picks" });
-        expect(open).not.toHaveAttribute("aria-expanded");
+        const open = openPicks();
         expect(open).toHaveAttribute("aria-haspopup", "dialog");
         await user.click(open);
         const picks = await sheet("Picks");
@@ -838,8 +801,8 @@ describe("PlannerPage", () => {
         await waitFor(() => expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(2));
       });
 
-      /* The Picks button is at the top of the list, and the day a pick goes
-         to is often days below it: placed out of sight, it would look as if
+      /* The picks' row is under the list, and the day a pick goes to is often
+         days above it: placed out of sight, it would look as if
          nothing had happened. */
       it("brings the day a pick was placed on into view", async () => {
         setViewportWidth(375);
@@ -850,10 +813,9 @@ describe("PlannerPage", () => {
           "POST /api/meal-plan": plannedMeal({ recipe: curry }),
         });
         const { user } = renderApp("/plan");
-        await screen.findByText("Jul 27 – Aug 2, 2026");
-        await waitFor(() => expect(scrolled).toHaveBeenCalled());
+        await screen.findByText("Jul 27 - Aug 2");
 
-        await user.click(screen.getByRole("button", { name: "Picks" }));
+        await user.click(openPicks());
         await user.click(
           await within(await sheet("Picks")).findByRole("button", {
             name: /^Weeknight chicken curry/,
@@ -866,8 +828,8 @@ describe("PlannerPage", () => {
 
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
         await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
-        expect(scrolled).toHaveBeenCalledWith({ block: "start" });
-        expect(scrolled.mock.contexts[0]).toHaveTextContent(/^Sun\s*Aug 2/);
+        expect(scrolled).toHaveBeenCalledWith({ block: "nearest" });
+        expect(scrolled.mock.contexts[0]).toHaveTextContent(/^Sun · Aug 2/);
       });
 
       it("leaves the list where it is when a pick could not be placed", async () => {
@@ -879,10 +841,9 @@ describe("PlannerPage", () => {
           "POST /api/meal-plan": () => new HttpError(500),
         });
         const { user } = renderApp("/plan");
-        await screen.findByText("Jul 27 – Aug 2, 2026");
-        await waitFor(() => expect(scrolled).toHaveBeenCalled());
+        await screen.findByText("Jul 27 - Aug 2");
 
-        await user.click(screen.getByRole("button", { name: "Picks" }));
+        await user.click(openPicks());
         await user.click(
           await within(await sheet("Picks")).findByRole("button", {
             name: /^Weeknight chicken curry/,
@@ -904,9 +865,9 @@ describe("PlannerPage", () => {
         });
         const { user } = renderApp("/plan");
         await user.click(await screen.findByRole("button", { name: "Next week" }));
-        await screen.findByText("Aug 3 – Aug 9, 2026");
+        await screen.findByText("Aug 3 - 9");
 
-        await user.click(screen.getByRole("button", { name: "Picks" }));
+        await user.click(openPicks());
         await user.click(
           await within(await sheet("Picks")).findByRole("button", {
             name: /^Weeknight chicken curry/,
@@ -919,58 +880,179 @@ describe("PlannerPage", () => {
         expect(within(place).getByRole("button", { name: "Place" })).toBeEnabled();
       });
 
-      it("scrolls the label filter's chips within their row rather than squeezing or wrapping them", async () => {
-        // jsdom lays nothing out and applies no media query, so this holds the
-        // rule every width shares: the chips' row is what scrolls, sideways,
-        // and no chip in it gives up its width or wraps to push the page out
-        // instead. The phone's own rule, which runs the row to the screen's
-        // edges, is held in styles.test.ts.
-        setViewportWidth(375);
-        const style = document.createElement("style");
-        style.textContent = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
-        document.head.append(style);
-        try {
-          const many = ["Dad", "Mom", "Kids", "Meal prep", "Packed lunches", "Guests"];
-          mockBackend({
-            "GET /api/labels": many.map((name, i) => ({ id: i + 1, name, meals: 0 })),
-            "GET /api/meal-plan": [],
-          });
-          renderApp("/plan?label=6");
+      describe("an open night", () => {
+        const bread = recipeSummary({ id: 6, title: "Banana bread" });
+        const salmon = recipeSummary({ id: 7, title: "Miso salmon" });
+        const suggested = (recipe: typeof curry) => ({
+          id: recipe.id + 100,
+          week_start: "2026-07-27",
+          recipe,
+          suggested: true,
+        });
+        /** A dinner today and on each later day but Saturday and Sunday. */
+        const dinners = ["29", "30", "31"].map((day, i) =>
+          plannedMeal({ entry_id: i + 1, plan_date: `2026-07-${day}`, recipe: curry }),
+        );
+        const notes = (open_nights: number) => ({ offered: true, open_nights, notes: {} });
 
-          const row = await screen.findByRole("group", { name: "Show meals for" });
-          await within(row).findByRole("button", { name: "Guests", pressed: true });
-          expect(within(row).getAllByRole("button")).toHaveLength(7);
-          expect(getComputedStyle(row).overflowX).toBe("auto");
-          expect(getComputedStyle(row).maxWidth).toBe("100%");
-          for (const chip of within(row).getAllByRole("button")) {
-            expect(getComputedStyle(chip).flex).toMatch(/^(none|0 0 auto)$/);
-            expect(getComputedStyle(chip).whiteSpace).toBe("nowrap");
-          }
-        } finally {
-          style.remove();
-        }
+        it("shows each open night a suggestion of its own, and adds it there", async () => {
+          setViewportWidth(375);
+          const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+          let meals = dinners;
+          const added = plannedMeal({ entry_id: 9, plan_date: "2026-08-02", recipe: salmon });
+          const backend = mockBackend({
+            "GET /api/meal-plan": () => meals,
+            "GET /api/meal-plan/picks": [suggested(bread), suggested(salmon)],
+            "GET /api/meal-plan/suggestions": notes(2),
+            "POST /api/meal-plan": () => {
+              meals = [...dinners, added];
+              return added;
+            },
+          });
+          const { user } = renderApp("/plan");
+
+          await screen.findByRole("button", { name: "Add to Sunday" });
+          expect(agendaDay(5)).toHaveTextContent("Banana bread");
+          expect(agendaDay(6)).toHaveTextContent("Miso salmon");
+          // Two presses before the week is back are one meal.
+          await user.dblClick(screen.getByRole("button", { name: "Add to Sunday" }));
+
+          await waitFor(() =>
+            expect(screen.queryByRole("button", { name: "Add to Sunday" })).not.toBeInTheDocument(),
+          );
+          expect(backend.requestsTo("POST /api/meal-plan").map((r) => r.body)).toEqual([
+            { plan_date: "2026-08-02", meal: "dinner", recipe_id: 7 },
+          ]);
+          // Saturday still offers what it did.
+          expect(agendaDay(5)).toHaveTextContent("Banana bread");
+          await waitFor(() => expect(scrolled.mock.contexts.at(-1)).toBe(agendaDay(6)));
+          // The button went with the open night, so the focus stays in its place.
+          expect(document.querySelector('[data-cell="2026-08-02|dinner"]')).toHaveFocus();
+        });
+
+        it("swaps one night's suggestion and leaves the others' be", async () => {
+          setViewportWidth(375);
+          const tacos = recipeSummary({ id: 8, title: "Fish tacos" });
+          const backend = mockBackend({
+            "GET /api/meal-plan": dinners,
+            "GET /api/meal-plan/picks": [suggested(bread), suggested(salmon)],
+            "GET /api/meal-plan/suggestions": notes(2),
+            "POST /api/meal-plan/picks/:id/turn-down": [suggested(salmon), suggested(tacos)],
+          });
+          const { user } = renderApp("/plan");
+          await screen.findByText("Banana bread");
+
+          await user.click(within(agendaDay(5)).getByRole("button", { name: "Another" }));
+
+          expect(await within(agendaDay(5)).findByText("Fish tacos")).toBeVisible();
+          expect(agendaDay(6)).toHaveTextContent("Miso salmon");
+          expect(
+            backend.requestsTo("POST /api/meal-plan/picks/:id/turn-down")[0].params.id,
+          ).toBe("106");
+        });
+
+        it("lets the night be picked for by hand", async () => {
+          setViewportWidth(375);
+          mockBackend({
+            "GET /api/meal-plan": dinners,
+            "GET /api/meal-plan/picks": [suggested(bread)],
+            "GET /api/meal-plan/suggestions": notes(2),
+          });
+          const { user } = renderApp("/plan");
+          await user.click(await screen.findByRole("button", { name: "Pick myself" }));
+          expect(
+            await screen.findByRole("dialog", { name: "Add to Saturday dinner" }),
+          ).toBeVisible();
+        });
+
+        it("offers to suggest dinners once, on the first open night", async () => {
+          setViewportWidth(375);
+          const backend = mockBackend({
+            "GET /api/meal-plan": dinners,
+            "GET /api/meal-plan/picks": [],
+            "GET /api/meal-plan/suggestions": notes(2),
+            "POST /api/meal-plan/suggestions": [suggested(bread), suggested(salmon)],
+          });
+          const { user } = renderApp("/plan");
+          const suggest = await screen.findByRole("button", { name: "Suggest dinners" });
+          expect(agendaDay(5)).toContainElement(suggest);
+          expect(screen.getAllByText("Open night")).toHaveLength(2);
+
+          await user.click(suggest);
+          expect(await screen.findByRole("button", { name: "Add to Saturday" })).toBeVisible();
+          expect(screen.getByRole("button", { name: "Add to Sunday" })).toBeVisible();
+          expect(backend.requestsTo("POST /api/meal-plan/suggestions")[0].body).toEqual({
+            week_start: "2026-07-27",
+            today: "2026-07-29",
+          });
+        });
+
+        it("says why a suggestion could not be added", async () => {
+          setViewportWidth(375);
+          mockBackend({
+            "GET /api/meal-plan": dinners,
+            "GET /api/meal-plan/picks": [suggested(bread)],
+            "GET /api/meal-plan/suggestions": notes(2),
+            "POST /api/meal-plan": new HttpError(503, "Server is restarting"),
+          });
+          const { user } = renderApp("/plan");
+          await user.click(await screen.findByRole("button", { name: "Add to Saturday" }));
+          expect(await screen.findByText("Server is restarting")).toBeVisible();
+          // Still there to try again.
+          expect(screen.getByRole("button", { name: "Add to Saturday" })).toHaveAttribute(
+            "aria-disabled",
+            "false",
+          );
+        });
+      });
+
+      it("shows every meal once one goes where Dinner would hide it, for this visit", async () => {
+        setViewportWidth(375);
+        localStorage.setItem("plan-view", "dinner");
+        const meal = plannedMeal({ entry_id: 3, plan_date: "2026-07-30", recipe: curry });
+        let moved = false;
+        mockBackend({
+          "GET /api/meal-plan": () => [moved ? { ...meal, meal: "lunch" } : meal],
+          "PATCH /api/meal-plan/:id": () => {
+            moved = true;
+            return { ...meal, meal: "lunch" };
+          },
+        });
+        const { user } = renderApp("/plan");
+        await user.click(await actionsOn(3));
+        const dialog = await sheet("Thursday dinner");
+        await user.click(within(dialog).getByRole("button", { name: "Move to…" }));
+        await user.click(within(dialog).getByRole("button", { name: "Lunch" }));
+        await user.click(within(dialog).getByRole("button", { name: "Move" }));
+
+        await waitFor(() =>
+          expect(
+            document.querySelector('[data-cell="2026-07-30|lunch"]'),
+          ).toHaveTextContent("Weeknight chicken curry"),
+        );
+        expect(localStorage.getItem("plan-view")).toBe("dinner");
       });
     });
 
-    /* A tablet's agenda has the room the phone does not, and keeps each
-       meal's own controls and the Picks strip beside the week. */
-    it("keeps the meals' own controls and the Picks strip above a phone's width", async () => {
+    /* A tablet's agenda has the room the phone does not: the picks stay
+       beside the week, and a meal's controls open beside the meal. */
+    it("keeps the picks and a meal's controls beside the week above a phone's width", async () => {
       setViewportWidth(PHONE + 1);
       mockBackend({
         "GET /api/meal-plan": [plannedMeal({ entry_id: 3, plan_date: "2026-07-30" })],
       });
-      renderApp("/plan");
+      const { user } = renderApp("/plan");
 
-      expect(await screen.findByRole("button", { name: "More servings" })).toBeInTheDocument();
-      expect(
-        screen.getByRole("button", { name: "Actions for Weeknight chicken curry" }),
-      ).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Weeknight chicken curry" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Picks" })).toHaveAttribute(
-        "aria-expanded",
-        "false",
+      expect(await screen.findByRole("link", { name: "Weeknight chicken curry" })).toBeVisible();
+      expect(document.querySelector('[data-layout="agenda"]')).not.toBeNull();
+      expect(screen.getByRole("complementary", { name: "Picks" })).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Actions for Weeknight chicken curry" }));
+      const controls = await screen.findByRole("dialog", { name: "Thursday dinner" });
+      // Moving starts on the week itself, whose days are in sight.
+      await user.click(within(controls).getByRole("button", { name: "Move to…" }));
+      await user.click(
+        await screen.findByRole("button", { name: "Move Weeknight chicken curry on Fri dinner" }),
       );
-      expect(document.querySelector(".day-agenda")).not.toBeNull();
     });
   });
 });

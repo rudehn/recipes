@@ -83,7 +83,7 @@ const cases: Case[] = [
       query: {},
       body: { servings: 6, label_ids: [1, 2] },
     },
-    outcome: { kind: "saved", meal: saved, labels: true },
+    outcome: { kind: "saved", meal: saved, servings: true, labels: true },
   },
   {
     edit: "change",
@@ -186,6 +186,7 @@ describe("mealEdits", () => {
     expect(await mealEdits.change(oneOff, { servings: null })).toEqual({
       kind: "saved",
       meal: saved,
+      servings: true,
       labels: false,
     });
     expect(await mealEdits.change(repeated, { servings: null }, "day")).toEqual(RELOAD);

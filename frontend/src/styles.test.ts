@@ -236,27 +236,6 @@ describe("a row on the Ingredients page", () => {
 });
 
 /**
- * The planner's week grid at its narrowest. A card there has about 100px of
- * text, less beside a menu, and a flex item will not shrink below its longest
- * word, so "Hashbrown" once pushed the menu out of its card. Allowed to
- * shrink, the title breaks long words where a dictionary would, with a
- * hyphen, rather than anywhere at all.
- */
-describe("a planned meal's title", () => {
-  const rule = /\.plan-entry a\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-
-  it("may be narrower than its longest word", () => {
-    expect(rule).toMatch(/min-width:\s*0/);
-  });
-
-  it("hyphenates a word that cannot fit, and breaks one only as a last resort", () => {
-    expect(rule).toMatch(/hyphens:\s*auto/);
-    expect(rule).toMatch(/overflow-wrap:\s*break-word/);
-    expect(rule).not.toMatch(/overflow-wrap:\s*anywhere/);
-  });
-});
-
-/**
  * A tap on a phone. Chrome and Safari flash their own translucent blue over
  * whatever was tapped, which is nobody's colour in this app; the app's own
  * pressed states say the same thing in its own terms.
@@ -342,57 +321,6 @@ describe("the topbar's clearance", () => {
   it("is written down once, as a token", () => {
     expect(css.match(/--legacy-topbar-clearance:\s*88px;/g)).toHaveLength(1);
     expect(css.match(/\b88px\b/g)).toHaveLength(1);
-  });
-
-  it("is what everything kept clear of the topbar uses", () => {
-    for (const selector of [
-      /\.agenda-day\s*\{[^}]*scroll-margin-top:\s*var\(--legacy-topbar-clearance\)/,
-      /\.picks-collapsed \.picks-dock\s*\{[^}]*top:\s*var\(--legacy-topbar-clearance\)/,
-      /\.picks-collapsed \.picks-sheet\s*\{[^}]*max-height:\s*calc\(100vh - var\(--legacy-topbar-clearance\)/,
-    ]) {
-      expect(css).toMatch(selector);
-    }
-  });
-});
-
-/**
- * The planner's label filter on a phone. Its chips run to the screen's edges
- * as they scroll, by a negative margin the row's padding pays back - and its
- * width has to grow by exactly that margin, or the row would be wider than
- * the screen and take the page sideways with it.
- */
-describe("the label filter's row on a phone", () => {
-  const rule = /(?:^|[\s}])\.label-filter-chips\s*\{([^}]*)\}/.exec(mediaBlock(below(PHONE)))?.[1];
-
-  it("reaches past the page's margins by exactly what it is widened by", () => {
-    expect(rule, "the phone block has no .label-filter-chips rule").toBeDefined();
-    const margin = /margin-inline:\s*calc\(-1 \* (var\(--[\w-]+\))\)/.exec(rule!)?.[1];
-    expect(margin).toBeDefined();
-    expect(rule).toContain(`max-width: calc(100% + 2 * ${margin})`);
-    expect(rule).toContain(`padding-inline: ${margin}`);
-  });
-});
-
-describe("a phone sheet's last word", () => {
-  it("is as wide as the sheet", () => {
-    expect(css).toMatch(/\.meal-sheet-remove,\s*\.place-sheet-place\s*\{\s*flex:\s*1;\s*\}/);
-  });
-
-  it("stands Move or Copy off the day and meal above it, in a row it can stretch across", () => {
-    expect(css).toMatch(
-      /\.place-sheet-actions\s*\{[^}]*display:\s*flex;[^}]*margin-top:\s*var\(--legacy-space-12\)/,
-    );
-  });
-});
-
-/** Every checkbox in the app is its green, never the browser's blue. */
-describe("a checkbox on the planner", () => {
-  it("is the app's green", () => {
-    for (const owner of ["label-checklist", "label-filter-unlabelled"]) {
-      expect(css).toMatch(
-        new RegExp(`\\.${owner} input\\[type="checkbox"\\][^{]*\\{[^}]*accent-color:\\s*var\\(--legacy-green\\)`),
-      );
-    }
   });
 });
 
@@ -512,21 +440,10 @@ describe("a page's header", () => {
     expect(body(css, ".page-header")).toMatch(/margin-bottom:\s*var\(--legacy-space-24\)/);
   });
 
-  it("wraps its actions row rather than letting it run off a narrow page", () => {
-    expect(body(css, ".page-actions")).toMatch(/flex-wrap:\s*wrap/);
-  });
-
   it("sits tighter on a phone", () => {
     const phone = body(mediaBlock(below(PHONE)), ".page-header");
     expect(phone).toMatch(/margin-bottom:\s*var\(--legacy-space-16\)/);
     expect(phone).toMatch(/row-gap:\s*var\(--legacy-space-8\)\s*!important/);
-  });
-
-  it("gives its actions a line of their own on a phone, the buttons sharing it", () => {
-    const phone = mediaBlock(below(PHONE));
-    expect(body(phone, ".page-header > :has(> .page-actions)")).toMatch(/flex:\s*0 0 100%/);
-    expect(body(phone, ".page-actions")).toMatch(/flex:\s*1/);
-    expect(body(phone, ".page-actions > :is(button, a)")).toMatch(/flex:\s*1/);
   });
 });
 
@@ -578,7 +495,6 @@ describe("a picker's search", () => {
  */
 describe("a picker dialog", () => {
   it.each([
-    ["picks-sheet-dialog", "min(88vh, 640px)"],
     ["recipe-picker-dialog", "min(76vh, 640px)"],
   ])("%s keeps one height, its body filling it", (dialog, height) => {
     expect(css).toContain(`.${dialog} { height: ${height}; }`);
@@ -613,13 +529,21 @@ describe("the tag field", () => {
  * product picker's rows are shared, and stay.
  */
 describe("the old Groceries rules", () => {
-  it("keeps the cost summary, which the Plan page still draws with", () => {
-    expect(css).toMatch(/\.pricing-summary\s*\{[^}]*display:\s*flex/);
-  });
-
   it("has no rule left for the list, its prices or the cart", () => {
     const gone =
       /^(grocery|cart|paste|price|alternatives?|cheaper)(-|$)|^(aisle-head|issue-tag|item-name|item-price|item-text|order-toggle|priced|section-note|stepper|still-to-add|stock-tag|stocked-section)$/;
+    expect(classNamesIn(css).filter((name) => gone.test(name))).toEqual([]);
+  });
+});
+
+/**
+ * The week, its panel, its meals' controls and its sheets are drawn in
+ * Tailwind by components/planner. The page's width is all the old sheet keeps.
+ */
+describe("the old Plan rules", () => {
+  it("has no rule left for the week, its meals, its picks or its labels", () => {
+    const gone =
+      /^(agenda|day|label|meal|pick|picks|place|placing|plan|pricing|repeat|scope|week)(-|$)|^(cell-target|corner|dow|drop-(over|target)|menu-btn|opens-sheet|page-actions|planner-(body|controls)|serv|tag-pill|today-tag)$/;
     expect(classNamesIn(css).filter((name) => gone.test(name))).toEqual([]);
   });
 });

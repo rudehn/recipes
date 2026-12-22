@@ -52,4 +52,24 @@ describe("useLoadFor", () => {
       expect(result.current).toMatchObject({ error: "B is down", loading: false }),
     );
   });
+
+  it("takes an answer set by hand for its own key, and not from a key left behind", async () => {
+    const { asked, load } = controlled();
+    const { result, rerender } = renderHook(({ key }) => useLoadFor(key, load), {
+      initialProps: { key: "a" },
+    });
+    act(() => asked.get("a")!.answer("A"));
+    await waitFor(() => expect(result.current.data).toBe("A"));
+    act(() => result.current.setData((held) => `${held} changed`));
+    expect(result.current.data).toBe("A changed");
+
+    const late = result.current.setData;
+    rerender({ key: "b" });
+    act(() => late("A again"));
+    expect(result.current.data).toBeNull();
+    act(() => asked.get("b")!.answer("B"));
+    await waitFor(() => expect(result.current.data).toBe("B"));
+    act(() => late("A again"));
+    expect(result.current.data).toBe("B");
+  });
 });

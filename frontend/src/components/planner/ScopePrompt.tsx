@@ -1,3 +1,5 @@
+import { Button } from "@rudehn/ui";
+
 import { dayName } from "./plan";
 import type { ScopeQuestion } from "./usePendingEdit";
 
@@ -11,19 +13,19 @@ import type { ScopeQuestion } from "./usePendingEdit";
 export function ScopePrompt({ question }: { question: ScopeQuestion }) {
   const { text, day, allowFrom, choose, cancel } = question;
   return (
-    <div className="scope-prompt" role="group" aria-label={text}>
-      <p className="scope-question">{text}</p>
-      <button type="button" className="scope-choice" onClick={() => choose("day")}>
+    <div className="flex flex-col gap-2" role="group" aria-label={text}>
+      <p className="m-0 text-sm text-pretty text-foreground">{text}</p>
+      <Button variant="outline" data-first onClick={() => choose("day")}>
         Just this day
-      </button>
+      </Button>
       {allowFrom && (
-        <button type="button" className="scope-choice" onClick={() => choose("from")}>
+        <Button variant="outline" onClick={() => choose("from")}>
           From {dayName(day)} on
-        </button>
+        </Button>
       )}
-      <button type="button" className="scope-cancel" onClick={cancel}>
+      <Button variant="ghost" onClick={cancel}>
         Cancel
-      </button>
+      </Button>
     </div>
   );
 }

@@ -1,114 +1,101 @@
-import { Button } from "@rudehn/ui";
-import { useCallback, useId, useMemo, useState, type DragEvent, type Ref } from "react";
+import { Alert, Button, cn } from "@rudehn/ui";
+import { Check, ChevronDown, Plus, RefreshCw, X } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 
-import {
-  api,
-  imageUrl,
-  type PlanPick,
-  type PlannedMeal,
-  type RecipeSummary,
-  type SuggestionNote,
-} from "../../api";
-import { toISODate } from "../../dates";
-import {
-  EMPTY_SEARCH,
-  isEmpty,
-  toFilters,
-  type Search,
-} from "../../recipeSearch";
-import { useAction } from "../../useAction";
+import { api, type PlannedMeal, type RecipeSummary } from "../../api";
+import { EMPTY_SEARCH, isEmpty, toFilters, type Search } from "../../recipeSearch";
 import { useAppliedSearch } from "../../useAppliedSearch";
 import { useLoad } from "../../useLoad";
+import { RecipePhoto } from "../RecipeBits";
 import { RecipeSearchBox } from "../RecipeSearchBox";
-import { costLabel, isFloor, money, type Costed } from "./plan";
 import { placedDays, startDrag, type Placing } from "./placing";
+import { DETAIL, PLAIN_LIST } from "./styles";
+import type { WeekPicks } from "./useWeekPicks";
+import { picksLabel } from "./week";
 
 /**
- * How many results the panel lists under its search. A column 240px wide is
- * not where to browse; a search that needs more than this needs another word.
+ * How many results the panel lists under its search. A narrow column is not
+ * where to browse; a search that needs more than this needs another word.
  */
 const RESULTS = 8;
 
-/** A recipe's photo at row size, or the plate that stands in for one. */
-function Thumb({ recipe }: { recipe: RecipeSummary }) {
-  const url = imageUrl(recipe.image_filename);
-  // Not a drag of its own: the row it is in is what is dragged.
-  if (url)
-    return <img className="pick-thumb" src={url} alt="" draggable={false} />;
-  return (
-    <span className="pick-thumb" aria-hidden="true">
-      🍽️
-    </span>
-  );
-}
+/** A row's own small button: forty-four pixels to a finger, less to a mouse. */
+const ROW_ACTION = "shrink-0 [--button-ink:var(--muted-foreground)]";
 
 /**
- * What a row's button shows: the recipe's photo and title, and the days it is
- * planned on. One element filling the whole button, since Firefox starts no
- * drag of the row from a press on the button's own box, only from something
- * inside it.
+ * A recipe in the panel: a button that starts placing it, dragged whole from
+ * its picture, title or button alike, and what else can be done to it.
  */
-function PickFace({
+function PickRow({
   recipe,
   days = [],
-  note,
+  pressed,
+  onPress,
+  onDrag,
+  action,
 }: {
   recipe: RecipeSummary;
+  /** The days it is planned on, once it is. */
   days?: string[];
-  /** Why a suggestion is in the week, and what it costs. */
-  note?: SuggestionNote;
+  pressed: boolean;
+  onPress: () => void;
+  onDrag?: (placing: Placing | null) => void;
+  action: ReactNode;
 }) {
   return (
-    <span className="pick-face">
-      <Thumb recipe={recipe} />
-      <span className="pick-text">
-        <span className="pick-title">{recipe.title}</span>
-        {days.length > 0 && (
-          <span className="pick-days">{days.join(", ")}</span>
+    <li
+      className="flex items-center gap-1"
+      {...(onDrag && {
+        draggable: true,
+        onDragStart: (event: DragEvent) =>
+          startDrag(event, { kind: "recipe", recipe }, onDrag),
+      })}
+    >
+      <button
+        type="button"
+        aria-pressed={pressed}
+        onClick={onPress}
+        className={cn(
+          "flex min-w-0 flex-1 cursor-pointer rounded-md text-left text-foreground",
+          "hover:bg-accent aria-pressed:bg-accent aria-pressed:text-accent-foreground",
+          "aria-pressed:inset-ring aria-pressed:inset-ring-primary",
+          "outline-ring focus-visible:outline-2 pointer-coarse:min-h-11",
         )}
-        {note && (note.cost !== null || note.reasons.length > 0) && (
-          <span className="pick-why">
-            {note.cost !== null && (
-              <SuggestionCost
-                cost={{
-                  total: note.cost,
-                  priced: note.priced,
-                  total_lines: note.total_lines,
-                }}
-              />
-            )}
-            {note.reasons.map((r) => (
-              <span key={r.text}>{r.text}</span>
-            ))}
+      >
+        {/* One element filling the whole button, since Firefox starts no drag
+            of the row from a press on the button's own box. */}
+        <span className="flex min-w-0 flex-1 items-center gap-2 p-1">
+          {/* Not a drag of its own: the row is what is dragged. */}
+          <span className="pointer-events-none w-10 shrink-0">
+            <RecipePhoto recipe={recipe} decorative className="h-8 rounded-sm text-base" />
           </span>
-        )}
-      </span>
-    </span>
+          <span className="min-w-0">
+            <span
+              className={cn(
+                "line-clamp-2 text-sm leading-snug break-words",
+                days.length > 0 && !pressed && "text-muted-foreground",
+              )}
+            >
+              {recipe.title}
+            </span>
+            {days.length > 0 && (
+              <span className="block text-xs text-muted-foreground">{days.join(", ")}</span>
+            )}
+          </span>
+        </span>
+      </button>
+      {action}
+    </li>
   );
-}
-
-/**
- * A suggestion's estimated cost, marked "+" when only some of its ingredients
- * are priced, as the planner marks its costs; the words are in the title.
- */
-function SuggestionCost({ cost }: { cost: Costed }) {
-  return (
-    <span className="pick-cost" title={costLabel(cost)}>
-      est. {money(cost.total)}
-      {isFloor(cost) && "+"}
-    </span>
-  );
-}
-
-/** What the suggest button says, or nothing for a week already over. */
-function suggestLabel(
-  offered: boolean,
-  openNights: number,
-  hasSuggestions: boolean,
-) {
-  if (!offered) return null;
-  if (openNights === 0) return "Every night has a dinner";
-  return hasSuggestions ? "Suggest a different week" : "Suggest dinners";
 }
 
 /**
@@ -121,19 +108,25 @@ function suggestLabel(
  * state since the cells are not ours. The search is the panel's own and not
  * the URL's: the planner's URL already carries its label filter, and a search
  * here is a passing thing.
+ *
+ * A suggestion still waiting is not in the list. It is shown one at a time,
+ * by `suggestion` above it or on a phone's open nights.
  */
 export function PicksPanel({
-  week,
+  picks: week,
   meals,
   placing,
   onPlacing,
   onDrag,
+  suggestion,
   searchRef,
 }: {
-  /** The Monday (ISO) of the week being viewed. */
-  week: string;
-  /** That week's meals, for which picks are on the plan already and on which days. */
-  meals: PlannedMeal[];
+  picks: WeekPicks;
+  /**
+   * The week's meals, for which picks are on the plan already and on which
+   * days; null until they are in.
+   */
+  meals: PlannedMeal[] | null;
   placing: Placing | null;
   onPlacing: (placing: Placing | null) => void;
   /**
@@ -142,6 +135,8 @@ export function PicksPanel({
    * dropped on), and the rows are then only pressed.
    */
   onDrag?: (placing: Placing | null) => void;
+  /** The week's next suggestion, where the panel is what shows it. */
+  suggestion?: ReactNode;
   /**
    * The search's field, for the sheet the panel opens in to give its first
    * focus to. That focus is quiet: the search waits to be typed in or
@@ -153,145 +148,50 @@ export function PicksPanel({
   const [draft, setDraft] = useState("");
   // As on the Recipes page, the typing searches before it is entered.
   const applied = useAppliedSearch(search, draft);
-
   const { data: found, error: searchError } = useLoad(
     useCallback(
       async () =>
-        isEmpty(applied)
-          ? null
-          : api.listRecipes({ ...toFilters(applied), per_page: RESULTS }),
+        isEmpty(applied) ? null : api.listRecipes({ ...toFilters(applied), per_page: RESULTS }),
       [applied],
     ),
   );
 
-  const {
-    data: loadedPicks,
-    setData: setPicks,
-    error: picksError,
-    reload: reloadPicks,
-  } = useLoad(useCallback(() => api.listPicks(week), [week]));
-  // The last week's picks stay loaded while the next week's are asked for,
-  // and they are not this week's to show.
-  const picks = useMemo(
-    () => loadedPicks?.filter((p) => p.week_start === week) ?? [],
-    [loadedPicks, week],
-  );
+  const { picks, waiting } = week;
   // A suggestion is still offered with +: adding it makes it the owner's.
-  const picked = new Set(
-    picks.filter((p) => !p.suggested).map((p) => p.recipe.id),
-  );
+  const picked = new Set(picks?.filter((p) => !p.suggested).map((p) => p.recipe.id));
+  const rows = (picks ?? [])
+    .filter((p) => !waiting.includes(p))
+    .map((pick) => ({ pick, days: placedDays(pick.recipe.id, meals ?? []) }));
+  const planned = rows.filter((r) => r.days.length > 0).length;
 
-  // Asked again whenever the week's meals or picks change: placing a dinner
-  // closes a night, and the reasons read the week as it now stands.
-  const weekShape = meals
-    .map((m) => `${m.key}:${m.meal}:${m.recipe.id}`)
-    .join(",");
-  const pickShape = picks.map((p) => `${p.id}:${p.suggested}`).join(",");
-  const { data: suggestions } = useLoad(
-    useCallback(
-      () => api.weekSuggestions(week, toISODate(new Date())),
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- the shapes stand for meals and picks
-      [week, weekShape, pickShape],
-    ),
-  );
-  const [suggesting, setSuggesting] = useState(false);
-  // The open nights the last suggestion was asked to fill, to say so when the
-  // box had too few dinners for them. Only after a suggestion, never on load.
-  // Kept with the week's shape it was asked for in, so placing a dinner or
-  // turning to another week retires it.
-  const [shortOf, setShortOf] = useState<{
-    shape: string;
-    nights: number;
-  } | null>(null);
-  const openSuggestions = picks.filter(
-    (p) => p.suggested && placedDays(p.recipe.id, meals).length === 0,
-  ).length;
-  const short =
-    shortOf !== null &&
-    shortOf.shape === `${week}|${weekShape}` &&
-    openSuggestions < shortOf.nights;
-  const label =
-    suggestions &&
-    suggestLabel(
-      suggestions.offered,
-      suggestions.open_nights,
-      picks.some(
-        (p) => p.suggested && placedDays(p.recipe.id, meals).length === 0,
-      ),
-    );
+  // Folded away until asked for, but for a pick of the owner's still to be
+  // put on a day, which is what they came here to do. Not before the meals
+  // are in, or it would open and close again.
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? (meals !== null && planned < rows.length);
+  const listId = useId();
 
-  const action = useAction();
-  const headingId = useId();
-
-  const choosing = (r: RecipeSummary) =>
-    placing?.kind === "recipe" && placing.recipe.id === r.id;
+  const isPlacing = (r: RecipeSummary) => placing?.kind === "recipe" && placing.recipe.id === r.id;
   const press = (r: RecipeSummary) =>
-    onPlacing(choosing(r) ? null : { kind: "recipe", recipe: r });
-  // A row is dragged whole, from its picture, title or button alike.
-  const dragRow = (r: RecipeSummary) =>
-    onDrag && {
-      draggable: true,
-      onDragStart: (event: DragEvent) =>
-        startDrag(event, { kind: "recipe", recipe: r }, onDrag),
-    };
+    onPlacing(isPlacing(r) ? null : { kind: "recipe", recipe: r });
 
-  async function add(recipeId: number) {
-    let saved: PlanPick | undefined;
-    const ok = await action.run(async () => {
-      saved = await api.addPick(week, recipeId);
-    });
-    if (!ok || !saved) return;
-    const pick = saved;
-    if (loadedPicks === null) reloadPicks();
-    // Picking a recipe twice answers the pick it already has, which is now
-    // the owner's if it was a suggestion.
-    else
-      setPicks((prev) =>
-        prev && prev.some((p) => p.id === pick.id)
-          ? prev.map((p) => (p.id === pick.id ? pick : p))
-          : prev && [...prev, pick],
-      );
+  function add(recipeId: number) {
+    setChosen(null);
+    void week.add(recipeId);
   }
 
-  async function suggest() {
-    setSuggesting(true);
-    let weekPicks: PlanPick[] | undefined;
-    await action.run(async () => {
-      weekPicks = await api.suggestDinners(week, toISODate(new Date()));
-    });
-    setSuggesting(false);
-    if (weekPicks) {
-      setPicks(weekPicks);
-      setShortOf(
-        suggestions
-          ? { shape: `${week}|${weekShape}`, nights: suggestions.open_nights }
-          : null,
-      );
-    }
-  }
-
-  function turnDown(pick: PlanPick) {
-    setShortOf(null);
-    const before = loadedPicks;
-    setPicks((prev) => prev && prev.filter((p) => p.id !== pick.id));
-    void action.run(
-      async () =>
-        setPicks(await api.turnDownPick(pick.id, toISODate(new Date()))),
-      () => setPicks(before),
-    );
-  }
-
-  function remove(pick: PlanPick) {
-    const before = loadedPicks;
-    setPicks((prev) => prev && prev.filter((p) => p.id !== pick.id));
-    void action.run(
-      () => api.removePick(pick.id),
-      () => setPicks(before),
-    );
-  }
+  // The last suggestion put on the plan takes its card, and the button just
+  // pressed, with it; the focus goes on to what follows.
+  const toggle = useRef<HTMLButtonElement>(null);
+  const had = useRef(false);
+  const has = Boolean(suggestion);
+  useEffect(() => {
+    if (had.current && !has && document.activeElement === document.body) toggle.current?.focus();
+    had.current = has;
+  }, [has]);
 
   return (
-    <aside className="picks-panel" aria-label="Picks">
+    <aside aria-label="Picks" className="flex flex-col">
       <RecipeSearchBox
         search={search}
         onChange={setSearch}
@@ -301,139 +201,151 @@ export function PicksPanel({
         onChooseRecipe={add}
         inputRef={searchRef}
         quietFocus={searchRef !== undefined}
-        placeholder="Search recipes…"
+        placeholder="Find a recipe to add"
       />
-
-      {action.error && (
-        <p className="picks-error" role="alert">
-          {action.error}
-        </p>
+      {week.actionError && (
+        <Alert variant="destructive" className="mt-2 max-w-none">
+          {week.actionError}
+        </Alert>
       )}
 
       {!isEmpty(applied) && found && (
         <>
-          <ul className="pick-list" aria-label="Search results">
+          <ul className={cn(PLAIN_LIST, "mt-2 flex flex-col gap-1")} aria-label="Search results">
             {found.items.map((r) => (
-              <li key={r.id} className="pick-row" {...dragRow(r)}>
-                <button
-                  type="button"
-                  className="pick-choose"
-                  aria-pressed={choosing(r)}
-                  onClick={() => press(r)}
-                >
-                  <PickFace recipe={r} />
-                </button>
-                {picked.has(r.id) ? (
-                  <span
-                    className="pick-mark"
-                    role="img"
-                    aria-label="In this week's picks"
-                    title="In this week's picks"
-                  >
-                    ✓
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="pick-act"
-                    aria-label={`Add ${r.title} to picks`}
-                    onClick={() => add(r.id)}
-                  >
-                    +
-                  </button>
-                )}
-              </li>
+              <PickRow
+                key={r.id}
+                recipe={r}
+                pressed={isPlacing(r)}
+                onPress={() => press(r)}
+                onDrag={onDrag}
+                action={
+                  picked.has(r.id) ? (
+                    <span
+                      className="grid size-(--control-height) shrink-0 place-items-center text-success-text"
+                      role="img"
+                      aria-label="In this week's picks"
+                      title="In this week's picks"
+                    >
+                      <Check className="size-4" />
+                    </span>
+                  ) : (
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className={ROW_ACTION}
+                      aria-label={`Add ${r.title} to picks`}
+                      onClick={() => add(r.id)}
+                    >
+                      <Plus aria-hidden="true" />
+                    </Button>
+                  )
+                }
+              />
             ))}
           </ul>
           {found.items.length === 0 && (
-            <p className="picks-note">No recipes found.</p>
+            <p className={cn(DETAIL, "mt-2")}>No recipes found.</p>
           )}
         </>
       )}
       {!isEmpty(applied) && searchError && (
-        <p className="picks-note">
-          Could not search your recipes. {searchError}
-        </p>
+        <p className={cn(DETAIL, "mt-2")}>Could not search your recipes. {searchError}</p>
       )}
 
-      <h2 className="picks-heading" id={headingId}>
-        This week's picks
-      </h2>
-      {label && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="picks-suggest"
-          disabled={suggesting || suggestions?.open_nights === 0}
-          onClick={suggest}
-        >
-          {suggesting ? "Suggesting…" : label}
-        </Button>
-      )}
-      {/* Always there, so a pick added to an empty week lands in the list a
-          reader already found rather than one that appears around it. */}
-      <ul className="pick-list" aria-labelledby={headingId}>
-        {picks.map((p) => {
-          const days = placedDays(p.recipe.id, meals);
-          return (
-            <li
-              key={p.id}
-              className={`pick-row${days.length > 0 ? " placed" : ""}`}
-              {...dragRow(p.recipe)}
-            >
-              <button
-                type="button"
-                className="pick-choose"
-                aria-pressed={choosing(p.recipe)}
-                onClick={() => press(p.recipe)}
-              >
-                <PickFace
-                  recipe={p.recipe}
-                  days={days}
-                  // Once placed, the choice is made: the plan shows its cost.
-                  note={
-                    p.suggested && days.length === 0
-                      ? suggestions?.notes[p.id]
-                      : undefined
-                  }
-                />
-              </button>
-              <button
-                type="button"
-                className="pick-act"
-                aria-label={
-                  p.suggested && days.length === 0
-                    ? `Not this week: ${p.recipe.title}`
-                    : `Remove ${p.recipe.title} from picks`
+      {suggestion && <div className="mt-5">{suggestion}</div>}
+
+      <div
+        className={cn(
+          "mt-4 flex flex-col",
+          suggestion && "border-0 border-t border-solid border-border pt-3",
+        )}
+      >
+        <h2 className="m-0 font-sans text-sm font-medium tracking-normal">
+          <button
+            ref={toggle}
+            type="button"
+            aria-expanded={open}
+            aria-controls={listId}
+            onClick={() => setChosen(!open)}
+            className={cn(
+              "flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-md",
+              "text-left text-foreground outline-ring focus-visible:outline-2",
+              "pointer-coarse:text-base",
+            )}
+          >
+            {picksLabel(rows.length, planned)}
+            <ChevronDown
+              aria-hidden="true"
+              className={cn("size-4 shrink-0 text-muted-foreground", open && "rotate-180")}
+            />
+          </button>
+        </h2>
+        <div id={listId} hidden={!open}>
+          <ul className={cn(PLAIN_LIST, "flex flex-col gap-1")} aria-label="This week's picks">
+            {rows.map(({ pick, days }) => (
+              <PickRow
+                key={pick.id}
+                recipe={pick.recipe}
+                days={days}
+                pressed={isPlacing(pick.recipe)}
+                onPress={() => press(pick.recipe)}
+                onDrag={onDrag}
+                action={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className={ROW_ACTION}
+                    aria-label={`Remove ${pick.recipe.title} from picks`}
+                    onClick={() => week.remove(pick)}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
                 }
-                title={
-                  p.suggested && days.length === 0 ? "Not this week" : undefined
-                }
-                onClick={() => (p.suggested ? turnDown(p) : remove(p))}
-              >
-                ✕
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {short && (
-        <p className="picks-note">
-          Only {openSuggestions} {openSuggestions === 1 ? "dinner" : "dinners"}{" "}
-          to suggest. Mark more recipes for Dinner to fill the rest.
-        </p>
-      )}
-      {loadedPicks !== null && picks.length === 0 && (
-        <p className="picks-note">
-          Search for a recipe and press + to pick it for this week, then press
-          it to place it.
-        </p>
-      )}
-      {picksError && (
-        <p className="picks-note">
-          Could not load this week's picks. {picksError}
-        </p>
-      )}
+              />
+            ))}
+          </ul>
+          {picks !== null && rows.length === 0 && (
+            <p className={DETAIL}>
+              Find a recipe and press + to pick it for this week, then press it to place it.
+            </p>
+          )}
+        </div>
+        {week.error && (
+          <p className={DETAIL}>Could not load this week's picks. {week.error}</p>
+        )}
+        <SuggestButton week={week} open={rows.length > planned} />
+        {week.short && (
+          <p className={cn(DETAIL, "mt-1")}>
+            Only {waiting.length} {waiting.length === 1 ? "dinner" : "dinners"} to suggest. Mark
+            more recipes for Dinner to fill the rest.
+          </p>
+        )}
+      </div>
     </aside>
+  );
+}
+
+/** Suggests the week's dinners, or says why there is nothing to suggest. */
+function SuggestButton({ week, open }: { week: WeekPicks; open: boolean }) {
+  if (!week.offered) return null;
+  if (week.toFill === 0) {
+    return (
+      <p className={cn(DETAIL, "mt-1")}>
+        {open ? "Your picks cover the open nights" : "Every night has a dinner"}
+      </p>
+    );
+  }
+  const again = week.waiting.length > 0;
+  return (
+    <Button
+      variant={again ? "ghost" : "secondary"}
+      className={cn("mt-1", again && "justify-start px-0 [--button-ink:var(--primary-text)]")}
+      aria-disabled={week.suggesting || week.turning}
+      onClick={() => void week.suggest()}
+    >
+      {again && <RefreshCw aria-hidden="true" />}
+      {week.suggesting ? "Suggesting…" : again ? "Suggest a different week" : "Suggest dinners"}
+    </Button>
   );
 }

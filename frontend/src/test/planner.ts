@@ -23,17 +23,20 @@ export function onWednesday() {
     // setTimeout stopped running.
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(NOW);
+    // All four meals, as most of these tests plan more than dinners.
+    localStorage.setItem("plan-view", "all");
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    localStorage.removeItem("plan-view");
   });
 }
 
-/** The cell for one meal on one day, counted the way the grid lays them out. */
+/** The cell for one meal on one day of the week, Monday being 0. */
 export function cell(meal: Meal, dayIndex: number): HTMLElement {
-  const cells = document.querySelectorAll<HTMLElement>(".plan-cell");
-  return cells[MEAL_ORDER.indexOf(meal) * 7 + dayIndex];
+  const cells = document.querySelectorAll<HTMLElement>(`[data-cell$="|${meal}"]`);
+  return cells[dayIndex];
 }
 
 /** The days the week was last loaded for, as the request asked for them. */
