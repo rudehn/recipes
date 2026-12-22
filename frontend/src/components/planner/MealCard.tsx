@@ -108,9 +108,10 @@ export function MealCard({
         </p>
         <LabelPills labels={meal.labels} />
       </div>
-      {/* A mouse's button is narrower, for "Serves 12" beside it in a narrow column. */}
-      <div className="flex items-center pr-0.5 pb-0.5 pl-2.5 pointer-fine:[&_button]:w-7">
-        <p className={cn(DETAIL, "flex min-w-0 flex-1 items-center gap-1")}>
+      {/* A mouse's button is narrower, for "Serves 12" beside it in a narrow
+          column; where even that is too narrow, the button goes under it. */}
+      <div className="flex flex-wrap items-center justify-end pr-0.5 pb-0.5 pl-2.5 pointer-fine:[&_button]:w-7">
+        <p className={cn(DETAIL, "flex min-w-fit flex-1 items-center gap-1")}>
           <Serves meal={meal} />
         </p>
         {menu}

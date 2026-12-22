@@ -1,6 +1,6 @@
 import { Button, Popover } from "@rudehn/ui";
 import { Ellipsis } from "lucide-react";
-import { forwardRef, useRef, useState, type ComponentProps } from "react";
+import { forwardRef, useEffect, useRef, useState, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 
 import type { EntryCost, PlannedMeal } from "../../api";
@@ -44,6 +44,22 @@ export function MealMenu({
   const [open, setOpen] = useState(false);
   const [holding, setHolding] = useState(false);
   const handle = useRef<MealControlsHandle>(null);
+  const popup = useRef<HTMLDivElement>(null);
+
+  // The keyboard's way off the controls, held the same way: focus that leaves
+  // them is brought back, to where it left from.
+  useEffect(() => {
+    if (!open || !holding) return;
+    function onFocusIn(event: FocusEvent) {
+      const inside = popup.current;
+      if (!inside || inside.contains(event.target as Node)) return;
+      const from = event.relatedTarget as HTMLElement | null;
+      (from && inside.contains(from) ? from : inside).focus();
+    }
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, [open, holding]);
+
   return (
     <>
       {/* Takes the press that closes the controls while they have something to
@@ -62,6 +78,7 @@ export function MealMenu({
           document.body,
         )}
       <Popover
+        ref={popup}
         title={`${formatWeekday(fromISODate(meal.plan_date))} ${meal.meal}`}
         align="end"
         className="max-h-(--available-height) w-88 max-w-[calc(100vw-1rem)] overflow-y-auto font-sans tracking-normal"

@@ -4,7 +4,7 @@
  * come late. Nothing the owner chose is lost, and nothing is done twice.
  */
 
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { HttpError, mockBackend, type MockRequest } from "../test/backend";
@@ -127,6 +127,23 @@ describe("a meal's controls, closed by something else", () => {
     await waitFor(() => expect(backdrop()).toBeNull());
   });
 
+  it("keep the focus in them while a question waits, so the keyboard cannot leave either", async () => {
+    const backend = mockBackend({
+      "GET /api/labels": [{ ...kids, meals: 0 }],
+      "GET /api/meal-plan": [repeated],
+    });
+    const { user } = renderApp("/plan");
+    const controls = await openControls(user);
+    const kidsChoice = within(controls).getByRole("button", { name: "Kids" });
+    await user.click(kidsChoice);
+    act(() => screen.getByRole("button", { name: "Next week" }).focus());
+    await user.keyboard("{Enter}");
+
+    expect(controls).toContainElement(document.activeElement as HTMLElement);
+    expect(screen.getByText("Jul 27 - Aug 2")).toBeVisible();
+    expect(backend.requestsTo("GET /api/meal-plan")).toHaveLength(1);
+  });
+
   it("wait for a label being made, and put it on the meal", async () => {
     const guests = { id: 9, name: "Guests" };
     const making = held(guests);
@@ -240,6 +257,27 @@ describe("suggesting", () => {
     suggested.release();
     expect(await screen.findByRole("link", { name: "Soup" })).toBeVisible();
     expect(backend.requestsTo("POST /api/meal-plan/suggestions")).toHaveLength(1);
+  });
+
+  it("leaves the next week free to suggest while this week's is still asked", async () => {
+    const first = held([pick(soup)]);
+    const backend = mockBackend({
+      "GET /api/meal-plan": [],
+      "GET /api/meal-plan/picks": [],
+      "GET /api/meal-plan/suggestions": SUGGESTIONS,
+      "POST /api/meal-plan/suggestions": (req: MockRequest) =>
+        (req.body as { week_start: string }).week_start === "2026-07-27"
+          ? first.answer
+          : [pick(taco)],
+    });
+    const { user } = renderApp("/plan");
+    await user.click(await screen.findByRole("button", { name: "Suggest dinners" }));
+    await user.click(screen.getByRole("button", { name: "Next week" }));
+    await user.click(await screen.findByRole("button", { name: "Suggest dinners" }));
+
+    expect(await screen.findByRole("link", { name: "Taco" })).toBeVisible();
+    expect(backend.requestsTo("POST /api/meal-plan/suggestions")).toHaveLength(2);
+    first.release();
   });
 
   it("lets go of a suggestion being placed once a different week replaces it", async () => {

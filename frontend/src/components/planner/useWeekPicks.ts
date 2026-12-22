@@ -74,11 +74,27 @@ export function useWeekPicks(
   );
 
   const action = useAction();
-  const [suggesting, setSuggesting] = useState(false);
   // Suggesting and turning down both answer with the week's picks, so only one
-  // is out at a time. The ref is what a second press in the same moment reads.
-  const choosing = useRef(false);
-  const [turning, setTurning] = useState(false);
+  // is out at a time for a week; another week has its own. The ref is what a
+  // second press in the same moment reads, and the state the same, for drawing.
+  const choosing = useRef(new Map<string, "suggest" | "turn">());
+  const [chosen, setChosen] = useState<ReadonlyMap<string, "suggest" | "turn">>(new Map());
+  /** Starts choosing for this week, unless it already is. */
+  function start(kind: "suggest" | "turn") {
+    if (choosing.current.has(week)) return false;
+    choosing.current = new Map(choosing.current).set(week, kind);
+    setChosen(choosing.current);
+    return true;
+  }
+  /** Ends choosing for the week it was started for, which may no longer be shown. */
+  function end(forWeek: string) {
+    const next = new Map(choosing.current);
+    next.delete(forWeek);
+    choosing.current = next;
+    setChosen(next);
+  }
+  const suggesting = chosen.get(week) === "suggest";
+  const turning = chosen.get(week) === "turn";
 
   // The nights the last suggestion was asked to fill, to say so when the box
   // had too few dinners for them. Only after a suggestion, never on load, and
@@ -106,32 +122,28 @@ export function useWeekPicks(
   }
 
   async function suggest() {
-    if (choosing.current) return;
-    choosing.current = true;
-    setSuggesting(true);
-    let chosen: PlanPick[] | undefined;
+    if (!start("suggest")) return;
+    const asked = week;
+    let answer: PlanPick[] | undefined;
     await action.run(async () => {
-      chosen = await api.suggestDinners(week, today);
+      answer = await api.suggestDinners(week, today);
     });
-    choosing.current = false;
-    setSuggesting(false);
-    if (!chosen) return;
-    setPicks(chosen);
+    end(asked);
+    if (!answer) return;
+    setPicks(answer);
     setShortOf(suggestions ? { shape, nights: suggestions.open_nights } : null);
   }
 
   async function turnDown(pick: PlanPick) {
-    if (choosing.current) return;
-    choosing.current = true;
-    setTurning(true);
+    if (!start("turn")) return;
+    const asked = week;
     setShortOf(null);
     const before = picks ?? [];
     await action.run(async () => {
       const after = await api.turnDownPick(pick.id, today);
       setPicks((now) => replacePick(before, now ?? [], after, pick.id));
     });
-    choosing.current = false;
-    setTurning(false);
+    end(asked);
   }
 
   function remove(pick: PlanPick) {
