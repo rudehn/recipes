@@ -1,6 +1,7 @@
 # 5. A grocery mark is one of two things, and only for a trip
 
 Accepted, September 2026.
+Superseded in part by ADR 15: a mark belongs to the days of the list it was made on, not to a trip.
 The tick was later dropped, leaving `have` as the only mark: see ADR 14.
 
 ## Context
