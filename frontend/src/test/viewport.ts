@@ -25,6 +25,9 @@ let width = 0;
 let registered: Registered[] = [];
 
 function matches(query: string): boolean {
+  // What a device is set to rather than how wide its window is: left at its
+  // defaults, which is a light theme and motion as usual.
+  if (query.startsWith("(prefers-")) return false;
   const limit = MAX_WIDTH.exec(query);
   if (!limit) {
     throw new Error(
