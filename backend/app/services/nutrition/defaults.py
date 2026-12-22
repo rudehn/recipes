@@ -115,6 +115,8 @@ DEFAULTS: dict[str, Default] = {
     "cooking-oil": Default(172370),
     "canola-oil": Default(172336),
     "olive-oil": Default(171413),
+    # Light in taste, not in anything counted here.
+    "light-olive-oil": Default(171413),
     "coconut-oil": Default(171412),
     "sesame-oil": Default(171016),
     "avocado-oil": Default(173573),
@@ -128,9 +130,10 @@ DEFAULTS: dict[str, Default] = {
     "whole-milk": Default(171265),
     "skim-milk": Default(169868),
     "buttermilk": Default(170874),
-    "heavy-cream": Default(170859),
-    "heavy-whipping-cream": Default(170859),
-    "whipping-cream": Default(170859),
+    # As it pours: USDA's first cup is of cream already whipped, half the weight.
+    "heavy-cream": Default(170859, grams_per_cup=238.0),
+    "heavy-whipping-cream": Default(170859, grams_per_cup=238.0),
+    "whipping-cream": Default(170859, grams_per_cup=238.0),
     "half-and-half": Default(171255),
     "sour-cream": Default(171257),
     "cream-cheese": Default(173418),
@@ -158,6 +161,7 @@ DEFAULTS: dict[str, Default] = {
     "cotija": Default(170898),
     "cotija-cheese": Default(170898),
     "mexican-cheese": Default(171288),
+    "mexican-cheese-blend": Default(171288),
     "reduced-fat-mexican-cheese": Default(172216),
     # Salt, pepper and dried spices. Ground spices by their full name: see
     # HARMLESS_WORDS for why "ground" is not skipped over. Many recipes write
@@ -167,6 +171,7 @@ DEFAULTS: dict[str, Default] = {
     "salt": Default(173468),
     "table-salt": Default(173468),
     "sea-salt": Default(173468),
+    "fine-sea-salt": Default(173468),
     "kosher-salt": Default(173468, grams_per_cup=240.0),
     "black-pepper": Default(170931),
     "ground-black-pepper": Default(170931),
@@ -246,6 +251,7 @@ DEFAULTS: dict[str, Default] = {
     # Vegetables
     "onion": Default(170000),
     "white-onion": Default(170000),
+    "sweet-onion": Default(170008),
     "green-onion": Default(170005, piece="medium"),
     "scallion": Default(170005, piece="medium"),
     "shallot": Default(170499),
@@ -294,7 +300,8 @@ DEFAULTS: dict[str, Default] = {
     "frozen-corn": Default(168398),
     "pea": Default(170419),
     "frozen-pea": Default(170016),
-    "frozen-mixed-vegetable": Default(170471),
+    # USDA weighed only the 10 oz box, 284 g, which holds about two cups.
+    "frozen-mixed-vegetable": Default(170471, grams_per_cup=142.0),
     "green-bean": Default(169961),
     "asparagus": Default(168389),
     "eggplant": Default(169228),
@@ -370,6 +377,8 @@ DEFAULTS: dict[str, Default] = {
     "macaroni": Default(169736),
     "elbow-macaroni": Default(169736),
     "fettuccine": Default(169736),
+    "fettuccine-noodle": Default(169736),
+    "dried-fettuccine-noodle": Default(169736),
     "linguine": Default(169736),
     "rotini": Default(169736),
     "lasagna-noodle": Default(169736),
@@ -383,15 +392,18 @@ DEFAULTS: dict[str, Default] = {
     "barley": Default(170284),
     "breadcrumb": Default(174928),
     "bread-crumb": Default(174928),
+    "white-bread": Default(174924),
     # Panko is the same bread at half the weight a cup.
     "panko": Default(174928, grams_per_cup=60.0),
     "panko-breadcrumb": Default(174928, grams_per_cup=60.0),
     "flour-tortilla": Default(175037, piece="tortilla"),
     "tortilla": Default(175037, piece="tortilla"),
     "corn-tortilla": Default(175036, piece="tortilla"),
+    "tortilla-chip": Default(167558),
     # Beans, canned as most recipes buy them. Dried beans say "dried", which
     # is not a harmless word, so they reach no entry and are asked about.
     "black-bean": Default(175188),
+    "canned-black-bean": Default(175188),
     "chickpea": Default(175206),
     "garbanzo-bean": Default(175206),
     "kidney-bean": Default(175195),
@@ -406,6 +418,7 @@ DEFAULTS: dict[str, Default] = {
     "cashew": Default(170162),
     "pine-nut": Default(170591),
     "sesame-seed": Default(170150),
+    "poppy-seed": Default(171330),
     "flaxseed": Default(169414),
     # USDA weighs its cup whole; ground is 7 g a tablespoon.
     "ground-flaxseed": Default(169414, grams_per_cup=112.0),
@@ -442,9 +455,10 @@ DEFAULTS: dict[str, Default] = {
     "light-mayonnaise": Default(173594),
     "light-mayo": Default(173594),
     "salsa": Default(174524),
-    "marinara": Default(171192),
-    "marinara-sauce": Default(171192),
-    "pasta-sauce": Default(171192),
+    # USDA weighed a serving of half a cup, 132 g, and no whole one.
+    "marinara": Default(171192, grams_per_cup=264.0),
+    "marinara-sauce": Default(171192, grams_per_cup=264.0),
+    "pasta-sauce": Default(171192, grams_per_cup=264.0),
     "vinegar": Default(172237),
     "white-vinegar": Default(172237),
     "apple-cider-vinegar": Default(173469),
@@ -452,6 +466,7 @@ DEFAULTS: dict[str, Default] = {
     "balsamic-vinegar": Default(172241),
     "red-wine-vinegar": Default(172240),
     "red-wine": Default(173190),
+    "dry-red-wine": Default(173190),
     "white-wine": Default(174837),
     "dry-white-wine": Default(174837),
 }

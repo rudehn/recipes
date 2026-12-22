@@ -64,6 +64,17 @@ def weigh(name: str, quantity: float | None, unit: str | None) -> float | None:
         ("salt", 1, "pinch", 0.375),
         # Kosher salt is table salt's nutrition at two thirds of its weight.
         ("kosher salt", 1, "tsp", 5.0),
+        # Cream is measured as it pours, even when it is whipped afterwards,
+        # though USDA lists the whipped cup, half the weight, first.
+        ("heavy cream", 1, "cup", 238.0),
+        ("heavy whipping cream (warm)", 0.75, "cup", 178.5),
+        ("heavy cream, whipped", 1, "cup", 238.0),
+        ("whipping cream", 2, "tbsp", 29.75),
+        # USDA weighed half a cup of marinara and a box of frozen vegetables,
+        # and a cup of neither.
+        ("marinara sauce (divided)", 3, "cups", 792),
+        ("pasta sauce", 0.5, "cup", 132),
+        ("frozen mixed vegetables (peas, carrots, and corn)", 1.5, "cups", 213),
         # USDA's cup of flaxseed is whole seeds; ground is 7 g a tablespoon.
         ("ground flaxseed", 0.5, "cup", 56),
     ],
@@ -149,6 +160,19 @@ def test_an_amount_that_cannot_be_weighed_is_not_guessed(name, quantity, unit):
         ("shredded coconut", 168586),
         ("hot paprika", 171329),
         ("hot sauce", 174527),
+        # Everyday names the walk cannot reach on its own.
+        ("fine sea salt", 173468),
+        ("dried fettuccine noodles", 169736),
+        ("fettuccine noodles", 169736),
+        ("white bread (crusts removed)", 174924),
+        ("light olive oil (to saute)", 171413),
+        ("extra light olive oil", 171413),
+        ("canned black beans (drained and rinsed)", 175188),
+        ("tortilla chips", 167558),
+        ("poppy seeds", 171330),
+        ("shredded Mexican cheese blend", 171288),
+        ("dry red wine (such as Merlot)", 173190),
+        ("sweet onion (large, diced)", 170008),
         # Plurals the key misread, so their entries were never reached.
         ("bay leaves", 170917),
     ],

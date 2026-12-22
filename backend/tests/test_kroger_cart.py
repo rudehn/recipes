@@ -434,6 +434,20 @@ async def test_a_countable_ingredient_is_not_multiplied_by_default(client, fake)
     assert fake.carts[0]["items"][0]["quantity"] == 1
 
 
+async def test_cloves_merged_into_garlic_are_not_ordered_as_bulbs(client, fake):
+    """The merge takes "clove" out of the ingredient's name, and with it went
+    the only sign that a count of it is not a count of bulbs."""
+    await seed(["garlic cloves", "garlic"], quantity=3, unit=None)
+    merged = await client.post(
+        "/api/ingredients/merges", json={"from_key": "garlic-clove", "to_key": "garlic"}
+    )
+    assert merged.status_code == 204, merged.text
+
+    await send(client)
+
+    assert [line["quantity"] for line in fake.carts[0]["items"]] == [1]
+
+
 async def test_an_ingredient_counted_in_the_shops_own_pieces_is_multiplied(client, fake):
     """Eggs are the exception that proves it: a recipe's egg and Kroger's
     "12 ct" count the same thing, so twenty of them is two cartons."""
