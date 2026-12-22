@@ -5,9 +5,15 @@ import { sendFailure } from "./sendFailure";
 
 describe("sendFailure", () => {
   it.each([409, 502, 422])("is definite on a %i: the server answered and nothing was sent", (status) => {
-    const failure = sendFailure(new ApiError(status, "Could not reach Kroger"), "again");
+    const failure = sendFailure(new ApiError(status, "Could not reach Kroger", true), "again");
     expect(failure.definite).toBe(true);
     expect(failure.message).toBe("Could not reach Kroger. Nothing was sent to your Kroger cart.");
+  });
+
+  it("is not definite on a 502 that is not the API's own, such as a proxy's", () => {
+    const failure = sendFailure(new ApiError(502, "Bad Gateway"), "again");
+    expect(failure.definite).toBe(false);
+    expect(failure.message).not.toMatch(/nothing was sent/i);
   });
 
   it("is not definite when the connection to our own server dropped", () => {

@@ -168,7 +168,7 @@ function StillToGet({ names, sent }: TonightGroceries) {
         </p>
       ))}
       <p className="m-0 text-xs text-muted-foreground">
-        {names.length > 0 && "From the grocery list: lines for this recipe not marked Have it. "}
+        {names.length > 0 && "From the grocery list. "}
         {openList}
       </p>
     </div>

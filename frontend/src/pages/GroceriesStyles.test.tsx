@@ -227,6 +227,71 @@ describe("the Groceries page", () => {
     expect(product).toHaveClass("after:-inset-y-3.5");
   });
 
+  it("on a phone leaves the review to the fixed bar and keeps the way of collecting", async () => {
+    setViewportWidth(390);
+    backend();
+    renderApp(WEEK);
+    await screen.findByRole("button", { name: /^Review and send \d+$/ });
+
+    const card = screen.getByRole("complementary", { name: "About this shop" });
+    expect(within(card).queryByRole("button", { name: "Review and send to cart" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Pickup" })).toBeInTheDocument();
+  });
+
+  it("separates the folded bands with a hairline that shows against their fill", async () => {
+    backend({
+      "GET /api/grocery-list": groceryList({
+        items: [...lines, sentItem({ key: "rice", name: "rice", price: itemPrice({ aisle: "AISLE 4" }) })],
+      }),
+    });
+    renderApp(WEEK);
+
+    const sent = (await screen.findByRole("button", { name: "Sent to Kroger (1)" })).closest("section")!;
+    const haveItBand = screen.getByRole("button", { name: "Have it (1)" }).closest("section")!;
+
+    expect(sent.nextElementSibling).toBe(haveItBand);
+    expect(haveItBand).toHaveClass("border-t", "border-border");
+  });
+
+  describe("the review's rows", () => {
+    async function review(width: number) {
+      setViewportWidth(width);
+      backend({
+        "GET /api/cart/preview": cartPlan({ lines: [cartLine({ key: "flour", name: "flour" })] }),
+      });
+      const { user } = renderApp(WEEK);
+      await user.click(await screen.findByRole("button", { name: "Review and send to cart" }));
+      const dialog = await screen.findByRole("dialog");
+      return { user, dialog, row: (await within(dialog).findByText("flour")).closest("li")! };
+    }
+
+    it("puts the name and its amount first on a phone, Leave out beside it, then the product, then the stepper", async () => {
+      const { row } = await review(1280);
+      const name = within(row).getByText("flour").parentElement!;
+      const out = within(row).getByRole("button", { name: "Leave out flour" });
+      const product = within(row).getByText(/All Purpose Flour/).closest("span.flex")!;
+      const stepper = row.firstElementChild!;
+
+      expect(row).toHaveClass("phone:grid-cols-[minmax(0,1fr)_auto]");
+      expect(name).toHaveClass("phone:order-1");
+      expect(out).toHaveClass("phone:order-2");
+      expect(product).toHaveClass("phone:order-3", "phone:col-span-2");
+      expect(stepper).toHaveClass("phone:order-4", "phone:col-span-2");
+    });
+
+    it("leaves no empty stepper gap in a left-out row on a phone, and keeps the columns on a wide screen", async () => {
+      const { user, row } = await review(1280);
+      await user.click(within(row).getByRole("button", { name: "Leave out flour" }));
+
+      const stepperCell = row.firstElementChild!;
+      expect(stepperCell).toBeEmptyDOMElement();
+      expect(stepperCell).toHaveClass("phone:hidden");
+      // Still a cell of the grid on a wide screen, so the name does not move.
+      expect(stepperCell).not.toHaveClass("hidden");
+      expect(row).toHaveClass("grid-cols-[--spacing(32)_minmax(0,1fr)_minmax(0,1.2fr)_auto]");
+    });
+  });
+
   it("has one primary button", async () => {
     backend();
     renderApp(WEEK);

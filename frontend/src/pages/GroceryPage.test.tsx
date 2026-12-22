@@ -397,7 +397,7 @@ describe("GroceryPage", () => {
     // The amount is the point: it is what the decision to buy more rests on.
     expect(rice).toHaveTextContent("rice 3 cups");
     expect(rice).toHaveTextContent("for Biryani");
-    // Not something to mark - there is no trip for it.
+    // Not something to mark - there is no sent or have-it state for it.
     expect(screen.queryByRole("button", { name: "Have it: rice" })).not.toBeInTheDocument();
 
     await user.click(within(card).getByRole("button", { name: "Hide them" }));

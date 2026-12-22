@@ -998,6 +998,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     detail: string,
+    /** The reason came from the API's own JSON `detail`, so it was our server that answered. */
+    readonly detailed = false,
   ) {
     super(detail);
     this.name = "ApiError";
@@ -1019,17 +1021,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!resp.ok) {
     let detail = resp.statusText;
+    let detailed = false;
     try {
       // FastAPI puts the human-readable reason in `detail`; anything else on
       // the wire is not something we can show, so statusText stands.
       const body: unknown = await resp.json();
       if (body && typeof body === "object" && "detail" in body) {
-        if (typeof body.detail === "string") detail = body.detail;
+        if (typeof body.detail === "string") {
+          detail = body.detail;
+          detailed = true;
+        }
       }
     } catch {
       // keep statusText
     }
-    throw new ApiError(resp.status, detail);
+    throw new ApiError(resp.status, detail, detailed);
   }
   if (resp.status === 204) return undefined as T;
   // The server is the only source of these shapes, so the caller's `T` is the

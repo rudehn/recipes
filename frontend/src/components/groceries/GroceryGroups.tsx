@@ -79,7 +79,7 @@ function FoldedBand({
   const listId = useId();
   const Line = phone ? PhoneLine : WideLine;
   return (
-    <section className="border-0 border-t border-solid border-muted">
+    <section className="border-0 border-t border-solid border-border">
       <h2 className="m-0 font-sans text-sm font-semibold tracking-normal text-foreground">
         <button
           type="button"

@@ -1,5 +1,5 @@
 /**
- * The trip on its own: which week the list is, what is marked on it, and what
+ * The grocery list on its own: which week the list is, what is marked on it, and what
  * the server has not been told yet.
  */
 
@@ -26,7 +26,7 @@ const BASE = {
   "GET /api/grocery-list/cheaper": [],
 };
 
-const trip = (range: readonly [string, string] = A) =>
+const listHook = (range: readonly [string, string] = A) =>
   renderHook(([from, to]) => useGroceryList(from, to), { initialProps: range });
 
 describe("useGroceryList", () => {
@@ -40,7 +40,7 @@ describe("useGroceryList", () => {
         return groceryList({ items: [groceryItem({ name: start(req)! })] });
       },
     });
-    const { result, rerender } = trip(A);
+    const { result, rerender } = listHook(A);
     rerender(B);
     await waitFor(() => expect(result.current.list?.items[0].name).toBe(B[0]));
     await act(async () => answerA());
@@ -58,7 +58,7 @@ describe("useGroceryList", () => {
         return { pricing: null, lines: [{ key: "flour", price: itemPrice(), hand_picked: false, issue: null }] };
       },
     });
-    const { result, rerender } = trip(A);
+    const { result, rerender } = listHook(A);
     await waitFor(() => expect(result.current.list?.items[0].price).not.toBeNull());
     rerender(B);
     await waitFor(() => expect(result.current.list).not.toBeNull());
@@ -72,7 +72,7 @@ describe("useGroceryList", () => {
       ...BASE,
       "POST /api/grocery-list/mark": () => (up ? null : new HttpError(500, "Database is down")),
     });
-    const { result } = trip();
+    const { result } = listHook();
     await waitFor(() => expect(result.current.list).not.toBeNull());
 
     await act(() => result.current.mark(flour, "have"));
@@ -98,7 +98,7 @@ describe("useGroceryList", () => {
       ...BASE,
       "POST /api/grocery-list/mark": () => new Promise((go) => answers.push(() => go(null))),
     });
-    const { result } = trip();
+    const { result } = listHook();
     await waitFor(() => expect(result.current.list).not.toBeNull());
     act(() => void result.current.mark(flour, "have"));
     act(() => void result.current.mark(flour, "to_buy"));
@@ -123,7 +123,7 @@ describe("useGroceryList", () => {
         return null;
       },
     });
-    const { result } = trip();
+    const { result } = listHook();
     await waitFor(() => expect(result.current.list).not.toBeNull());
     await act(() => result.current.mark(flour, "have"));
     await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2));
@@ -136,7 +136,7 @@ describe("useGroceryList", () => {
 
   it("puts a staple out of stock to have it on the list", async () => {
     const backend = mockBackend({ ...BASE, "PUT /api/pantry/7": { id: 7, name: "salt", in_stock: false } });
-    const { result } = trip();
+    const { result } = listHook();
     await waitFor(() => expect(result.current.list).not.toBeNull());
     await act(() => result.current.needIt(salt));
     expect(backend.requestsTo("PUT /api/pantry/7")[0].body).toEqual({ in_stock: false });
@@ -151,7 +151,7 @@ describe("useGroceryList", () => {
         groceryList({ items: [groceryItem({ key: "flour", name: start(req)! })] }),
       "POST /api/grocery-list/mark": () => new Promise((go) => (land = () => go(null))),
     });
-    const { result, rerender } = trip(A);
+    const { result, rerender } = listHook(A);
     await waitFor(() => expect(result.current.list).not.toBeNull());
     act(() => void result.current.mark(flour, "have"));
     await waitFor(() => expect(backend.requestsTo("POST /api/grocery-list/mark")).toHaveLength(1));
@@ -172,7 +172,7 @@ describe("useGroceryList", () => {
       ...BASE,
       "POST /api/grocery-list/mark": () => (up ? null : new HttpError(500, "Down")),
     });
-    const { result } = trip();
+    const { result } = listHook();
     await waitFor(() => expect(result.current.list).not.toBeNull());
     await act(() => result.current.mark(flour, "have"));
 
@@ -194,7 +194,7 @@ describe("useGroceryList", () => {
       "POST /api/grocery-list/mark": () =>
         up ? new Promise((go) => held.push(() => go(null))) : new HttpError(500, "Down"),
     });
-    const { result } = trip();
+    const { result } = listHook();
     await waitFor(() => expect(result.current.list).not.toBeNull());
     await act(() => result.current.mark(flour, "have"));
     await act(() => result.current.mark(oats, "have"));
@@ -223,7 +223,7 @@ describe("useGroceryList", () => {
       ...BASE,
       "POST /api/grocery-list/mark": () => (up ? null : new HttpError(500, "Down")),
     });
-    const { result, rerender } = trip(A);
+    const { result, rerender } = listHook(A);
     await waitFor(() => expect(result.current.list).not.toBeNull());
     await act(() => result.current.mark(flour, "have"));
     rerender(B);
@@ -242,7 +242,7 @@ describe("useGroceryList", () => {
 
   it("does not lay a mark held for one week's list over the other's", async () => {
     mockBackend({ ...BASE, "POST /api/grocery-list/mark": new HttpError(500, "Down") });
-    const { result, rerender } = trip(A);
+    const { result, rerender } = listHook(A);
     await waitFor(() => expect(result.current.list).not.toBeNull());
     await act(() => result.current.mark(flour, "have"));
     expect(result.current.list?.items[0].status).toBe("have");
@@ -264,7 +264,7 @@ describe("useGroceryList", () => {
       "GET /api/grocery-list": groceryList({ items: [{ ...flour, status: "have" }, oats] }),
       "POST /api/grocery-list/mark": null,
     });
-    const { result } = trip();
+    const { result } = listHook();
     await waitFor(() => expect(result.current.list).not.toBeNull());
     expect([...result.current.folded]).toEqual(["flour"]);
 
@@ -288,7 +288,7 @@ describe("useGroceryList", () => {
       "GET /api/grocery-list": groceryList({ items: [chicken] }),
       "POST /api/cart/lines/received": { updated: 2 },
     });
-    const { result } = trip();
+    const { result } = listHook();
     await waitFor(() => expect(result.current.list).not.toBeNull());
 
     await act(() => result.current.receive(chicken, false));

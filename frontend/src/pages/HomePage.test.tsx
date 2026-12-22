@@ -246,7 +246,7 @@ describe("HomePage", () => {
       expect(within(tonight()).getByText("ground turkey · ginger")).toBeVisible();
       expect(
         within(tonight()).getByText(
-          /^From the grocery list: lines for this recipe not marked Have it\./,
+          /^From the grocery list\./,
         ),
       ).toBeVisible();
       expect(within(tonight()).getByRole("link", { name: "Open the list" })).toHaveAttribute(

@@ -117,6 +117,74 @@ describe("the id a send is stored under", () => {
   });
 });
 
+describe("a send whose answer was lost", () => {
+  const FLOUR_SENT = {
+    key: "flour",
+    name: "flour",
+    description: "Flour",
+    quantity: 1,
+    sent_at: "2026-07-29T16:05:00Z",
+  };
+
+  it("is a new send, with a new id, once the reload shows the first was stored", async () => {
+    let stored = false;
+    const backend = withCart({
+      "GET /api/cart/preview": () =>
+        stored
+          ? cartPlan({
+              lines: [cartLine({ key: "sugar", name: "sugar" })],
+              sent: [FLOUR_SENT],
+            })
+          : cartPlan({ lines: [cartLine({ key: "flour", name: "flour" })] }),
+      "POST /api/cart/add": () => {
+        if (!stored) {
+          stored = true;
+          throw new TypeError("Failed to fetch");
+        }
+        return cartResult();
+      },
+    });
+    const { user } = renderApp(WEEK);
+    const dialog = await openReview(user);
+
+    await user.click(await send(dialog));
+    await within(dialog).findByText("sugar");
+    await user.click(await send(dialog));
+
+    await waitFor(() => expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(2));
+    const [first, second] = backend.requestsTo("POST /api/cart/add").map((r) => body(r).send_id);
+    expect(second).not.toBe(first);
+    expect(second).toMatch(UUID);
+  });
+
+  it("keeps its id while the reload still cannot say whether it was stored", async () => {
+    let failing = true;
+    const backend = withCart({
+      "GET /api/cart/preview": () => {
+        if (failing && backend.requestsTo("GET /api/cart/preview").length > 1) {
+          throw new TypeError("Failed to fetch");
+        }
+        return cartPlan({ lines: [cartLine({ key: "flour", name: "flour" })] });
+      },
+      "POST /api/cart/add": () => {
+        if (failing) throw new TypeError("Failed to fetch");
+        return cartResult();
+      },
+    });
+    const { user } = renderApp(WEEK);
+    const dialog = await openReview(user);
+
+    await user.click(await send(dialog));
+    await within(dialog).findByText(/could not be confirmed/i);
+    failing = false;
+    await user.click(await within(dialog).findByRole("button", { name: /^Send/ }));
+
+    await waitFor(() => expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(2));
+    const [first, second] = backend.requestsTo("POST /api/cart/add").map((r) => body(r).send_id);
+    expect(second).toBe(first);
+  });
+});
+
 describe("a send that fails", () => {
   it.each([
     ["409", new HttpError(409, "No Kroger account is connected")],
@@ -160,6 +228,18 @@ describe("a send that fails", () => {
     });
     // And the shopper can still try again.
     expect(within(dialog).getByRole("button", { name: /^Send/ })).toBeEnabled();
+  });
+
+  it("on a 502 that is a proxy's own, with none of the API's words, does not say nothing was sent", async () => {
+    withCart({ "POST /api/cart/add": new HttpError(502) });
+    const { user } = renderApp(WEEK);
+    const dialog = await openReview(user);
+
+    await user.click(await send(dialog));
+
+    expect(await within(dialog).findByText(/could not be confirmed/i)).not.toHaveTextContent(
+      /nothing was sent/i,
+    );
   });
 
   it("on an answer that does not say what happened does not say nothing was sent either", async () => {
@@ -216,16 +296,57 @@ describe("what a send says it did", () => {
     expect(backend.requestsTo("GET /api/grocery-list/prices").length).toBeGreaterThan(before);
   });
 
-  it("says Kroger did not answer, and that the items are held out of the list until the shopper says", async () => {
-    withCart({ "POST /api/cart/add": cartResult({ outcome: "uncertain" }) });
-    const { user } = renderApp(WEEK);
+  describe("a send Kroger did not answer", () => {
+    function uncertainBackend() {
+      let asked = false;
+      return withCart({
+        "POST /api/cart/add": () => {
+          asked = true;
+          return cartResult({ outcome: "uncertain", send_id: "abc" });
+        },
+        "GET /api/cart/status": () =>
+          cartStatus({
+            connected: true,
+            connected_at: "2026-07-01T15:00:00Z",
+            uncertain: asked
+              ? [{ id: "abc", sent_at: "2026-07-29T17:00:00", names: ["Flour"] }]
+              : [],
+          }),
+        "POST /api/cart/sends/:id/arrived": () => {
+          asked = false;
+          return { id: "abc", state: "sent" };
+        },
+      });
+    }
 
-    await user.click(await send(await openReview(user)));
+    it("is asked about once, in an alert that has the way to the cart and the focus", async () => {
+      uncertainBackend();
+      const { user } = renderApp(WEEK);
 
-    const said = await screen.findByText(/Kroger did not answer, so these items may or may not be in your cart/);
-    expect(said.closest('[role="alert"]')).not.toBeNull();
-    expect(screen.queryByText(/item added to your Kroger cart/)).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open your cart" })).toBeInTheDocument();
+      await user.click(await send(await openReview(user)));
+
+      const question = await screen.findByText(/Kroger did not answer when 1 item was sent/);
+      const region = question.closest('[role="alert"]') as HTMLElement;
+      expect(region).not.toBeNull();
+      expect(within(region).getByRole("link", { name: "Open your cart" })).toBeInTheDocument();
+      await waitFor(() => expect(region).toHaveFocus());
+      // Not said a second time by an outcome of its own.
+      expect(screen.queryByText(/may or may not be in your cart/)).not.toBeInTheDocument();
+      expect(screen.queryAllByRole("button", { name: "Done" })).toHaveLength(0);
+    });
+
+    it("leaves nothing of it once the shopper has answered", async () => {
+      uncertainBackend();
+      const { user } = renderApp(WEEK);
+      await user.click(await send(await openReview(user)));
+
+      await user.click(await screen.findByRole("button", { name: "They arrived" }));
+
+      await waitFor(() =>
+        expect(screen.queryByText(/Kroger did not answer/)).not.toBeInTheDocument(),
+      );
+      expect(screen.queryByRole("link", { name: "Open your cart" })).not.toBeInTheDocument();
+    });
   });
 
   it("names what earlier sends already cover, in one line, when nothing went", async () => {

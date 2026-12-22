@@ -31,6 +31,7 @@ export function EstimateCard({
   modality,
   onModality,
   onReview,
+  reviewBar = false,
 }: {
   pricing: GroceryPricing | null;
   /** The prices are on their way. */
@@ -43,6 +44,8 @@ export function EstimateCard({
   modality: Modality;
   onModality: (modality: Modality) => void;
   onReview: () => void;
+  /** The fixed review bar is on screen, so the card does not say the same button again. */
+  reviewBar?: boolean;
 }) {
   const headingId = useId();
   // Nothing priced, or nothing left to pay for, is not a total of nothing.
@@ -62,10 +65,12 @@ export function EstimateCard({
     send = (
       <>
         <CollectBy value={modality} onChange={onModality} />
-        <Button variant="primary" className="w-full" onClick={onReview}>
-          <ShoppingCart aria-hidden="true" />
-          Review and send to cart
-        </Button>
+        {!reviewBar && (
+          <Button variant="primary" className="w-full" onClick={onReview}>
+            <ShoppingCart aria-hidden="true" />
+            Review and send to cart
+          </Button>
+        )}
         <p className={DETAIL}>
           {sentAt && <>Last sent {dayName(toISODate(new Date(sentAt)))}. </>}
           Kroger&rsquo;s cart can&rsquo;t be read back, so the review shows everything that will be

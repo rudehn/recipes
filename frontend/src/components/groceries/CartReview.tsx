@@ -1,12 +1,13 @@
 import { Alert, Button, Checkbox, Dialog, cn } from "@rudehn/ui";
 import { ChevronDown } from "lucide-react";
-import { useCallback, useId, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 
 import { api, type CartLine, type CartPlan, type CartResult, type Modality } from "../../api";
 import { formatWhen } from "../../dates";
 import { rangeLabel } from "../../home";
 import { unavailableNote } from "../../groceries";
 import { unsizedLabel } from "../../issues";
+import { newSendId } from "../../sendId";
 import { sendFailure } from "../../sendFailure";
 import { dialogPresence, type DialogPresence } from "../../useDialogData";
 import { useLoad } from "../../useLoad";
@@ -47,9 +48,11 @@ export function CartReview({
   start: string;
   end: string;
   /**
-   * Made once for each review that is opened and kept for as long as it is: a
-   * send is stored under it before Kroger is asked, so pressing Send again
-   * after an answer was lost gets the first answer and orders nothing twice.
+   * Made once for each review that is opened and kept while a send is still
+   * the same one: a send is stored under it before Kroger is asked, so
+   * pressing Send again after an answer was lost gets the first answer and
+   * orders nothing twice. Once a reload shows that send was in fact stored, a
+   * further send is a new one and gets an id of its own.
    */
   sendId: string;
   /** Waits for every mark made so far: whether the server, which plans from them, has them all. */
@@ -84,6 +87,23 @@ export function CartReview({
   const [skip, setSkip] = useState<ReadonlySet<string>>(new Set());
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [id, setId] = useState(sendId);
+  // The lines of a send whose answer was lost, and the plan as it was then,
+  // until a reload says whether it was stored. While that is unknown the id
+  // stays, so trying again cannot order twice.
+  const [unconfirmed, setUnconfirmed] = useState<{ keys: string[]; before: CartPlan } | null>(null);
+
+  useEffect(() => {
+    if (!unconfirmed || !plan || plan === unconfirmed.before) return;
+    const stored =
+      unconfirmed.keys.length > 0 &&
+      unconfirmed.keys.every((key) => plan.sent.some((line) => line.key === key));
+    if (stored) {
+      setId(newSendId());
+      setSendError("That send did go through: its lines are under Already sent for these meals.");
+    }
+    setUnconfirmed(null);
+  }, [plan, unconfirmed]);
 
   function setQuantity(line: CartLine, next: number) {
     setQuantities((prev) => {
@@ -123,7 +143,7 @@ export function CartReview({
     setSendError(null);
     try {
       onSent(
-        await api.addToCart(start, end, modality, sendId, {
+        await api.addToCart(start, end, modality, id, {
           quantities: Object.fromEntries(quantities),
           resend: [...resend],
           skip: [...skip],
@@ -138,6 +158,12 @@ export function CartReview({
       setSending(false);
       if (!failure.definite) {
         // The server may have stored it: what is sent now reads as it is, here and on the page.
+        if (plan) {
+          setUnconfirmed({
+            keys: plan.lines.filter((line) => !skip.has(line.key)).map((line) => line.key),
+            before: plan,
+          });
+        }
         onUnknown();
         reload();
       }
@@ -241,14 +267,22 @@ function ReviewLine({
       className={cn(
         RULED,
         "grid grid-cols-[--spacing(32)_minmax(0,1fr)_minmax(0,1.2fr)_auto] items-center gap-x-4 gap-y-2 py-3",
-        "first:pt-0 phone:grid-cols-[--spacing(32)_minmax(0,1fr)_auto]",
+        // A phone reads it top down: the name and its amount with Leave out
+        // beside them, then the product, then the stepper under both.
+        "first:pt-0 phone:grid-cols-[minmax(0,1fr)_auto]",
       )}
     >
-      {/* Held open at the stepper's width, so the names stay in one column. */}
-      <span>
+      {/* Held open at the stepper's width on a wide screen, so the names stay
+          in one column; on a phone a left-out row has no stepper and no gap. */}
+      <span className={cn("phone:order-4 phone:col-span-2", left && "phone:hidden")}>
         {!left && <CartStepper name={line.name} quantity={quantity} onChange={onQuantity} />}
       </span>
-      <span className={cn("min-w-0 text-sm text-foreground", left && "line-through opacity-56")}>
+      <span
+        className={cn(
+          "min-w-0 text-sm text-foreground phone:order-1",
+          left && "line-through opacity-56",
+        )}
+      >
         <span className="font-medium wrap-anywhere">{line.name}</span>
         {line.amounts.length > 0 && (
           // The amount the count is meant to cover. "2 × 1 lb, for 1½ lb"
@@ -260,7 +294,7 @@ function ReviewLine({
       </span>
       <span
         className={cn(
-          "flex min-w-0 items-center gap-2.5 text-xs text-muted-foreground phone:order-1 phone:col-span-3",
+          "flex min-w-0 items-center gap-2.5 text-xs text-muted-foreground phone:order-3 phone:col-span-2",
           left && "opacity-56",
         )}
       >
@@ -286,7 +320,7 @@ function ReviewLine({
       </span>
       <button
         type="button"
-        className={cn(TEXT_BUTTON, "justify-self-end text-sm")}
+        className={cn(TEXT_BUTTON, "justify-self-end text-sm phone:order-2")}
         aria-label={`${left ? "Put back" : "Leave out"} ${line.name}`}
         onClick={onToggleLeft}
       >

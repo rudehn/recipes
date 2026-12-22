@@ -5,7 +5,7 @@
  * read the cart back. Nothing can be checked afterwards and nothing can be
  * removed, so every test is about what reaches Kroger and whether the shopper
  * saw it first. Nothing may be sent without the review on screen, the review
- * may never describe a trip other than the one about to go, and the app must
+ * may never describe a shop other than the one about to go, and the app must
  * not claim to know what ended up in a cart it cannot see.
  */
 
@@ -483,7 +483,7 @@ describe("sending the grocery list to a Kroger cart", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await openReview(user);
 
-    // A review built from the old marks describes a trip that is no
+    // A review built from the old marks describes a shop that is no
     // longer the one about to be ordered.
     await waitFor(() => expect(backend.requestsTo("GET /api/cart/preview")).toHaveLength(2));
   });

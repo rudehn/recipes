@@ -131,8 +131,8 @@ function GroceryView({
   onRange: (start: string, end: string) => void;
 }) {
   const weeks = useMemo(() => weekRanges(today), [today]);
-  const trip = useGroceryList(start, end, weeks);
-  const { list, canPrice, cheaper } = trip;
+  const groceries = useGroceryList(start, end, weeks);
+  const { list, canPrice, cheaper } = groceries;
   const { data: cart, reload: reloadCart } = useLoad(loadCart);
   const answering = useAction();
   const [answeringId, setAnsweringId] = useState<string | null>(null);
@@ -144,6 +144,9 @@ function GroceryView({
   const [open, setOpen] = useState<Open>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [sent, setSent] = useState<CartResult | null>(null);
+  // The send this page just made that Kroger did not answer: its question is
+  // asked in place of an outcome of its own.
+  const [unanswered, setUnanswered] = useState<string | null>(null);
   // Delivery first, because it is how this household orders.
   const [modality, setModality] = useState<Modality>("DELIVERY");
   const [picking, setPicking] = useState<GroceryItem | null>(null);
@@ -169,8 +172,8 @@ function GroceryView({
 
   const lines = useMemo(() => (list ? allLines(list) : []), [list]);
   const { aisles, sent: sentLines, haveIt } = useMemo(
-    () => shelves(lines, trip.folded),
-    [lines, trip.folded],
+    () => shelves(lines, groceries.folded),
+    [lines, groceries.folded],
   );
   // Offered only when there is an aisle to order by, which is once a price has come.
   const hasAisles = lines.some((line) => aisleOf(line) !== "");
@@ -208,16 +211,16 @@ function GroceryView({
   function markHaveIt(item: GroceryItem) {
     if (item.status === "have") {
       setToast(null);
-      void trip.mark(item, "to_buy");
+      void groceries.mark(item, "to_buy");
       return;
     }
-    void trip.mark(item, "have");
+    void groceries.mark(item, "have");
     setToast((last) => ({
       id: (last?.id ?? 0) + 1,
       text: `Marked ${item.name} Have it`,
       onUndo: () => {
         setToast(null);
-        void trip.mark(item, "to_buy");
+        void groceries.mark(item, "to_buy");
         // Undo goes with its message, so the focus goes back to the line.
         document.getElementById(haveItId(item.key))?.focus();
       },
@@ -226,11 +229,11 @@ function GroceryView({
 
   function openCheaper() {
     // It says there when a switch fails, so nothing from before it is left to say.
-    trip.clearActionError();
+    groceries.clearActionError();
     setOpen("cheaper");
   }
 
-  const { reload: reloadList } = trip;
+  const { reload: reloadList } = groceries;
   /** After any send, whatever its outcome: what is sent leaves "to buy" at once. */
   const refresh = useCallback(() => {
     reloadList();
@@ -240,7 +243,15 @@ function GroceryView({
   function onSent(result: CartResult) {
     setOpen(null);
     setReview(null);
-    setSent(result);
+    if (result.outcome === "uncertain" && result.send_id !== null) {
+      // Said once, as the question "did they arrive?", which also holds the
+      // way to the cart and the focus. A pasted list is stored nowhere, so it
+      // has no such question and keeps its own message.
+      setSent(null);
+      setUnanswered(result.send_id);
+    } else {
+      setSent(result);
+    }
     refresh();
   }
 
@@ -249,13 +260,13 @@ function GroceryView({
   }
 
   async function notReceived(item: GroceryItem) {
-    if (!(await trip.receive(item, false))) return;
+    if (!(await groceries.receive(item, false))) return;
     setToast((last) => ({
       id: (last?.id ?? 0) + 1,
       text: `${item.name} is to buy again`,
       onUndo: () => {
         setToast(null);
-        void trip.receive(item, true);
+        void groceries.receive(item, true);
       },
     }));
   }
@@ -264,7 +275,10 @@ function GroceryView({
     setAnsweringId(id);
     const done = await answering.run(() => api.sendArrived(id, arrived));
     setAnsweringId(null);
-    if (done) refresh();
+    if (done) {
+      if (id === unanswered) setUnanswered(null);
+      refresh();
+    }
   }
 
   const connected = Boolean(cart?.configured && cart.connected);
@@ -299,7 +313,7 @@ function GroceryView({
     counts: list && tally,
     tools: stacked ? tools : null,
     week: showing,
-    weekCounts: trip.weekCounts,
+    weekCounts: groceries.weekCounts,
     onWeek: chooseWeek,
   };
   const empty = list !== null && lines.length === 0 && list.in_pantry.length === 0;
@@ -322,25 +336,25 @@ function GroceryView({
         />
       )}
 
-      {trip.actionError && (
+      {groceries.actionError && (
         <Alert variant="destructive" className="mb-4 max-w-none phone:mt-4">
-          {trip.actionError}
+          {groceries.actionError}
         </Alert>
       )}
 
-      {trip.unsaved > 0 && (
+      {groceries.unsaved > 0 && (
         <Alert
           role="status"
           className="mb-4 max-w-none phone:mt-4"
           action={
-            <Button variant="outline" size="sm" onClick={trip.saveUnsaved} disabled={trip.saving}>
-              {trip.saving ? "Saving…" : "Save now"}
+            <Button variant="outline" size="sm" onClick={groceries.saveUnsaved} disabled={groceries.saving}>
+              {groceries.saving ? "Saving…" : "Save now"}
             </Button>
           }
         >
-          {trip.unsaved === 1
+          {groceries.unsaved === 1
             ? "1 mark not saved yet. It is on this list but not on your other devices."
-            : `${trip.unsaved} marks not saved yet. They are on this list but not on your other devices.`}
+            : `${groceries.unsaved} marks not saved yet. They are on this list but not on your other devices.`}
         </Alert>
       )}
 
@@ -351,14 +365,19 @@ function GroceryView({
       )}
 
       {cart && cart.uncertain.length > 0 && (
-        <UncertainSends sends={cart.uncertain} busy={answeringId} onAnswer={answer} />
+        <UncertainSends
+          sends={cart.uncertain}
+          busy={answeringId}
+          fresh={unanswered}
+          onAnswer={answer}
+        />
       )}
 
-      {trip.error && (
+      {groceries.error && (
         <LoadFailure
           what="your grocery list"
-          message={trip.error}
-          onRetry={trip.reload}
+          message={groceries.error}
+          onRetry={groceries.reload}
           showing={list !== null}
           className="mb-4 phone:mt-4"
         />
@@ -366,7 +385,7 @@ function GroceryView({
 
       {sent && <CartOutcome ref={outcome} result={sent} onDone={() => setSent(null)} />}
 
-      {list === null && !trip.error && (
+      {list === null && !groceries.error && (
         <p className="m-0 text-sm text-muted-foreground phone:mt-4">Loading…</p>
       )}
 
@@ -405,12 +424,12 @@ function GroceryView({
               folded={folded}
               cheaper={cheaper}
               canPrice={canPrice}
-              pending={trip.pricesPending}
+              pending={groceries.pricesPending}
               phone={phone}
               onHaveIt={markHaveIt}
               onNotReceived={notReceived}
               onChoose={setPicking}
-              onProduct={trip.setProduct}
+              onProduct={groceries.setProduct}
             />
           )}
         </div>
@@ -419,19 +438,20 @@ function GroceryView({
           <aside className="flex min-w-0 flex-col gap-5" aria-label="About this shop">
             <EstimateCard
               pricing={list.pricing}
-              pending={trip.pricesPending && lines.length > 0}
+              pending={groceries.pricesPending && lines.length > 0}
               lines={lines}
               cart={cart}
               sentAt={list.sent_at}
               modality={modality}
               onModality={setModality}
               onReview={openReview}
+              reviewBar={reviewBar}
             />
             {list.in_pantry.length > 0 && (
               <StaplesCard
                 items={list.in_pantry}
                 startOpen={lines.length === 0}
-                onNeedIt={trip.needIt}
+                onNeedIt={groceries.needIt}
               />
             )}
             {!stacked && <ToolList tools={tools} />}
@@ -447,7 +467,7 @@ function GroceryView({
         <CartReview
           {...reviewDialog}
           {...reviewing}
-          settled={trip.settled}
+          settled={groceries.settled}
           lastSent={cart?.last_sent_at ?? null}
           modality={modality}
           onModality={setModality}
@@ -471,11 +491,11 @@ function GroceryView({
         onClose={close}
         lines={lines}
         cheaper={cheaper}
-        pending={trip.cheaperPending}
-        error={trip.cheaperError}
-        onRetry={trip.reloadCheaper}
-        failed={trip.actionError}
-        onSwitch={trip.setProduct}
+        pending={groceries.cheaperPending}
+        error={groceries.cheaperError}
+        onRetry={groceries.reloadCheaper}
+        failed={groceries.actionError}
+        onSwitch={groceries.setProduct}
       />
       {dating && (
         <ChangeDates
@@ -507,11 +527,11 @@ function GroceryView({
           }
           onPick={(productId) => {
             setPicking(null);
-            void trip.setProduct(pickingLine, productId);
+            void groceries.setProduct(pickingLine, productId);
           }}
           onForget={() => {
             setPicking(null);
-            void trip.setProduct(pickingLine, undefined);
+            void groceries.setProduct(pickingLine, undefined);
           }}
           onClose={() => setPicking(null)}
         />
