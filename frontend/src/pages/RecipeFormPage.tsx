@@ -6,6 +6,7 @@ import { api, type Recipe } from "../api";
 import { RecipeForm } from "../components/form/RecipeForm";
 import { LoadFailure } from "../components/LoadError";
 import { useLoad } from "../useLoad";
+import { PAGE_HEADER } from "../components/shell/styles";
 
 export default function RecipeFormPage() {
   const { id } = useParams();
@@ -22,7 +23,7 @@ export default function RecipeFormPage() {
 
   return (
     <>
-      <PageHeader className="page-header" title={isEdit ? "Edit recipe" : "New recipe"} />
+      <PageHeader className={PAGE_HEADER} title={isEdit ? "Edit recipe" : "New recipe"} />
 
       {waiting ? (
         <p className="m-0 py-8 text-center text-muted-foreground">Loading recipe…</p>

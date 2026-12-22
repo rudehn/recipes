@@ -12,7 +12,7 @@ import { cn } from "@rudehn/ui";
  * landscape, rather than a copy of their usual size.
  */
 export const FULL_BLEED =
-  "phone:-mr-(--legacy-page-gutter-right) phone:-ml-(--legacy-page-gutter-left)";
+  "phone:-mr-(--page-gutter-right) phone:-ml-(--page-gutter-left)";
 
 /**
  * The ingredients and steps cards' shared edges: side by side they are cards
@@ -22,7 +22,7 @@ export const FULL_BLEED =
 export const DETAIL_CARD = cn(
   "min-w-0 phone:rounded-none phone:border-x-0 phone:shadow-none",
   FULL_BLEED,
-  "phone:pr-(--legacy-page-gutter-right) phone:pl-(--legacy-page-gutter-left)",
+  "phone:pr-(--page-gutter-right) phone:pl-(--page-gutter-left)",
 );
 
 /**
@@ -31,7 +31,7 @@ export const DETAIL_CARD = cn(
  * than behind it.
  */
 const ABOVE_TAB_BAR =
-  "phone:scroll-mb-[calc(var(--legacy-tabbar)+env(safe-area-inset-bottom))]";
+  "phone:scroll-mb-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))]";
 
 /**
  * A row the app sent the reader to: an ingredient a grocery line stood for, or
@@ -45,7 +45,7 @@ const ABOVE_TAB_BAR =
  * only because the app moved the reader here.
  */
 export const MARKED_ROW = cn(
-  "-mx-3 scroll-mt-(--legacy-topbar-clearance) rounded-md border-transparent bg-accent px-3",
+  "-mx-3 scroll-mt-(--topbar-clearance) rounded-md border-transparent bg-accent px-3",
   ABOVE_TAB_BAR,
   "focus:outline-none [&+li]:border-t-transparent",
 );

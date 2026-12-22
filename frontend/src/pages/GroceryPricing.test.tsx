@@ -1008,7 +1008,7 @@ describe("product pictures", () => {
     await findLine("flour");
 
     const flourRow = line("flour");
-    expect(flourRow.querySelector("img.product-image")).toHaveAttribute(
+    expect(flourRow.querySelector("img")).toHaveAttribute(
       "src",
       "https://img.test/0001",
     );

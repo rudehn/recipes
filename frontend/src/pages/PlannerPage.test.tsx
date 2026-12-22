@@ -215,13 +215,14 @@ describe("PlannerPage", () => {
   });
 
   it("keeps the planner's wider page when its first load fails", async () => {
-    // The width hangs on .planner-page; were it on the grid, a failed load
-    // would drop the page back to the others' width.
+    // The width hangs on the address, not on what the page shows; were it on
+    // the grid, a failed load would drop the page back to the others' width.
     mockBackend({ "GET /api/meal-plan": new HttpError(500, "Database is down") });
     renderApp("/plan");
     await screen.findByRole("heading", { name: /Couldn't load your meal plan/ });
 
-    expect(document.querySelector("main.page > .planner-page")).not.toBeNull();
+    expect(screen.getByRole("main")).toHaveClass("max-w-planner");
+    expect(screen.getByRole("main")).not.toHaveClass("max-w-page");
   });
 
   it("retries a failed load", async () => {

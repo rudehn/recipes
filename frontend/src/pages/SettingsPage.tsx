@@ -12,6 +12,7 @@ import { useAction } from "../useAction";
 import { useMediaQuery } from "../useMediaQuery";
 import { kept, neighbour, useRefocus } from "../useRefocus";
 import { errorMessage, useLoad } from "../useLoad";
+import { PAGE_HEADER } from "../components/shell/styles";
 
 /**
  * Where the Kroger store is chosen.
@@ -194,7 +195,7 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-xl">
-      <PageHeader className="page-header" title="Settings" />
+      <PageHeader className={PAGE_HEADER} title="Settings" />
 
       <div className="flex flex-col gap-4">
         {loadError && (

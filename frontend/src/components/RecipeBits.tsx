@@ -8,6 +8,7 @@ import { useAppliedSearch } from "../useAppliedSearch";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { errorMessage, useLoad } from "../useLoad";
 import { RecipeSearchBox } from "./RecipeSearchBox";
+import { PICKER_LIST, PICKER_NOTE, PICKER_SEARCH } from "./pickerStyles";
 
 /** How many matches the picker shows before asking for a narrower search. */
 const PICKER_LIMIT = 20;
@@ -131,14 +132,20 @@ export function RecipePickerModal({
   return (
     <Dialog
       title={title}
-      className="recipe-picker-dialog"
+      className={cn(
+        // The picker holds its height while its matches narrow, rather than
+        // shrinking under the search's suggestions, which it would cut short,
+        // and jumping about the screen with every letter typed. Its body fills
+        // what the title leaves, so the suggestions have that room to drop into.
+        "h-[min(76vh,640px)] *:data-[slot=dialog-body]:flex-1",
+      )}
       {...dialogPresence({ open, onOpenChangeComplete })}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
       initialFocus={searchBox}
     >
-      <div className="modal-search bg-popover">
+      <div className={PICKER_SEARCH}>
         <RecipeSearchBox
           inputRef={searchBox}
           quietFocus
@@ -149,8 +156,8 @@ export function RecipePickerModal({
           onChooseRecipe={pickById}
         />
       </div>
-      <div className="modal-list">
-        {pickError && <p className="modal-note">{pickError}</p>}
+      <div className={PICKER_LIST}>
+        {pickError && <p className={PICKER_NOTE}>{pickError}</p>}
         {found.map((r) => (
           <button
             key={r.id}
@@ -170,12 +177,12 @@ export function RecipePickerModal({
           </button>
         ))}
         {found.length === 0 && (
-          <p className="modal-note">
+          <p className={PICKER_NOTE}>
             {error ? `Could not load your recipes. ${error}` : "No recipes found."}
           </p>
         )}
         {hidden > 0 && (
-          <p className="modal-note">
+          <p className={PICKER_NOTE}>
             {hidden} more {hidden === 1 ? "match" : "matches"} - keep typing to narrow.
           </p>
         )}

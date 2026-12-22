@@ -2,9 +2,7 @@
  * An ingredient's page drawn in Tailwind and the design system, card by card.
  *
  * Each card, and the header with its staple panel, renders no class the old
- * stylesheet still draws, and sets its own box on every paragraph and list,
- * since preflight is off. The page draws its own header, so not even the
- * page frame's header class is left.
+ * stylesheet drew.
  */
 
 import { screen, within } from "@testing-library/react";
@@ -14,7 +12,7 @@ import type { IngredientDetail, MergePreview } from "../api";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
 import { ingredientDetail, ingredientLine, ingredientSummary, itemPrice, mergeSuggestion } from "../test/fixtures";
 import { renderApp, type Route } from "../test/render";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 
 type User = ReturnType<typeof renderApp>["user"];
 
@@ -89,7 +87,7 @@ describe("the ingredient page's frame and first cards", () => {
         return screen.findByRole("alert");
       },
     ],
-  ])("draws the header, Note and Priced as cards with no old class, and no browser margins, with %s", async (_, routes, route, reach) => {
+  ])("draws the header, Note and Priced as cards with no old class, with %s", async (_, routes, route, reach) => {
     mockBackend(routes);
     const { user } = renderApp(route);
     await reach(user);
@@ -100,7 +98,6 @@ describe("the ingredient page's frame and first cards", () => {
     for (const card of [header, ...["Note", "Priced as"].map((name) => screen.queryByRole("region", { name }))]) {
       if (!card) continue;
       expect(oldClassesIn(card)).toEqual([]);
-      expectNoBrowserMargins(card);
     }
   });
 });
@@ -142,7 +139,7 @@ describe("the Counted as and Used in cards", () => {
       },
     ],
     ["no lines (a staple only)", { ...cumin, lines: [], recipe_count: 0 }, () => screen.findByText(/No recipe uses it/)],
-  ])("draws with no old class, and no browser margins, with %s", async (_, detail, reach) => {
+  ])("draws with no old class, with %s", async (_, detail, reach) => {
     mockBackend({ "GET /api/ingredients/:key": detail });
     const { user } = renderApp(`/ingredients/${detail.key}`);
     await screen.findByRole("region", { name: "Used in" });
@@ -150,7 +147,6 @@ describe("the Counted as and Used in cards", () => {
 
     for (const card of nutritionAndUsedIn()) {
       expect(oldClassesIn(card)).toEqual([]);
-      expectNoBrowserMargins(card);
     }
   });
 });
@@ -202,7 +198,7 @@ describe("the line fixer", () => {
 });
 
 describe("the read-again dialog", () => {
-  it("draws with no old class, and no browser margins, with changed and unchanged lines", async () => {
+  it("draws with no old class, with changed and unchanged lines", async () => {
     mockBackend({
       "GET /api/ingredients/:key": cumin,
       "POST /api/recipe-ingredients/reread": [
@@ -216,7 +212,6 @@ describe("the read-again dialog", () => {
     const dialog = await screen.findByRole("dialog", { name: "Read the lines again" });
     expect(within(dialog).getByText("unchanged")).toBeInTheDocument();
     expect(oldClassesIn(dialog)).toEqual([]);
-    expectNoBrowserMargins(dialog);
   });
 });
 
@@ -277,7 +272,7 @@ describe("merging and unmerging", () => {
       mergeRoutes,
       (user) => user.click(screen.getByRole("button", { name: "Unmerge ground cumin" })),
     ],
-  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+  ])("draws with no old class, with %s", async (_, routes, reach) => {
     mockBackend(routes);
     const { user } = renderApp("/ingredients/cumin");
     await screen.findByRole("region", { name: "Note" });
@@ -285,14 +280,13 @@ describe("merging and unmerging", () => {
 
     const dialog = screen.getByRole("dialog");
     expect(oldClassesIn(dialog)).toEqual([]);
-    expectNoBrowserMargins(dialog);
   });
 
   it.each([
-    ["a list of matches", "", ["description", "modal-food", "modal-list", "modal-search"]],
+    ["a list of matches", ""],
     // No row to draw, and the line that says so.
-    ["nothing that matches", "zzz", ["modal-list", "modal-note", "modal-search"]],
-  ])("leaves the picker step to the other pickers' classes, with %s", async (_, query, classes) => {
+    ["nothing that matches", "zzz"],
+  ])("draws the picker step with no old class, with %s", async (_, query) => {
     mockBackend(mergeRoutes);
     const { user } = renderApp("/ingredients/cumin");
     await user.click(await screen.findByRole("button", { name: "Same as another ingredient…" }));
@@ -303,8 +297,7 @@ describe("merging and unmerging", () => {
       await within(dialog).findByText("No other ingredient matches that.");
     }
 
-    // The picker moves with the product and food pickers, until Recipe detail.
-    expect(oldClassesIn(dialog)).toEqual(classes);
+    expect(oldClassesIn(dialog)).toEqual([]);
   });
 });
 
@@ -447,7 +440,7 @@ describe("the ingredient page", () => {
     expect(grid).toHaveClass("grid-cols-[minmax(0,1fr)_min(--spacing(90),40%)]");
   });
 
-  it("leaves no browser margins on the page, with every card showing", async () => {
+  it("renders no old class on the page, with every card showing", async () => {
     mockBackend({ "GET /api/ingredients/:key": everyCard });
     renderApp({ pathname: "/ingredients/cumin", state: merged });
     await screen.findByRole("region", { name: "Might be the same as" });
@@ -457,6 +450,6 @@ describe("the ingredient page", () => {
     expect(screen.getByText(/Merged ground cumin into cumin/)).toBeInTheDocument();
     expect(screen.getByText(/Also called/)).toBeInTheDocument();
 
-    expectNoBrowserMargins(screen.getByRole("main"));
+    expect(oldClassesIn(screen.getByRole("main"))).toEqual([]);
   });
 });

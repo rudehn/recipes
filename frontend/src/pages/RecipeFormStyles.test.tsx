@@ -1,8 +1,7 @@
 /**
  * The recipe form drawn in Tailwind and the design system, part by part.
  *
- * Each state renders no class the old stylesheet still draws, and sets its
- * own box on every paragraph and list, since preflight is off. jsdom lays
+ * Each state renders no class the old stylesheet drew. jsdom lays
  * nothing out, so the classes that give the sizes stand in for a browser's
  * measurements here; the page was checked by eye in one too.
  *
@@ -17,7 +16,7 @@ import { FORM_ABOVE_TAB_BAR } from "../components/form/styles";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
 import { pastedRecipeDraft, recipe, recipeDraft } from "../test/fixtures";
 import { renderApp } from "../test/render";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 
 function formBackend(routes: Routes) {
   return mockBackend({ "GET /api/recipes/tags": [], ...routes });
@@ -104,12 +103,11 @@ describe("the recipe form's import box", () => {
         await screen.findByText(/Prefilled from/);
       },
     ],
-  ])("draws %s with no old class and no browser margins", async (_name, reach) => {
+  ])("draws %s with no old class", async (_name, reach) => {
     await reach();
 
     const box = importBox();
     expect(oldClassesIn(box)).toEqual([]);
-    expectNoBrowserMargins(box);
   });
 
   it("is one dashed card the width of the form, with a gap below", () => {
@@ -228,14 +226,11 @@ describe("the recipe form", () => {
         await screen.findByRole("heading", { name: "Couldn't load this recipe" });
       },
     ],
-  ])("draws %s with no old class and no browser margins", async (_name, reach) => {
+  ])("draws %s with no old class", async (_name, reach) => {
     await reach();
 
     const main = screen.getByRole("main");
-    // The page's header and the tag field's live region are the old sheet's still.
-    const allowed = ["page-header", "visually-hidden"];
-    expect(oldClassesIn(main).filter((name) => !allowed.includes(name))).toEqual([]);
-    expectNoBrowserMargins(main);
+    expect(oldClassesIn(main)).toEqual([]);
   });
 
   it("is one column at the width of the import box, 24px between its parts", () => {

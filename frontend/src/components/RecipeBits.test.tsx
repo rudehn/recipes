@@ -227,13 +227,13 @@ describe("RecipePickerModal", () => {
   });
 
   it("keeps its search on the dialog's own ground, covering the rows that scroll under it", async () => {
-    // The search is held at the top of the scrolling body (styles.test.ts);
-    // without a ground of its own the rows would show through it.
+    // The search is held at the top of the scrolling body; without a ground
+    // of its own the rows would show through it.
     mockBackend({ "GET /api/recipes": page([curry]) });
     renderPicker();
 
     const box = await screen.findByRole("combobox", { name: "Search recipes" });
-    expect(box.closest(".modal-search")).toHaveClass("bg-popover");
+    expect(box.closest(".sticky")).toHaveClass("-top-1", "bg-popover");
   });
 
   it("moves focus to the box the cook came here to type in", async () => {

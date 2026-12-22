@@ -20,6 +20,7 @@ import { api, type RecipeDraft } from "../api";
 import { DescriptionParagraphs } from "../components/RecipeBits";
 import { formatQuantity } from "../quantity";
 import { useScrollEdges } from "../useScrollEdges";
+import { PAGE_HEADER } from "../components/shell/styles";
 
 function totalMinutes(draft: RecipeDraft): number | null {
   const total = (draft.prep_minutes ?? 0) + (draft.cook_minutes ?? 0);
@@ -137,7 +138,7 @@ export default function RecipeSearchPage() {
   return (
     <>
       <PageHeader
-        className="page-header"
+        className={PAGE_HEADER}
         title="Find a recipe"
         actions={
           <Button variant="outline" render={<Link to="/recipes" />}>

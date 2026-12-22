@@ -1,8 +1,7 @@
 /**
  * The Recipes page drawn in Tailwind and the design system, part by part.
  *
- * Each state renders no class the old stylesheet still draws, and sets its
- * own box on every paragraph and list, since preflight is off. jsdom lays
+ * Each state renders no class the old stylesheet drew. jsdom lays
  * nothing out, so the classes that give the board's sizes stand in for a
  * browser's measurements here; the page was checked by eye in one too.
  */
@@ -13,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { HttpError, mockBackend, type RouteHandler } from "../test/backend";
 import { page, recipeSummary, tagCount } from "../test/fixtures";
 import { renderApp } from "../test/render";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 
 const curry = recipeSummary({
   id: 1,
@@ -48,14 +47,13 @@ describe("the Recipes page", () => {
       new HttpError(500, "Database is down"),
       () => screen.findByRole("heading", { name: /Couldn't load/ }),
     ],
-  ])("draws %s with no old class and no browser margins", async (name, recipes, reach) => {
+  ])("draws %s with no old class", async (name, recipes, reach) => {
     backend(recipes);
     renderApp(name === "no matches" ? "/recipes?meal=snack" : "/recipes");
     await reach();
 
     const main = screen.getByRole("main");
     expect(oldClassesIn(main)).toEqual([]);
-    expectNoBrowserMargins(main);
   });
 
   it("lays the cards out in columns at least 240px wide, 20px apart", async () => {

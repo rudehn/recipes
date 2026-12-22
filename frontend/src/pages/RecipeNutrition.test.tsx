@@ -304,9 +304,11 @@ describe("RecipeDetailPage nutrition", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("button", { name: /Nuts, almonds, blanched/ });
 
-    const listed = [...dialog.querySelectorAll(".modal-food:not(.skip) .description")].map(
-      (el) => el.textContent,
-    );
+    // The foods are the toggles; the ways out (don't count, open the page) are not.
+    const listed = within(dialog)
+      .getAllByRole("button")
+      .filter((button) => button.hasAttribute("aria-pressed"))
+      .map((button) => button.firstElementChild!.textContent);
     expect(listed).toEqual(["Nuts, almonds", "Nuts, almonds, blanched"]);
   });
 

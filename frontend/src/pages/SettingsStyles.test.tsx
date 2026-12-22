@@ -1,10 +1,8 @@
 /**
  * The Settings page drawn in Tailwind and the design system, card by card.
  *
- * Each card renders no class the old stylesheet still draws, and sets its
- * own box on every paragraph and list, since preflight is off. The page-wide
- * test's allow-list is the page frame's own, which moves in Phase 9; no card
- * adds to it.
+ * Each card, and the page as a whole, renders no class the old stylesheet
+ * drew.
  */
 
 import { screen } from "@testing-library/react";
@@ -14,7 +12,7 @@ import type { CartStatus, Store } from "../api";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
 import { beavercreek, cartStatus, labelUsages as labels, riverside } from "../test/fixtures";
 import { renderApp } from "../test/render";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 
 /** The Grocery pricing card, once its heading is on screen. */
 async function pricingCard() {
@@ -44,31 +42,28 @@ describe("the Grocery pricing card", () => {
         "GET /api/cart/status": cartStatus({ configured: false }),
       },
     ],
-  ])("draws with no old class, and no browser margins, with %s", async (_, routes) => {
+  ])("draws with no old class, with %s", async (_, routes) => {
     mockBackend({ "GET /api/labels": labels, ...routes });
     renderApp("/settings");
 
     const card = await pricingCard();
     expect(oldClassesIn(card)).toEqual([]);
-    expectNoBrowserMargins(card);
   });
 
-  it("draws with no old class, and no browser margins, with two stores found", async () => {
+  it("draws with no old class, with two stores found", async () => {
     await searched([riverside, beavercreek]);
     await screen.findByText(beavercreek.name);
 
     const card = await pricingCard();
     expect(oldClassesIn(card)).toEqual([]);
-    expectNoBrowserMargins(card);
   });
 
-  it("draws with no old class, and no browser margins, with no store found", async () => {
+  it("draws with no old class, with no store found", async () => {
     await searched([]);
     await screen.findByText("No stores found near that ZIP code.");
 
     const card = await pricingCard();
     expect(oldClassesIn(card)).toEqual([]);
-    expectNoBrowserMargins(card);
   });
 
   it("draws pricing-off at the card's size, a level under its title", async () => {
@@ -91,27 +86,25 @@ describe("the Labels card", () => {
   it.each<[string, unknown[], string]>([
     ["two labels", labels, "Kids"],
     ["no labels", [], "No labels yet."],
-  ])("draws with no old class, and no browser margins, with %s", async (_, list, shown) => {
+  ])("draws with no old class, with %s", async (_, list, shown) => {
     mockBackend({ ...pricingOff, "GET /api/labels": list });
     renderApp("/settings");
     await screen.findByText(shown);
 
     const card = await labelsCard();
     expect(oldClassesIn(card)).toEqual([]);
-    expectNoBrowserMargins(card);
   });
 
-  it("draws with no old class, and no browser margins, with a rename open", async () => {
+  it("draws with no old class, with a rename open", async () => {
     mockBackend({ ...pricingOff, "GET /api/labels": labels });
     const { user } = renderApp("/settings");
     await user.click(await screen.findByRole("button", { name: "Rename Dad" }));
 
     const card = await labelsCard();
     expect(oldClassesIn(card)).toEqual([]);
-    expectNoBrowserMargins(card);
   });
 
-  it("draws with no old class, and no browser margins, with a rename refused", async () => {
+  it("draws with no old class, with a rename refused", async () => {
     mockBackend({
       ...pricingOff,
       "GET /api/labels": labels,
@@ -126,7 +119,6 @@ describe("the Labels card", () => {
 
     const card = await labelsCard();
     expect(oldClassesIn(card)).toEqual([]);
-    expectNoBrowserMargins(card);
   });
 
   it("reports a failed load at the card's size, under the card's own title", async () => {
@@ -168,14 +160,13 @@ describe("the Kroger cart card", () => {
       /your kroger account is connected/i,
     ],
     ["a stale sign-in", "/settings?kroger=stale", cartStatus(), /took too long/i],
-  ])("draws with no old class, and no browser margins, %s", async (_, path, cart, shown) => {
+  ])("draws with no old class, %s", async (_, path, cart, shown) => {
     mockBackend({ ...pricingOn, "GET /api/cart/status": cart });
     renderApp(path);
     await screen.findByText(shown);
 
     const card = await cartCard();
     expect(oldClassesIn(card)).toEqual([]);
-    expectNoBrowserMargins(card);
   });
 
   it("reports a failed load at the card's size, under the card's own title, with no margin of its own", async () => {
@@ -186,7 +177,6 @@ describe("the Kroger cart card", () => {
     expect(title).toHaveClass("text-sm");
     const card = await cartCard();
     expect(oldClassesIn(card)).toEqual([]);
-    expectNoBrowserMargins(card);
     const failure = title.closest('[role="alert"]')!;
     expect([...failure.classList].filter((c) => /^-?m[trblxy]?-/.test(c))).toEqual([]);
   });
@@ -207,13 +197,7 @@ describe("the Settings page", () => {
     return screen.getByRole("main");
   }
 
-  // The allow-list is what the page frame still owns (Phase 9), now that
-  // every card has moved.
-  it("renders no old class but the ones its unmoved frame still owns", async () => {
-    expect(oldClassesIn(await wholePage())).toEqual(["page-header"]);
-  });
-
-  it("leaves no paragraph or list with the browser's margins", async () => {
-    expectNoBrowserMargins(await wholePage());
+  it("renders no old class anywhere on the page", async () => {
+    expect(oldClassesIn(await wholePage())).toEqual([]);
   });
 });

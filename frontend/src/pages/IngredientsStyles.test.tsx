@@ -1,11 +1,7 @@
 /**
  * The Ingredients page drawn in Tailwind and the design system, part by part.
  *
- * Each part renders no class the old stylesheet still draws, past the page
- * frame's own header, and sets its own box on every paragraph and list,
- * since preflight is off. The allow-list is what is left, each owned
- * elsewhere: the page frame's header (until Phase 9) and, in All
- * ingredients, NoteBadge's mark, which other screens still draw.
+ * Each part renders no class the old stylesheet drew.
  */
 
 import { screen, within } from "@testing-library/react";
@@ -14,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { HttpError, mockBackend, type Routes } from "../test/backend";
 import { ingredientList, ingredientSummary, mergeSuggestion, recipeSummary, staple } from "../test/fixtures";
 import { renderApp } from "../test/render";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 
 describe("the Staples card", () => {
   const stocked = ingredientList(staple("rice", false), staple("salt"));
@@ -50,14 +46,13 @@ describe("the Staples card", () => {
         return screen.findByRole("alert");
       },
     ],
-  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+  ])("draws with no old class, with %s", async (_, routes, reach) => {
     mockBackend(routes);
     const { user } = renderApp("/ingredients");
     await reach(user);
 
     const main = screen.getByRole("main");
-    expect(oldClassesIn(main)).toEqual(["page-header"]);
-    expectNoBrowserMargins(main);
+    expect(oldClassesIn(main)).toEqual([]);
   });
 
   // Seen wrapping in a browser at a phone's width; jsdom lays nothing out, so the classes stand in.
@@ -95,16 +90,13 @@ describe("All ingredients and Results", () => {
   });
   const all = ingredientList(cumin, ingredientSummary({ key: "rice", name: "rice" }), staple("salt"));
 
-  it.each<[string, string[], (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
+  it.each<[string, (user: ReturnType<typeof renderApp>["user"]) => Promise<unknown>]>([
     [
       "three ingredients, one with a note and two problems",
-      // The note's mark is NoteBadge's, which other screens still draw.
-      ["note-mark", "page-header"],
       () => screen.findByRole("region", { name: "All ingredients" }),
     ],
     [
       "a search that finds one",
-      ["page-header"],
       async (user) => {
         await user.type(await screen.findByRole("searchbox", { name: "Search ingredients" }), "rice");
         return screen.findByRole("region", { name: "Results" });
@@ -112,20 +104,18 @@ describe("All ingredients and Results", () => {
     ],
     [
       "a search that finds none",
-      ["page-header"],
       async (user) => {
         await user.type(await screen.findByRole("searchbox", { name: "Search ingredients" }), "zzz");
         return screen.findByText("No ingredients match “zzz”.");
       },
     ],
-  ])("draws with no old class but the note's mark, and no browser margins, with %s", async (_, owned, reach) => {
+  ])("draws with no old class, with %s", async (_, reach) => {
     mockBackend({ "GET /api/ingredients": all });
     const { user } = renderApp("/ingredients?view=all");
     await reach(user);
 
     const main = screen.getByRole("main");
-    expect(oldClassesIn(main)).toEqual(owned);
-    expectNoBrowserMargins(main);
+    expect(oldClassesIn(main)).toEqual([]);
   });
 });
 
@@ -213,14 +203,13 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
         return screen.findByRole("alert");
       },
     ],
-  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+  ])("draws with no old class, with %s", async (_, routes, reach) => {
     mockBackend(routes);
     const { user } = renderApp("/ingredients");
     await reach(user);
 
     const main = screen.getByRole("main");
-    expect(oldClassesIn(main)).toEqual(["page-header"]);
-    expectNoBrowserMargins(main);
+    expect(oldClassesIn(main)).toEqual([]);
   });
 
   it("wraps the filters onto a second row inside their track, rather than over the line below", async () => {
@@ -282,15 +271,14 @@ describe("Needs a look, by ingredient, and Might be the same", () => {
     expect(fix).toHaveClass("@md:col-start-2", "@2xl:col-start-3");
   });
 
-  it("draws a row with a note with no old class but the note's mark, and no browser margins", async () => {
+  it("draws a row with a note with no old class,", async () => {
     mockBackend({ "GET /api/ingredients": ingredientList({ ...fries, note: "Buy the crinkle cut." }) });
     renderApp("/ingredients");
     await screen.findByRole("link", { name: "Fix both for waffle fries" });
 
     const main = screen.getByRole("main");
     // The note's mark is NoteBadge's, which other screens still draw.
-    expect(oldClassesIn(main)).toEqual(["note-mark", "page-header"]);
-    expectNoBrowserMargins(main);
+    expect(oldClassesIn(main)).toEqual([]);
   });
 });
 
@@ -336,15 +324,14 @@ describe("Needs a look, by recipe", () => {
       },
       () => screen.findByRole("alert"),
     ],
-  ])("draws with no old class, and no browser margins, with %s", async (_, routes, reach) => {
+  ])("draws with no old class, with %s", async (_, routes, reach) => {
     localStorage.setItem("ingredients-look-by", "recipe");
     mockBackend(routes);
     const { user } = renderApp("/ingredients");
     await reach(user);
 
     const main = screen.getByRole("main");
-    expect(oldClassesIn(main)).toEqual(["page-header"]);
-    expectNoBrowserMargins(main);
+    expect(oldClassesIn(main)).toEqual([]);
   });
 });
 
@@ -378,13 +365,11 @@ describe("the Ingredients page", () => {
 
   const curry = recipeSummary({ id: 7, title: "Weeknight chicken curry" });
 
-  // What is left is owned elsewhere: the page frame's header (until Phase 9) and NoteBadge's mark.
   it.each([
-    // The note's mark is NoteBadge's, which other screens still draw.
-    ["All", "/ingredients?view=all", "ingredient", ["note-mark", "page-header"]],
-    ["Needs a look, by ingredient", "/ingredients", "ingredient", ["page-header"]],
-    ["Needs a look, by recipe", "/ingredients", "recipe", ["page-header"]],
-  ])("renders no old class but the ones its unmoved parts still own, in %s", async (_, path, lookBy, owned) => {
+    ["All", "/ingredients?view=all", "ingredient"],
+    ["Needs a look, by ingredient", "/ingredients", "ingredient"],
+    ["Needs a look, by recipe", "/ingredients", "recipe"],
+  ])("renders no old class, in %s", async (_, path, lookBy) => {
     localStorage.setItem("ingredients-look-by", lookBy);
     mockBackend({
       "GET /api/ingredients": { ingredients: [cumin, staple("flour"), ground, fries], suggestions: [mergeSuggestion()] },
@@ -399,6 +384,6 @@ describe("the Ingredients page", () => {
     renderApp(path);
     await screen.findAllByRole("link", { name: /waffle fries/ });
 
-    expect(oldClassesIn(screen.getByRole("main"))).toEqual(owned);
+    expect(oldClassesIn(screen.getByRole("main"))).toEqual([]);
   });
 });

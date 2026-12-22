@@ -25,13 +25,10 @@ import {
 } from "../test/fixtures";
 import { findLine, haveIt, line } from "../test/groceries";
 import { renderApp } from "../test/render";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 import { setViewportWidth } from "../test/viewport";
 
 const WEEK = "/groceries?start=2026-12-14&end=2026-12-20";
-
-/** Shared with screens still to move: the picture, and the mark with its popover. */
-const SHARED = ["note-mark", "note-mark-wrap", "product-image", "saving"];
 
 beforeEach(() => {
   localStorage.clear();
@@ -108,15 +105,14 @@ describe("the Groceries page", () => {
       { "GET /api/grocery-list": new HttpError(500, "Down"), "GET /api/grocery-list/prices": { pricing: null, lines: [] } },
       /Couldn't load your grocery list/,
     ],
-  ])("draws %s with no old class and no browser margins", async (_, width, routes, heading) => {
+  ])("draws %s with no old class", async (_, width, routes, heading) => {
     setViewportWidth(width);
     backend(routes);
     renderApp(WEEK);
     await screen.findByRole("heading", { name: heading });
 
     const main = screen.getByRole("main");
-    expect(oldClassesIn(main).filter((name) => !SHARED.includes(name))).toEqual([]);
-    expectNoBrowserMargins(main);
+    expect(oldClassesIn(main)).toEqual([]);
   });
 
   it.each(["Review and send to cart", "Find cheaper products", "Start a new trip (clears Have it)", "Change dates"])(
@@ -129,8 +125,7 @@ describe("the Groceries page", () => {
       const dialog = await screen.findByRole("dialog");
       await waitFor(() => expect(dialog).not.toHaveTextContent("Working out"));
 
-      expect(oldClassesIn(dialog).filter((name) => !SHARED.includes(name))).toEqual([]);
-      expectNoBrowserMargins(dialog);
+      expect(oldClassesIn(dialog)).toEqual([]);
     },
   );
 
@@ -142,8 +137,7 @@ describe("the Groceries page", () => {
     await user.click(screen.getByRole("button", { name: "Find at Kroger" }));
     await screen.findByRole("list", { name: "Pasted lines" });
     const pasted = screen.getByRole("dialog");
-    expect(oldClassesIn(pasted).filter((name) => !SHARED.includes(name))).toEqual([]);
-    expectNoBrowserMargins(pasted);
+    expect(oldClassesIn(pasted)).toEqual([]);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
@@ -153,7 +147,6 @@ describe("the Groceries page", () => {
       "section",
     )!;
     expect(oldClassesIn(left)).toEqual([]);
-    expectNoBrowserMargins(left);
   });
 
   it.each([

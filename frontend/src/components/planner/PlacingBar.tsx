@@ -21,8 +21,8 @@ export function PlacingBar({
     <div
       role="status"
       className={cn(
-        "pointer-events-none fixed inset-x-4 bottom-6 z-(--legacy-z-hint) flex justify-center",
-        "phone:bottom-[calc(var(--legacy-tabbar)+env(safe-area-inset-bottom)+--spacing(3))]",
+        "pointer-events-none fixed inset-x-4 bottom-6 z-30 flex justify-center",
+        "phone:bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom)+--spacing(3))]",
       )}
     >
       {placing && (

@@ -1,5 +1,5 @@
 import { cn } from "@rudehn/ui";
-import { Link, Outlet } from "react-router-dom";
+import { Link, Outlet, useMatch } from "react-router-dom";
 
 import pot from "../../assets/pot.svg";
 import { PHONE, below } from "../../layout";
@@ -14,27 +14,34 @@ import { TabBar } from "./TabBar";
  *
  * The sections are in one place or the other, never both with one hidden: a
  * phone's header has no room for them, and its tab bar comes after the page in
- * reading order. `shell` and `page` are the hooks the old stylesheet hangs the
- * frame on, and other rules select through them.
+ * reading order.
+ *
+ * The Plan page is the one page wider than the rest, by its week's columns,
+ * whatever it shows (a failed first load too), so the width does not jump. The
+ * header widens with it, so its brand and Settings keep to the page's edges as
+ * they do everywhere else.
  */
 export function Shell() {
   const phone = useMediaQuery(below(PHONE));
+  const measure = useMatch("/plan") ? "max-w-planner" : "max-w-page";
 
   return (
-    <div className="shell">
+    // dvh, with vh under it for a browser that does not know the unit. On a
+    // phone 100vh is the tall viewport, the one with the browser's toolbars
+    // hidden, so a page sized to it is a toolbar taller than the screen and
+    // opens with a scrollbar it has nothing to scroll.
+    <div className="group/shell flex min-h-screen min-h-dvh flex-col">
       <header
         className={cn(
-          "sticky top-0 z-(--legacy-z-topbar) border-0 border-b border-solid border-border bg-card",
+          "sticky top-0 z-20 border-0 border-b border-solid border-border bg-card",
           "font-sans tracking-normal",
         )}
       >
         <div
           className={cn(
-            "mx-auto flex max-w-(--legacy-width-page) items-center gap-6 px-6 py-2",
-            // The Plan page is wider than the rest, so the brand and Settings
-            // go out with it and stay over the page's edges.
-            "in-[.shell:has(.planner-page)]:max-w-(--legacy-width-planner)",
-            "phone:pl-(--legacy-page-gutter-left) phone:pr-(--legacy-page-gutter-right)",
+            "mx-auto flex items-center gap-6 px-6 py-2",
+            measure,
+            "phone:pl-(--page-gutter-left) phone:pr-(--page-gutter-right)",
           )}
         >
           {/* Not a NavLink: the Home tab says when this is home, and once is enough. */}
@@ -52,12 +59,23 @@ export function Shell() {
           {!phone && <HeaderNav />}
         </div>
       </header>
-      <main className="page">
+      <main
+        className={cn(
+          "mx-auto w-full flex-1 pt-8 pr-(--page-gutter-right) pb-16 pl-(--page-gutter-left)",
+          measure,
+          // Clear of the tab bar, which floats over the end of the page.
+          "phone:pt-6 phone:pb-[calc(--spacing(16)+var(--tab-bar-height))]",
+          // While the install card floats over the end of the page, room to
+          // scroll the last row clear of it.
+          "group-has-data-[slot=install-hint]/shell:pb-24",
+          "phone:group-has-data-[slot=install-hint]/shell:pb-[calc(--spacing(32)+var(--tab-bar-height))]",
+        )}
+      >
         <Outlet />
       </main>
       {/* After the page in reading order: it is an aside about the app itself,
           and nothing on the page depends on it. Where it appears on screen is
-          the stylesheet's business. */}
+          the card's own business. */}
       <InstallHint />
       {phone && <TabBar />}
     </div>

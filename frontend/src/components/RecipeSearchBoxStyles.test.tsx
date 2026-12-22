@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 
 import { EMPTY_SEARCH, type Search } from "../recipeSearch";
 import { mockBackend } from "../test/backend";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 import { RecipeSearchBox } from "./RecipeSearchBox";
 
 function setup(initial: Search = EMPTY_SEARCH) {
@@ -57,7 +57,6 @@ describe("the recipe search box", () => {
     await user.type(box, "chi");
     await screen.findByText("Ingredient");
     expect(oldClassesIn(screen.getByRole("listbox"))).toEqual([]);
-    expectNoBrowserMargins(document.body);
   });
 
   it("makes Clear and a recent search's forget button fingertip-sized on any touch screen", async () => {

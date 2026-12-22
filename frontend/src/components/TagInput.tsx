@@ -182,7 +182,7 @@ export function TagInput({
       />
       {/* Base UI hides the rest of the page while the list is open, sparing only
           elements with aria-live; the role alone does not count. */}
-      <span className="visually-hidden" role="status" aria-live="polite">
+      <span className="sr-only" role="status" aria-live="polite">
         {announcement}
       </span>
     </>

@@ -9,7 +9,7 @@ import { MORE, TABS } from "./sections";
  * page leaves room for below itself, so the two cannot be changed apart.
  */
 const TAB = cn(
-  "group flex min-h-(--legacy-tabbar) min-w-0 flex-1 flex-col items-center justify-center gap-0.5",
+  "group flex min-h-(--tab-bar-height) min-w-0 flex-1 flex-col items-center justify-center gap-0.5",
   "text-xs font-medium text-muted-foreground no-underline transition-colors",
   "aria-[current=page]:text-accent-foreground",
   // The ring's colour is set at rest, or it would fade in from the text's.
@@ -48,7 +48,7 @@ export function TabBar() {
       // What floats near the bottom of the window (a note) measures the bar by this.
       data-slot="tab-bar"
       className={cn(
-        "fixed inset-x-0 bottom-0 z-(--legacy-z-topbar) flex border-0 border-t border-solid",
+        "fixed inset-x-0 bottom-0 z-20 flex border-0 border-t border-solid",
         "border-border bg-card pb-[env(safe-area-inset-bottom)] font-sans tracking-normal",
       )}
     >

@@ -34,26 +34,18 @@ describe("InstallHint", () => {
     expect(screen.queryByText(HEADLINE)).not.toBeInTheDocument();
   });
 
-  it("asks the page for room only while it is up", async () => {
+  it("marks itself for the shell, which gives the page room only while it is up", async () => {
     // The card floats, so the page owes it clearance - and takes it straight
     // back, rather than leaving a dead band at the bottom of every later page.
     pretendToBe(UA.iphoneSafari);
     const user = userEvent.setup({ delay: null });
 
-    render(<InstallHint />);
-    expect(document.body).toHaveClass("has-install-hint");
+    const { container } = render(<InstallHint />);
+    expect(container.querySelector('[data-slot="install-hint"]')).not.toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Dismiss" }));
 
-    expect(document.body).not.toHaveClass("has-install-hint");
-  });
-
-  it("leaves the page alone where it never appears", () => {
-    pretendToBe(UA.androidChrome);
-
-    render(<InstallHint />);
-
-    expect(document.body).not.toHaveClass("has-install-hint");
+    expect(container.querySelector('[data-slot="install-hint"]')).toBeNull();
   });
 
   it("stays gone after it has been dismissed once", async () => {

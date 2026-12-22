@@ -421,7 +421,7 @@ describe("PlannerPage", () => {
       await user.type(within(panel).getByRole("combobox", { name: "Search recipes" }), "banana");
       const results = await within(panel).findByRole("list", { name: "Search results" });
       const row = draggable(await within(results).findByText("Banana bread"));
-      const body = document.querySelector(".planner-page")!;
+      const body = screen.getByRole("main").firstElementChild!;
 
       const dt = dataTransfer();
       fireEvent.dragStart(row, { dataTransfer: dt });

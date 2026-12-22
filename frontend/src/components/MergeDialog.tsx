@@ -16,6 +16,7 @@ import {
 import { matchesSearch, proposeDirection } from "../ingredients";
 import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
+import { PICKER_DESCRIPTION, PICKER_LIST, PICKER_NOTE, PICKER_ROW, PICKER_SEARCH } from "./pickerStyles";
 
 export interface Merged {
   fromKey: string;
@@ -105,7 +106,7 @@ export function MergeDialog({
         <MergePreviewPanel merge={merge} onSwap={() => setChosen([chosen[1], chosen[0]])} />
       ) : (
         <>
-          <div className="modal-search bg-popover">
+          <div className={PICKER_SEARCH}>
             <Input
               ref={searchBox}
               aria-label="Find the ingredient"
@@ -114,13 +115,13 @@ export function MergeDialog({
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="modal-list">
+          <div className={PICKER_LIST}>
             {candidates.map((other) => (
-              <button key={other.key} type="button" className="modal-food" onClick={() => pick(other)}>
-                <span className="description">{other.name}</span>
+              <button key={other.key} type="button" className={PICKER_ROW} onClick={() => pick(other)}>
+                <span className={PICKER_DESCRIPTION}>{other.name}</span>
               </button>
             ))}
-            {listing && candidates.length === 0 && <p className="modal-note">No other ingredient matches that.</p>}
+            {listing && candidates.length === 0 && <p className={PICKER_NOTE}>No other ingredient matches that.</p>}
           </div>
         </>
       )}

@@ -404,10 +404,9 @@ export default function PlannerPage() {
     onDrop: drop,
   };
 
-  // The wrapper is what widens the page for the panel (see .planner-page in
-  // styles.css), whatever the page shows.
+  // The shell widens the page for the panel, whatever the page shows.
   return (
-    <div className="planner-page font-sans tracking-normal">
+    <div className="font-sans tracking-normal">
       {phone ? (
         <PhoneHeader
           {...header}
@@ -479,8 +478,8 @@ export default function PlannerPage() {
           <div className="grid grid-cols-[15.5rem_minmax(0,1fr)] items-start gap-5">
             <div
               className={cn(
-                "sticky top-(--legacy-topbar-clearance) overflow-y-auto",
-                "max-h-[calc(100dvh-var(--legacy-topbar-clearance)-1rem)]",
+                "sticky top-(--topbar-clearance) overflow-y-auto",
+                "max-h-[calc(100dvh-var(--topbar-clearance)-1rem)]",
                 "rounded-lg border border-solid border-border bg-card p-4",
               )}
             >
