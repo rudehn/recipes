@@ -1,20 +1,38 @@
-"""What is planned, read one way for everyone who asks.
+"""What is planned: read one way for everyone who asks, and changed only here.
 
 The planner, the grocery list, the plan's cost and the Recipes page all want
 "the meals on these days". They read them here, so a meal that exists is the
 same meal to each of them. Every meal carries a key that names it for a
 client; a row's key is `e<id>`, and a repeat's day that has no row of its
 own is `r<repeat id>-<date>`.
+
+The writes are here too, for a one-off meal and for what the plan holds of a
+recipe; a repeat's own are in `services.repeats`. As there, they flush and
+leave the commit to the caller. How the plan is stored is for these two
+modules to know, not the routes.
 """
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import MealPlanEntry, MealRepeat, PlanLabel, Recipe
-from .repeats import occurs_on
+from ..models import (
+    MealPlanEntry,
+    MealRepeat,
+    MealRepeatSkip,
+    PlanLabel,
+    PlanPick,
+    Recipe,
+    SuggestionShown,
+)
+from .labels import unlabel_entries, unlabel_repeats
+from .repeats import UNSET, Unset, occurs_on
+
+
+class RepeatedMeal(ValueError):
+    """A change of day or meal was asked of a repeat's own day."""
 
 
 @dataclass(frozen=True)
@@ -133,3 +151,75 @@ async def last_planned(session: AsyncSession, today: date) -> dict[int, date]:
                 break
             day -= timedelta(days=1)
     return latest
+
+
+async def add_meal(
+    session: AsyncSession,
+    plan_date: date,
+    meal: str,
+    recipe_id: int,
+    *,
+    servings: int | None = None,
+    labels: list[PlanLabel],
+) -> MealPlanEntry:
+    """Plan a recipe once. Null servings are the recipe's own count."""
+    entry = MealPlanEntry(
+        plan_date=plan_date, meal=meal, recipe_id=recipe_id, servings=servings, labels=labels
+    )
+    session.add(entry)
+    await session.flush()
+    return entry
+
+
+async def change_meal(
+    session: AsyncSession,
+    entry: MealPlanEntry,
+    *,
+    plan_date: date | Unset = UNSET,
+    meal: str | Unset = UNSET,
+    servings: int | Unset | None = UNSET,
+    labels: list[PlanLabel] | Unset = UNSET,
+) -> MealPlanEntry:
+    """Change a planned meal; a field left out stays.
+
+    A row that stands in for a repeat's day cannot move here: moved with its
+    link, the repeat would lose the day and gain a meal where it never goes.
+    `repeats.move_day` moves it.
+    """
+    if entry.from_repeat_id is not None and not (plan_date is UNSET and meal is UNSET):
+        raise RepeatedMeal("A repeated meal moves through its repeat.")
+    if plan_date is not UNSET:
+        entry.plan_date = plan_date
+    if meal is not UNSET:
+        entry.meal = meal
+    if servings is not UNSET:
+        entry.servings = servings
+    if labels is not UNSET:
+        entry.labels = labels
+    await session.flush()
+    return entry
+
+
+async def remove_meal(session: AsyncSession, entry: MealPlanEntry) -> None:
+    """Take a planned meal off the plan. A repeat's day stays empty after it."""
+    await session.delete(entry)
+    await session.flush()
+
+
+async def forget_recipe(session: AsyncSession, recipe_id: int) -> None:
+    """Drop everything the plan holds of a recipe, before the recipe goes.
+
+    SQLite does not enforce foreign keys, so it all goes explicitly: its
+    one-off meals, its repeats with their skips and the rows standing in for
+    their days, the label links of each, its picks, and that it was suggested.
+    """
+    repeat_ids = select(MealRepeat.id).where(MealRepeat.recipe_id == recipe_id)
+    meals = or_(
+        MealPlanEntry.recipe_id == recipe_id, MealPlanEntry.from_repeat_id.in_(repeat_ids)
+    )
+    await unlabel_entries(session, meals)
+    await unlabel_repeats(session, MealRepeat.recipe_id == recipe_id)
+    await session.execute(delete(MealPlanEntry).where(meals))
+    await session.execute(delete(MealRepeatSkip).where(MealRepeatSkip.repeat_id.in_(repeat_ids)))
+    for held in (MealRepeat, PlanPick, SuggestionShown):
+        await session.execute(delete(held).where(held.recipe_id == recipe_id))
