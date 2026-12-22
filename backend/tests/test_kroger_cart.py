@@ -23,7 +23,7 @@ from app import config
 from app.db import session_factory
 from app.models import (
     AppSettings,
-    GroceryCheck,
+    GroceryMarkRow,
     Ingredient,
     IngredientProductMatch,
     MealPlanEntry,
@@ -377,7 +377,7 @@ async def test_lines_already_at_home_are_not_ordered(client, fake):
     not become six."""
     await seed(["flour", "sugar"])
     async with session_factory() as session:
-        session.add(GroceryCheck(key="flour", status="have"))
+        session.add(GroceryMarkRow(key="flour", status="have", start=DAY, end=DAY))
         await session.commit()
 
     resp = await send(client)
@@ -616,8 +616,7 @@ async def list_sent_at(client) -> str | None:
 
 
 async def test_status_says_when_the_grocery_list_was_last_sent(client, fake):
-    """Apart from `last_sent_at`, which any send stamps, and which outlives
-    the trip it was for."""
+    """Apart from `last_sent_at`, which any send stamps."""
     await seed(["flour", "sugar"])
     assert await list_sent_at(client) is None
 
@@ -629,11 +628,6 @@ async def test_status_says_when_the_grocery_list_was_last_sent(client, fake):
     await send(client, resend=["sugar"])
     second = await list_sent_at(client)
     assert second is not None and second > first
-
-    assert (await client.post("/api/grocery-list/new-trip")).status_code == 204
-    status = (await client.get("/api/cart/status")).json()
-    assert status["list_sent_at"] is None
-    assert status["last_sent_at"] is not None
 
 
 async def test_a_disconnected_account_has_no_list_sent(client, fake):
@@ -706,18 +700,6 @@ async def test_the_shopper_can_send_a_line_again_on_purpose(client, fake):
 
     assert resp.json()["added"] == 1
     assert [i["upc"] for i in fake.carts[1]["items"]] == ["000111100001"]
-
-
-async def test_a_new_trip_forgets_what_was_sent(client, fake):
-    """A new trip is a new cart."""
-    await seed(["flour"])
-    await send(client)
-
-    await client.post("/api/grocery-list/new-trip")
-    resp = await send(client)
-
-    assert resp.json()["added"] == 1
-    assert len(fake.carts) == 2
 
 
 # ------------------------------------------------------- out of stock ---

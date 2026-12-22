@@ -15,7 +15,7 @@ from app import config
 from app.db import session_factory
 from app.models import (
     AppSettings,
-    GroceryCheck,
+    GroceryMarkRow,
     Ingredient,
     IngredientProductMatch,
     MealPlanEntry,
@@ -207,7 +207,7 @@ async def test_the_cheapest_already_says_nothing(client, fake):
 async def test_a_line_at_home_is_not_looked_at(client, fake):
     await seed([("chicken breast", 2, "lb")], picks={"chicken-breast": "b1"})
     async with session_factory() as session:
-        session.add(GroceryCheck(key="chicken-breast", status="have"))
+        session.add(GroceryMarkRow(key="chicken-breast", status="have", start=DAY, end=DAY))
         await session.commit()
 
     assert await cheaper(client) == []

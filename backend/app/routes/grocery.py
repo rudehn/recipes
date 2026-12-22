@@ -2,15 +2,14 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
-from ..models import GroceryCheck, PantryItem
+from ..models import GroceryMarkRow, PantryItem
 from ..schemas import CheaperOption, GroceryList, GroceryMark, GroceryPrices, LinePricing
 from ..services.grocery import build_grocery_list
 from ..services.identity import Identity
-from ..services.kroger import cart, cheaper, pricing
+from ..services.kroger import cheaper, pricing
 
 router = APIRouter(prefix="/grocery-list", tags=["grocery-list"])
 
@@ -74,26 +73,37 @@ async def get_cheaper(start: date, end: date, session: AsyncSession = Depends(ge
 
 @router.post("/mark", status_code=204)
 async def mark_item(data: GroceryMark, session: AsyncSession = Depends(get_session)):
-    """Say what a line is this trip: already at home, or still to buy.
+    """Say what a line is on these days: already at home, or still to buy.
 
-    "to_buy" removes the mark rather than storing a third value, so a line
-    with nothing to say about it has no row, which is also what a new trip
-    leaves behind.
+    "have" is stored against the days it was said for, unless a mark already
+    covers all of them. "to_buy" removes every mark that shares a day with
+    them, so unmarking from any list that shows a mark clears it, and a line
+    with nothing to say about it has no row.
     """
-    mark = await session.get(GroceryCheck, data.key)
     if data.status == "to_buy":
-        if mark is not None:
-            await session.delete(mark)
-    elif mark is None:
-        # Another phone can mark the line in the same moment. There is one mark
-        # to make, so whichever was stored first says it for both.
-        try:
-            async with session.begin_nested():
-                session.add(GroceryCheck(key=data.key, status=data.status))
-        except IntegrityError:
-            pass
+        await session.execute(
+            delete(GroceryMarkRow).where(
+                GroceryMarkRow.key == data.key,
+                GroceryMarkRow.start <= data.end,
+                GroceryMarkRow.end >= data.start,
+            )
+        )
     else:
-        mark.status = data.status
+        covering = await session.scalar(
+            select(GroceryMarkRow.id)
+            .where(
+                GroceryMarkRow.key == data.key,
+                GroceryMarkRow.start <= data.start,
+                GroceryMarkRow.end >= data.end,
+            )
+            .limit(1)
+        )
+        if covering is None:
+            session.add(
+                GroceryMarkRow(
+                    key=data.key, status=data.status, start=data.start, end=data.end
+                )
+            )
 
     # "Have it" on a pantry-tracked item restocks it: saying there is enough
     # olive oil at home is the pantry's in-stock fact told a different way.
@@ -104,17 +114,3 @@ async def mark_item(data: GroceryMark, session: AsyncSession = Depends(get_sessi
         if identity.key(pantry.name) == data.key:
             pantry.in_stock = data.status != "to_buy"
     await session.commit()
-
-
-@router.post("/new-trip", status_code=204)
-async def new_trip(session: AsyncSession = Depends(get_session)):
-    """Clear every "have it" mark, and the record of what went to the cart.
-
-    Both are statements about one trip. "Have it" is only true of the week it
-    was said in - the avocados that were on the counter are gone by the next
-    list. And a new trip is a new cart, so what the old one was sent no longer
-    holds anything back.
-    """
-    await session.execute(delete(GroceryCheck))
-    await session.commit()
-    await cart.forget_sent(session)

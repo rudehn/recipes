@@ -441,26 +441,35 @@ class IngredientNote(Base):
     )
 
 
-# What a shopper can say about a grocery line during a trip. A line with no
-# row is simply to buy. "have" says there is already enough at home, or that
-# it is no longer needed - not paid for, and not ordered. ADR 14.
+# What a shopper can say about a grocery line. A line with no mark is simply
+# to buy. "have" says there is already enough at home, or that it is no
+# longer needed - not paid for, and not ordered. ADR 14, 15.
 GROCERY_HAVE = "have"
 
 
-class GroceryCheck(Base):
-    """A mark against a generated grocery line, for the length of one trip.
+class GroceryMarkRow(Base):
+    """A mark against a grocery line, for the days of the list it was made on.
 
     Keyed by the normalized item key so a mark survives regenerating the
-    list. A status rather than a flag, as it was when there were two marks
-    (ADR 5); there is one now, "have" (ADR 14). A line in the pantry is not
-    marked here: the pantry's own stock flag is what sets it aside, and a
-    "have" mark on a pantry-tracked line restocks it instead.
+    list, and ranged so it does not outlive the days it was true of: the
+    avocados on the counter on Monday are gone by the weekend, and a list for
+    next week must not inherit them (ADR 15). A list shows every mark whose
+    days overlap its own. There is one status, "have" (ADR 14). A line in the
+    pantry is not marked here: the pantry's own stock flag is what sets it
+    aside, and a "have" mark on a pantry-tracked line restocks it instead.
+
+    Nothing makes a key's ranges unique. Two overlapping marks say the same
+    thing twice, which is harmless, and a unique rule would only turn two
+    phones tapping at once into an error.
     """
 
-    __tablename__ = "grocery_checks"
+    __tablename__ = "grocery_marks"
 
-    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(300), index=True)
     status: Mapped[str] = mapped_column(String(16))
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
@@ -475,8 +484,7 @@ class CartSentLine(Base):
     review says "sent" rather than "in your cart" for exactly that reason.
     Its use is to keep a second send from ordering the first send twice.
 
-    Keyed by the grocery line, and cleared with the marks when a new trip
-    starts, because a trip is what a cart holds.
+    Keyed by the grocery line.
     """
 
     __tablename__ = "cart_sent_lines"

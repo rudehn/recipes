@@ -42,7 +42,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ... import config
@@ -261,12 +261,6 @@ async def record_sent(session: AsyncSession, lines: list[CartLine]) -> None:
         row.description = line.description
         row.quantity = line.quantity
         row.sent_at = utcnow()
-    await session.commit()
-
-
-async def forget_sent(session: AsyncSession) -> None:
-    """A new trip is a new cart."""
-    await session.execute(delete(CartSentLine))
     await session.commit()
 
 

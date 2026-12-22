@@ -7,12 +7,12 @@ Totals are rendered as cooking fractions rather than decimals by
 services.amount, so a scaled half-batch reads "1½ cups", not "1.5 cups".
 Ingredients already in the pantry are set aside rather than bought, and
 out-of-stock pantry items are added, so a single list covers the whole
-shopping trip.
+shopping list.
 
-Each line carries the mark the shopper has put on it this trip, if any:
+Each line carries the mark the shopper has put on it for these days, if any:
 "have it", already at home. It does not move the line. A row that vanishes
 the moment it is tapped cannot be un-tapped, so the mark is rendered in place
-and cleared when the trip is over.
+and gone once the days it was made for are past (ADR 15).
 """
 
 import re
@@ -23,7 +23,7 @@ from typing import Protocol
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import GroceryCheck, PantryItem, Recipe
+from ..models import GroceryMarkRow, PantryItem, Recipe
 from ..schemas import GroceryItem, GroceryList, GroceryRecipeUse, GroceryStatus, LineIssue
 from . import amount, notes
 from .canonical import best_display
@@ -63,10 +63,9 @@ def _needs_buying(pantry: PantryItem | None, status: GroceryStatus) -> bool:
     An in-stock staple is nothing to buy, so it is normally set aside. But
     marking an item is itself what restocks it (routes.grocery.mark_item flips
     in_stock), so treating every in-stock staple as set aside would move the
-    row out from under the user the instant they tapped it - mid-trip, with
-    no way to untap it. A marked staple
-    therefore stays in "to buy" and renders as marked, until the trip's marks
-    are cleared.
+    row out from under the user the instant they tapped it, with no way to
+    untap it. A marked staple therefore stays in "to buy" and renders as marked, until the mark is
+    taken off.
     """
     return pantry is None or not pantry.in_stock or status != "to_buy"
 
@@ -80,7 +79,18 @@ async def build_grocery_list(
     pantry_items = (await session.execute(select(PantryItem))).scalars().all()
     pantry_by_key = {identity.key(p.name): p for p in pantry_items}
 
-    marks = (await session.execute(select(GroceryCheck))).scalars().all()
+    # Only marks made on days this list shares: a mark is true of its own days.
+    marks = (
+        (
+            await session.execute(
+                select(GroceryMarkRow).where(
+                    GroceryMarkRow.start <= end, GroceryMarkRow.end >= start
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
     status_of: dict[str, GroceryStatus] = {m.key: m.status for m in marks}  # type: ignore[misc]
 
     # key -> aggregation state

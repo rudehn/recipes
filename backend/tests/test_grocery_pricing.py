@@ -17,7 +17,7 @@ from app import config
 from app.db import session_factory
 from app.models import (
     AppSettings,
-    GroceryCheck,
+    GroceryMarkRow,
     Ingredient,
     IngredientFoodMatch,
     IngredientProductMatch,
@@ -347,7 +347,7 @@ async def test_a_line_already_at_home_is_not_priced_into_the_trip(client, catalo
     is in the trolley is still paid for."""
     await seed(["flour", "sugar"])
     async with session_factory() as session:
-        session.add(GroceryCheck(key="sugar", status="have"))
+        session.add(GroceryMarkRow(key="sugar", status="have", start=DAY, end=DAY))
         await session.commit()
 
     body = await fetch(client)

@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
-from ..models import GroceryCheck, PantryItem
+from ..models import GroceryMarkRow, PantryItem
 from ..schemas import PantryItemIn, PantryItemOut, PantryItemUpdate
 from ..services.identity import Identity
 
@@ -39,15 +39,14 @@ async def _refuse_a_second(
 
 
 async def _forget_mark(session: AsyncSession, name: str) -> None:
-    """Take any "have it" off a staple's grocery line.
+    """Take every "have it" off a staple's grocery line, whatever days it was for.
 
     For a staple said to be out of stock. The mark says there is enough at
     home, which was true when it was made and is not now, and left standing it
     would keep the staple off the list it has just been put on.
     """
-    mark = await session.get(GroceryCheck, (await Identity.of(session)).key(name))
-    if mark is not None:
-        await session.delete(mark)
+    key = (await Identity.of(session)).key(name)
+    await session.execute(delete(GroceryMarkRow).where(GroceryMarkRow.key == key))
 
 
 @router.get("", response_model=list[PantryItemOut])

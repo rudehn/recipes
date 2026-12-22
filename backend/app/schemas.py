@@ -727,10 +727,21 @@ class CheaperOption(BaseModel):
 
 
 class GroceryMark(BaseModel):
-    """Say what a line is this trip. "to_buy" takes any mark off it."""
+    """Say what a line is on the days of the list it is marked on.
+
+    "to_buy" takes off every mark that shares a day with them.
+    """
 
     key: str = Field(min_length=1, max_length=300)
     status: GroceryStatus
+    start: date
+    end: date
+
+    @model_validator(mode="after")
+    def _ends_after_it_starts(self) -> "GroceryMark":
+        if self.end < self.start:
+            raise ValueError("end must be on or after start")
+        return self
 
 
 # How the order is to be collected. Kroger's own two values, sent per item.

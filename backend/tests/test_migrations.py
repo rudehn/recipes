@@ -213,7 +213,8 @@ async def test_misparsed_ingredients_are_re_read_and_their_keys_moved(db_url):
         )
 
     await run(db_url, seed)
-    await run(db_url, upgrade_to("head"))
+    # Stopped where the keys moved: the marks table was rebuilt after.
+    await run(db_url, upgrade_to("f1c8d4a7b2e6"))
 
     def check(conn: Connection) -> None:
         row = conn.execute(
@@ -263,3 +264,117 @@ async def test_meals_are_read_from_tags(db_url):
         assert len(rows) == 2
 
     await run(db_url, check)
+
+
+MARKS_BEFORE = "e7a9c1d3f5b6"
+
+
+def seed_marks(sends: list[str], marks: dict[str, str]) -> Callable[[Connection], None]:
+    """Sends by `sent_at` and marks by key and `updated_at`, in the old tables."""
+
+    def seed(conn: Connection) -> None:
+        for n, sent_at in enumerate(sends):
+            conn.execute(
+                text(
+                    "INSERT INTO cart_sent_lines (key, upc, description, quantity, sent_at)"
+                    " VALUES (:key, '0001', 'Thing', 1, :sent_at)"
+                ),
+                {"key": f"line-{n}", "sent_at": sent_at},
+            )
+        for key, updated_at in marks.items():
+            conn.execute(
+                text(
+                    "INSERT INTO grocery_checks (key, status, updated_at)"
+                    " VALUES (:key, 'have', :updated_at)"
+                ),
+                {"key": key, "updated_at": updated_at},
+            )
+
+    return seed
+
+
+def marks_now(conn: Connection) -> list[tuple[str, str, str]]:
+    return [
+        (key, str(start), str(end))
+        for key, start, end in conn.execute(
+            text("SELECT key, start, end FROM grocery_marks ORDER BY key")
+        )
+    ]
+
+
+async def migrate_marks(db_url, sends, marks):
+    await run(db_url, upgrade_to(MARKS_BEFORE))
+    await run(db_url, seed_marks(sends, marks))
+    await run(db_url, upgrade_to("head"))
+    return await run(db_url, marks_now)
+
+
+async def test_marks_from_before_the_last_send_are_dropped_and_the_rest_get_next_week(db_url):
+    """A send on Sunday 20 Dec is shopping for the week after: Monday 21 to 27."""
+    kept = await migrate_marks(
+        db_url,
+        sends=["2026-12-14 09:00:00.000000", "2026-12-20 18:30:00.000000"],
+        marks={
+            "old": "2026-12-19 12:00:00.000000",
+            "same-day": "2026-12-20 08:00:00.000000",
+            "later": "2026-12-21 08:00:00.000000",
+        },
+    )
+
+    assert kept == [
+        ("later", "2026-12-21", "2026-12-27"),
+        ("same-day", "2026-12-21", "2026-12-27"),
+    ]
+
+
+async def test_marks_after_a_midweek_send_get_that_week(db_url):
+    """A send on Wednesday 16 Dec shopped for Monday 14 to Sunday 20."""
+    kept = await migrate_marks(
+        db_url,
+        sends=["2026-12-16 12:00:00.000000"],
+        marks={"old": "2026-12-15 12:00:00.000000", "new": "2026-12-17 12:00:00.000000"},
+    )
+
+    assert kept == [("new", "2026-12-14", "2026-12-20")]
+
+
+async def test_a_friday_send_shops_for_the_next_week(db_url):
+    kept = await migrate_marks(
+        db_url,
+        sends=["2026-12-18 12:00:00.000000"],
+        marks={"new": "2026-12-18 13:00:00.000000"},
+    )
+
+    assert kept == [("new", "2026-12-21", "2026-12-27")]
+
+
+async def test_with_no_sends_every_mark_is_dropped(db_url):
+    kept = await migrate_marks(
+        db_url, sends=[], marks={"a": "2026-12-17 12:00:00.000000"}
+    )
+
+    assert kept == []
+
+
+async def test_the_marks_migration_leaves_the_sent_lines_alone(db_url):
+    await migrate_marks(
+        db_url, sends=["2026-12-16 12:00:00.000000"], marks={"a": "2026-12-17 12:00:00.000000"}
+    )
+
+    def sent(conn: Connection):
+        return conn.execute(text("SELECT key, sent_at FROM cart_sent_lines")).all()
+
+    assert len(await run(db_url, sent)) == 1
+
+
+async def test_the_marks_migration_can_be_taken_back(db_url):
+    await migrate_marks(
+        db_url, sends=["2026-12-16 12:00:00.000000"], marks={"a": "2026-12-17 12:00:00.000000"}
+    )
+
+    await run(db_url, downgrade_to(MARKS_BEFORE))
+
+    def old(conn: Connection):
+        return conn.execute(text("SELECT key, status FROM grocery_checks")).all()
+
+    assert [tuple(r) for r in await run(db_url, old)] == [("a", "have")]
