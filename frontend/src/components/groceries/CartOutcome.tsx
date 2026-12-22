@@ -29,19 +29,40 @@ export const CartOutcome = forwardRef<
       Done
     </Button>
   );
+  const { outcome, sent } = result;
+  // Nothing went and nothing was already covered either: a send that did nothing.
+  const failed = outcome === "nothing" && sent.length === 0;
   return (
     <div
       ref={ref}
       tabIndex={-1}
-      role={result.added === 0 ? "alert" : "status"}
+      role={failed || outcome === "uncertain" ? "alert" : "status"}
       className="mb-5 flex flex-col gap-3 outline-none phone:mt-4 phone:mb-4"
     >
-      {result.added === 0 ? (
+      {outcome === "uncertain" ? (
+        // Kroger did not answer, so the items may or may not be in the cart.
+        // They are held out of "to buy" until the shopper says which.
+        <Alert role={undefined} className="max-w-none" action={done}>
+          Kroger did not answer, so these items may or may not be in your cart.{" "}
+          <a href={KROGER_CART_URL} target="_blank" rel="noreferrer">
+            Open your cart
+          </a>{" "}
+          {result.send_id === null
+            ? // A pasted list is stored nowhere, so there is nothing to ask about later.
+              "to see before sending it again."
+            : "to see, then say whether they arrived. They are held out of your list until you do."}
+        </Alert>
+      ) : outcome === "nothing" ? (
         // The server plans again as it sends, so a line that has gone since the
         // review can leave this at nothing. "0 items added" would read as a
         // success and leave the shopper waiting for an empty order.
-        <Alert variant="destructive" role={undefined} className="max-w-none" action={done}>
-          Nothing was added to your Kroger cart.
+        <Alert
+          variant={failed ? "destructive" : "default"}
+          role={undefined}
+          className="max-w-none"
+          action={done}
+        >
+          {failed ? "Nothing was added to your Kroger cart." : "Nothing new was added to your Kroger cart."}
         </Alert>
       ) : (
         <Alert role={undefined} className="max-w-none" action={done}>
@@ -53,6 +74,11 @@ export const CartOutcome = forwardRef<
           </a>{" "}
           to check it over and pick a time.
         </Alert>
+      )}
+      {sent.length > 0 && (
+        <p className="m-0 text-sm text-pretty text-muted-foreground">
+          Already sent, so not added again: {sent.map((line) => line.name).join(", ")}.
+        </p>
       )}
       {result.left_out.length > 0 && <StillToAdd lines={result.left_out} />}
     </div>

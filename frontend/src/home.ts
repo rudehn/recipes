@@ -21,16 +21,87 @@ export function tonightsDinner(meals: PlannedMeal[], today: string): PlannedMeal
   return meals.find((m) => m.plan_date === today && m.meal === "dinner") ?? null;
 }
 
-/** What a recipe still needs from the store: the names of its lines to buy. */
-export function stillToGet(list: GroceryList, recipeId: number): string[] {
-  return list.items
-    .filter((i) => i.status === "to_buy" && i.uses.some((u) => u.recipe_id === recipeId))
-    .map((i) => i.name);
+/** What a send already put in the cart for one night, by the day it went. */
+export interface SentGroup {
+  /** The day the send was made, ISO. */
+  day: string;
+  names: string[];
+  /** Kroger did not answer, so nobody knows these reached the cart. */
+  uncertain: boolean;
+}
+
+export interface TonightGroceries {
+  /** The lines still to buy for it. */
+  names: string[];
+  /** The lines a send covers, which are not to buy. */
+  sent: SentGroup[];
+}
+
+/**
+ * What the list says of tonight's meal: the lines still to buy for it and the
+ * lines already sent. Null for a list that does not cover today: another
+ * week's list has no lines for tonight, and that is not "nothing to get".
+ * A line counts for tonight only when its use is on tonight's date.
+ */
+export function tonightGroceries(
+  list: GroceryList,
+  recipeId: number,
+  today: string,
+): TonightGroceries | null {
+  if (today < list.start || today > list.end) return null;
+  const tonights = list.items.filter((i) =>
+    i.uses.some((u) => u.recipe_id === recipeId && u.plan_date === today),
+  );
+  const groups = new Map<string, SentGroup>();
+  for (const item of tonights.filter((i) => i.status === "sent" && i.sent)) {
+    const { sent_at, uncertain } = item.sent!;
+    const day = toISODate(new Date(sent_at));
+    const key = `${day}/${uncertain}`;
+    const group = groups.get(key) ?? { day, names: [], uncertain };
+    group.names.push(item.name);
+    groups.set(key, group);
+  }
+  return {
+    names: tonights.filter((i) => i.status === "to_buy").map((i) => i.name),
+    sent: [...groups.values()].sort((a, b) => a.day.localeCompare(b.day)),
+  };
+}
+
+export interface SentSummary {
+  count: number;
+  at: string;
+  uncertain: boolean;
+}
+
+const allLines = (list: GroceryList) => [...list.items, ...list.pantry_restock];
+
+/**
+ * How much of the week a send covers: how many lines, when the last went, and
+ * whether any of them is a send Kroger did not answer. Null when none is.
+ */
+export function sentSummary(list: GroceryList): SentSummary | null {
+  const sent = allLines(list).flatMap((i) => (i.status === "sent" && i.sent ? [i.sent] : []));
+  if (sent.length === 0) return null;
+  return {
+    count: sent.length,
+    at: sent.map((s) => s.sent_at).reduce((a, b) => (a > b ? a : b)),
+    uncertain: sent.some((s) => s.uncertain),
+  };
+}
+
+/**
+ * What next week's list says on Home: how many lines are to buy, counted as
+ * the list counts them so the number matches what opens. Null when the week
+ * has no meals: a staple that is out is on every list, and says nothing of
+ * the week. A line with uses is what makes it a week with meals, sent or not.
+ */
+export function nextWeekShop(list: GroceryList): { toBuy: number } | null {
+  return allLines(list).some((i) => i.uses.length > 0) ? { toBuy: toBuyCount(list) } : null;
 }
 
 /** How many lines the shop is for, restocks included. */
 export function toBuyCount(list: GroceryList): number {
-  return [...list.items, ...list.pantry_restock].filter((i) => i.status === "to_buy").length;
+  return allLines(list).filter((i) => i.status === "to_buy").length;
 }
 
 /**
@@ -42,17 +113,6 @@ export function staplesToBuy(list: GroceryList): string[] {
     .filter((i) => i.from_pantry && i.status === "to_buy")
     .map((i) => i.name)
     .sort((a, b) => a.localeCompare(b));
-}
-
-/**
- * When the list was sent, if that can be this week's shop: no more than seven
- * days before the week's Monday, so a Sunday's send for the week ahead counts
- * and one from a trip long done does not.
- */
-export function sentForWeek(sentAt: string | null, monday: string): string | null {
-  if (sentAt === null) return null;
-  const earliest = toISODate(addDays(fromISODate(monday), -7));
-  return toISODate(new Date(sentAt)) >= earliest ? sentAt : null;
 }
 
 /** A range of days in short: "Dec 14 - 20", "Dec 28 - Jan 3" over a month's end, "Dec 14" for one. */

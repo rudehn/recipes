@@ -4,9 +4,17 @@
  * alone and the page only lays the results out.
  */
 
-import type { GroceryItem, GroceryList, GroceryPricing, ItemPrice, LineIssue } from "./api";
+import type {
+  GroceryItem,
+  GroceryList,
+  GroceryPricing,
+  ItemPrice,
+  LineIssue,
+  Modality,
+} from "./api";
 import { addDays, fromISODate, toISODate } from "./dates";
 import { offerPrice } from "./price";
+import { dayName } from "./recipeDetail";
 
 /** Lines under one heading. */
 export type Group = { heading: string; items: GroceryItem[] };
@@ -31,7 +39,9 @@ export const aisleOf = (item: GroceryItem) => item.price?.aisle.trim() ?? "";
 function headingOf(item: GroceryItem): string {
   const aisle = aisleOf(item);
   if (aisle === "") return NO_AISLE;
-  if (/^produce\b/i.test(aisle)) return "Produce";
+  // Vegetables and fruit are produce, whichever way Kroger files them.
+  if (/^(produce|vegetables?|fruits?)\b/i.test(aisle)) return "Produce";
+  if (/^(front-other|rolling fixtures)$/i.test(aisle)) return "Other displays";
   return aisle.charAt(0).toUpperCase() + aisle.slice(1).toLowerCase();
 }
 
@@ -68,10 +78,48 @@ export function tableOf(aisle: string): string | null {
   return /^produce\s+(table\s+\S+)/i.exec(aisle.trim())?.[1].toLowerCase() ?? null;
 }
 
-/** How many lines are still to buy, and how many are marked Have it. */
-export function counts(lines: GroceryItem[]): { toBuy: number; have: number; total: number } {
-  const have = lines.filter((i) => i.status === "have").length;
-  return { toBuy: lines.length - have, have, total: lines.length };
+/** How many lines are still to buy, marked Have it, or covered by a send. */
+export function counts(lines: GroceryItem[]): {
+  toBuy: number;
+  have: number;
+  sent: number;
+  total: number;
+} {
+  const of = (status: GroceryItem["status"]) => lines.filter((i) => i.status === status).length;
+  return { toBuy: of("to_buy"), have: of("have"), sent: of("sent"), total: lines.length };
+}
+
+/**
+ * Where each line sits on the page: the aisles hold what is to buy and what
+ * was marked Have it during this visit, which stays where it is so it can be
+ * unmarked; below, folded, what a send covers and what was already Have it
+ * when the list loaded (`folded`, by key).
+ */
+export function shelves(
+  lines: GroceryItem[],
+  folded: ReadonlySet<string>,
+): { aisles: GroceryItem[]; sent: GroceryItem[]; haveIt: GroceryItem[] } {
+  const away = (i: GroceryItem) => i.status === "have" && folded.has(i.key);
+  return {
+    aisles: lines.filter((i) => (i.status === "to_buy" || i.status === "have") && !away(i)),
+    sent: lines.filter((i) => i.status === "sent"),
+    haveIt: lines.filter(away),
+  };
+}
+
+/**
+ * What a send says about a line, in a few words: "Sent Sun Dec 20", and for a
+ * line only partly covered "1 sent Sun Dec 20, still ½ lb". A send Kroger did
+ * not answer says so. Null for a line no send touches.
+ */
+export function sentLabel(item: GroceryItem): string | null {
+  const { sent, still } = item;
+  if (!sent) return null;
+  const day = dayName(toISODate(new Date(sent.sent_at)));
+  const unsure = sent.uncertain ? ", not confirmed" : "";
+  return still.length > 0
+    ? `${sent.quantity} sent ${day}${unsure}, still ${still.join(" + ")}`
+    : `Sent ${day}${unsure}`;
 }
 
 /**
@@ -87,7 +135,7 @@ export function coverage(pricing: GroceryPricing, lines: GroceryItem[]): string 
       : total_lines === 1
         ? "1 product priced"
         : `All ${total_lines} products priced`;
-  const issues = lines.filter((i) => i.status !== "have").map((i) => i.issue);
+  const issues = lines.filter((i) => i.status === "to_buy").map((i) => i.issue);
   const unmatched = issues.filter((i) => i === "no_match").length;
   const look = issues.filter(
     (i) => i !== null && i !== "no_match" && i !== "out_of_stock",
@@ -136,7 +184,7 @@ const RECIPE_PROBLEMS: Partial<Record<LineIssue, Omit<Problem, "fix">>> = {
  */
 export function problem(item: GroceryItem): Problem | null {
   const { issue, price } = item;
-  if (item.status === "have") return null;
+  if (item.status !== "to_buy") return null;
   const recipe = issue && RECIPE_PROBLEMS[issue];
   if (recipe) return { ...recipe, fix: "recipe" };
   if (issue === "no_match") {
@@ -177,4 +225,15 @@ export function moveRange(range: Range, change: Partial<Range>): Range | null {
   return change.start
     ? { start: next.start, end: toISODate(addDays(fromISODate(next.start), days)) }
     : { start: toISODate(addDays(fromISODate(next.end), -days)), end: next.end };
+}
+
+/**
+ * A warning for a product Kroger is known not to offer the way the shopper
+ * chose to collect it, or null. Only a warning: the line still goes, and
+ * Kroger may not say.
+ */
+export function unavailableNote(unavailable: readonly Modality[], chosen: Modality): string | null {
+  return unavailable.includes(chosen)
+    ? `Kroger may not offer this for ${chosen === "DELIVERY" ? "delivery" : "pickup"}`
+    : null;
 }

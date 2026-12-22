@@ -32,7 +32,32 @@ describe("PlannerPage", () => {
       renderApp("/plan");
 
       expect((await screen.findByText("$61.20")).closest("p")).toHaveTextContent(
-        "est. $61.20 to cook, 40 of 44 lines priced$84.10 to shop, in whole packages",
+        "est. $61.20 to cook, 40 of 44 lines priced$84.10 left to shop, in whole packages",
+      );
+    });
+
+    it("prices the shop from today in this week, and from the Monday in any other", async () => {
+      // The list opens from today, so the figure must be for the same days (ADR 15).
+      const backend = mockBackend({
+        "GET /api/meal-plan": [],
+        "GET /api/meal-plan/cost": null,
+      });
+      const { user } = renderApp("/plan");
+      const asked = () =>
+        backend.requestsTo("GET /api/meal-plan/cost").map((r) => r.searchParams.toString());
+      await waitFor(() =>
+        expect(asked()).toEqual(["start=2026-07-27&end=2026-08-02&shop_start=2026-07-29"]),
+      );
+
+      await user.click(screen.getByRole("button", { name: "Next week" }));
+      await waitFor(() =>
+        expect(asked().at(-1)).toBe("start=2026-08-03&end=2026-08-09&shop_start=2026-08-03"),
+      );
+
+      await user.click(screen.getByRole("button", { name: "Previous week" }));
+      await user.click(screen.getByRole("button", { name: "Previous week" }));
+      await waitFor(() =>
+        expect(asked().at(-1)).toBe("start=2026-07-20&end=2026-07-26&shop_start=2026-07-20"),
       );
     });
 

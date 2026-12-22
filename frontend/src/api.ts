@@ -506,6 +506,9 @@ export interface GroceryRecipeUse {
   ingredient_id: number;
   quantity: number | null;
   unit: string | null;
+  /** The day and the meal this use is for; what a send covered follows the meal. */
+  plan_date: string;
+  meal_key: string;
 }
 
 /** What one line costs at the chosen store. Kroger's wording, shown as returned. */
@@ -532,7 +535,7 @@ export interface ItemPrice {
 }
 
 /**
- * The trip's total, and how much of the list it covers.
+ * The list's total, and how much of the list it covers.
  *
  * Absent whenever nothing could be priced, which covers pricing being off, no
  * store chosen, Kroger being unreachable, and nothing matching. Present only
@@ -716,12 +719,28 @@ export interface RecipeAttention {
 }
 
 /**
- * What the shopper has said about a line this trip.
- *
- * "to_buy" is the default. "have" is the one mark - enough at home already,
- * or no longer needed - and takes the line out of the estimate and the cart.
+ * What a line is on these days. "to_buy" is the default. "have" is the one
+ * mark the shopper makes - enough at home already, or no longer needed - and
+ * takes the line out of the estimate and the cart. "sent" is not a mark: an
+ * earlier send covers every meal on the list that needs the line (ADR 15).
  */
-export type GroceryStatus = "to_buy" | "have";
+export type GroceryStatus = "to_buy" | "have" | "sent";
+
+/** The marks a shopper can make; "sent" only ever comes from a send. */
+export type MarkStatus = Exclude<GroceryStatus, "sent">;
+
+/**
+ * The sends that cover a line, in one answer. A fact about this app's
+ * requests, not about the cart. `uncertain` is true while Kroger has not
+ * answered one of them.
+ */
+export interface SentInfo {
+  line_ids: number[];
+  description: string;
+  quantity: number;
+  sent_at: string;
+  uncertain: boolean;
+}
 
 export interface GroceryItem {
   key: string;
@@ -746,6 +765,10 @@ export interface GroceryItem {
    * is what lets the page say so.
    */
   hand_picked: boolean;
+  /** What covers the line from earlier sends; null when none does. */
+  sent: SentInfo | null;
+  /** When the line is only partly covered, the amounts left to get. */
+  still: string[];
 }
 
 /** What the store says about one grocery line, keyed to the list. */
@@ -768,7 +791,7 @@ export interface GroceryPrices {
 }
 
 /**
- * The same thing as a line's product, for less this trip: another brand or
+ * The same thing as a line's product, for less on these days: another brand or
  * size, never another cut. `product.estimated` is what it would cost to cover
  * the week's amount, and `saves` is the difference from the line's own.
  */
@@ -786,10 +809,20 @@ export interface GroceryList {
   in_pantry: GroceryItem[];
   pantry_restock: GroceryItem[];
   pricing: GroceryPricing | null;
+  /** The latest send among the lines the list holds as sent. */
+  sent_at: string | null;
 }
 
 /** How a Kroger order is to be collected. */
 export type Modality = "PICKUP" | "DELIVERY";
+
+/** A send Kroger did not answer, as the shopper is asked about it. */
+export interface UncertainSend {
+  id: string;
+  sent_at: string;
+  /** The products it put in the cart, as Kroger describes them. */
+  names: string[];
+}
 
 /**
  * Whether the grocery list can be sent to a real Kroger cart.
@@ -802,15 +835,15 @@ export type Modality = "PICKUP" | "DELIVERY";
  * `last_sent_at` is load bearing rather than informational. Kroger's cart
  * cannot be read back and nothing can be removed from it, so sending twice
  * orders twice, and knowing the first one went is the only thing that
- * prevents it. `list_sent_at` is when the grocery list itself last went this
- * trip: a pasted list does not count, and a new trip clears it.
+ * prevents it. `uncertain` are the sends Kroger did not answer, which the
+ * shopper is asked about.
  */
 export interface CartStatus {
   configured: boolean;
   connected: boolean;
   connected_at: string | null;
   last_sent_at: string | null;
-  list_sent_at: string | null;
+  uncertain: UncertainSend[];
   /**
    * The callback the server will hand Kroger, and the exact string that has to
    * be registered on the Kroger app. Empty when unconfigured.
@@ -841,10 +874,12 @@ export interface CartLine {
   issue: LineIssue | null;
   /** Kroger's small picture of the package, or "" when it has none. */
   image?: string;
+  /** Ways of collecting it the store is known not to offer. A warning only. */
+  unavailable: Modality[];
 }
 
 /**
- * A line an earlier send this trip already put in the cart. A fact about
+ * A line an earlier send already put in the cart for these meals. A fact about
  * this app's request, not the cart, which cannot be read: it is "sent",
  * never "in your cart".
  */
@@ -876,7 +911,7 @@ export interface LeftOut {
 /**
  * What sending the list would order, and what it would leave behind.
  *
- * `sent` already went this trip and are left out unless asked for again.
+ * `sent` already went for these meals and are left out unless asked for again.
  */
 export interface CartPlan {
   lines: CartLine[];
@@ -893,8 +928,17 @@ export interface CartPlan {
  * order that was never placed.
  */
 export interface CartResult {
+  /**
+   * "sent" went and Kroger answered; "nothing" had nothing to send; "uncertain"
+   * was asked of Kroger and not answered, so it may or may not be in the cart.
+   */
+  outcome: "sent" | "nothing" | "uncertain";
+  /** The stored send; null for a pasted list, which stores none. */
+  send_id: string | null;
   added: number;
   left_out: LeftOut[];
+  /** Lines earlier sends cover, left out and not ordered again. On every path. */
+  sent: SentLine[];
   sent_at: string | null;
 }
 
@@ -916,6 +960,7 @@ export interface PastedLine {
   problem: CartProblem | null;
   /** "unsized" when the count is one by default rather than worked out. */
   issue: LineIssue | null;
+  unavailable: Modality[];
 }
 
 /** What sending a pasted list would order, and the lines already ticked in it. */
@@ -953,6 +998,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     detail: string,
+    /** The reason came from the API's own JSON `detail`, so it was our server that answered. */
+    readonly detailed = false,
   ) {
     super(detail);
     this.name = "ApiError";
@@ -974,17 +1021,21 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!resp.ok) {
     let detail = resp.statusText;
+    let detailed = false;
     try {
       // FastAPI puts the human-readable reason in `detail`; anything else on
       // the wire is not something we can show, so statusText stands.
       const body: unknown = await resp.json();
       if (body && typeof body === "object" && "detail" in body) {
-        if (typeof body.detail === "string") detail = body.detail;
+        if (typeof body.detail === "string") {
+          detail = body.detail;
+          detailed = true;
+        }
       }
     } catch {
       // keep statusText
     }
-    throw new ApiError(resp.status, detail);
+    throw new ApiError(resp.status, detail, detailed);
   }
   if (resp.status === 204) return undefined as T;
   // The server is the only source of these shapes, so the caller's `T` is the
@@ -1322,11 +1373,14 @@ export const api = {
     request<GroceryPrices>(
       `/api/grocery-list/prices?start=${start}&end=${end}`,
     ),
-  /** Say what a line is this trip. "to_buy" takes any mark off it. */
-  markGroceryItem: (key: string, status: GroceryStatus) =>
+  /**
+   * Say what a line is on the days of the list it was marked on. "to_buy"
+   * takes off every mark that shares a day with them.
+   */
+  markGroceryItem: (key: string, status: MarkStatus, start: string, end: string) =>
     request<void>("/api/grocery-list/mark", {
       method: "POST",
-      body: JSON.stringify({ key, status }),
+      body: JSON.stringify({ key, status, start, end }),
     }),
   /**
    * Cheaper products for the same lines, fetched after the prices: it costs
@@ -1334,9 +1388,6 @@ export const api = {
    */
   groceryCheaper: (start: string, end: string) =>
     request<CheaperOption[]>(`/api/grocery-list/cheaper?start=${start}&end=${end}`),
-  /** Clear every "have it" mark. */
-  newGroceryTrip: () =>
-    request<void>("/api/grocery-list/new-trip", { method: "POST" }),
 
   pricingStatus: () => request<PricingStatus>("/api/pricing/status"),
   /** Recipes with ingredient rows that will price or shop wrongly, most first. */
@@ -1363,10 +1414,13 @@ export const api = {
     request<void>(`/api/nutrition/match${queryString({ key })}`, {
       method: "DELETE",
     }),
-  /** What the meals in a range cost to cook, day by day. Null when pricing is off. */
-  planCost: (start: string, end: string) =>
+  /**
+   * What the meals in a range cost to cook, day by day, and what is left to
+   * shop for from `shopStart` (the list's first day). Null when pricing is off.
+   */
+  planCost: (start: string, end: string, shopStart: string) =>
     request<PlanCost | null>(
-      `/api/meal-plan/cost${queryString({ start, end })}`,
+      `/api/meal-plan/cost${queryString({ start, end, shop_start: shopStart })}`,
     ),
   /** `q` searches words of the person's own instead of the ingredient's name. */
   matchAlternatives: (key: string, q?: string) =>
@@ -1408,23 +1462,43 @@ export const api = {
    * in the review, which cannot put anything in the cart the plan did not
    * already carry. Sent only when there is one, so an untouched review sends
    * exactly what it always did.
+   *
+   * `sendId` is made once for each review. The server stores the send under
+   * it before Kroger is asked, so asking again with the same one gets the
+   * first answer and orders nothing.
    */
   addToCart: (
     start: string,
     end: string,
     modality: Modality,
-    quantities: Record<string, number> = {},
-    resend: string[] = [],
-  ) =>
-    request<CartResult>("/api/cart/add", {
+    sendId: string,
+    options: { quantities?: Record<string, number>; resend?: string[]; skip?: string[] } = {},
+  ) => {
+    const { quantities = {}, resend = [], skip = [] } = options;
+    return request<CartResult>("/api/cart/add", {
       method: "POST",
       body: JSON.stringify({
         start,
         end,
         modality,
+        send_id: sendId,
         ...(Object.keys(quantities).length > 0 ? { quantities } : {}),
         ...(resend.length > 0 ? { resend } : {}),
+        ...(skip.length > 0 ? { skip } : {}),
       }),
+    });
+  },
+  /** The shopper's word on whether a send Kroger did not answer reached the cart. */
+  sendArrived: (id: string, arrived: boolean) =>
+    request<{ id: string; state: "sent" | "removed" }>(
+      `/api/cart/sends/${encodeURIComponent(id)}/arrived`,
+      { method: "POST", body: JSON.stringify({ arrived }) },
+    ),
+  /** Say that sent lines did, or did not, arrive; one that did not is to buy again. */
+  linesReceived: (ids: number[], received: boolean) =>
+    request<{ updated: number }>("/api/cart/lines/received", {
+      method: "POST",
+      body: JSON.stringify({ ids, received }),
     }),
   /** What sending a pasted shopping list would order. A read: nothing reaches the cart. */
   pastePreview: (text: string) =>

@@ -3,7 +3,15 @@ import { Check } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import type { CheaperOption, GroceryItem } from "../../api";
-import { lineTotal, problem, productLine, shelfPrice, tableOf, type Problem } from "../../groceries";
+import {
+  lineTotal,
+  problem,
+  productLine,
+  sentLabel,
+  shelfPrice,
+  tableOf,
+  type Problem,
+} from "../../groceries";
 import { recipeIngredientPath } from "../../recipeLink";
 import { COMFORTABLE } from "../detail/RecipeActions";
 import { NoteMark } from "../NoteMark";
@@ -16,6 +24,8 @@ import { Uses } from "./Uses";
 /** What a line can do; the page does it. */
 export interface LineActions {
   onHaveIt: (item: GroceryItem) => void;
+  /** The shopper did not get what a send covered: it is to buy again. */
+  onNotReceived: (item: GroceryItem) => void;
   /** Open the choice of product. */
   onChoose: (item: GroceryItem) => void;
   /** Null for none, undefined for the automatic pick again. */
@@ -88,6 +98,34 @@ export function ProblemNote({
   );
 }
 
+/**
+ * What an earlier send says about the line, with the way to take it back. A
+ * send Kroger has not answered has no such button: the question about the
+ * whole send is asked above the list.
+ */
+function SentNote({ item, onNotReceived }: Pick<LineProps, "item" | "onNotReceived">) {
+  const label = sentLabel(item);
+  if (!label) return null;
+  return (
+    <p className={cn(DETAIL, "mt-1")}>
+      {label}
+      {item.sent && !item.sent.uncertain && (
+        <>
+          {" · "}
+          <button
+            type="button"
+            className={TEXT_BUTTON}
+            aria-label={`I didn't get this: ${item.name}`}
+            onClick={() => onNotReceived(item)}
+          >
+            I didn&rsquo;t get this
+          </button>
+        </>
+      )}
+    </p>
+  );
+}
+
 /** The ingredient, how much of it, and its note. */
 function Name({ item, dim }: { item: GroceryItem; dim: boolean }) {
   return (
@@ -151,7 +189,7 @@ const notPriced = (item: GroceryItem) =>
 
 /** The $ beside a product the store has for less; not on a line not being bought. */
 function Saving({ item, cheaper, onProduct }: Pick<LineProps, "item" | "cheaper" | "onProduct">) {
-  if (!cheaper || !item.price || item.status === "have") return null;
+  if (!cheaper || !item.price || item.status !== "to_buy") return null;
   return (
     <span className="shrink-0 text-xs">
       <CheaperMark
@@ -171,7 +209,8 @@ function Saving({ item, cheaper, onProduct }: Pick<LineProps, "item" | "cheaper"
 export function WideLine(props: LineProps) {
   const { item, canPrice, pending, onChoose } = props;
   const { price } = item;
-  const have = item.status === "have";
+  // Marked or sent: not part of what the shop will cost, and plainly not to buy.
+  const have = item.status !== "to_buy";
   const found = problem(item);
   const total = lineTotal(item);
   const shelf = price && shelfPrice(price);
@@ -191,6 +230,7 @@ export function WideLine(props: LineProps) {
         <div className={cn(have && DIM)}>
           <Uses item={item} />
         </div>
+        <SentNote {...props} />
         {found && (
           <ProblemNote item={item} found={found} onChoose={canPrice ? () => onChoose(item) : undefined} />
         )}
@@ -246,7 +286,7 @@ export function WideLine(props: LineProps) {
         </>
       )}
       <div className={cn("flex justify-end", COMFORTABLE)}>
-        <HaveIt {...props} />
+        {item.status !== "sent" && <HaveIt {...props} />}
       </div>
     </li>
   );
@@ -260,7 +300,7 @@ export function WideLine(props: LineProps) {
 export function PhoneLine(props: LineProps) {
   const { item, canPrice, pending, onChoose } = props;
   const { price } = item;
-  const have = item.status === "have";
+  const have = item.status !== "to_buy";
   const found = problem(item);
   const total = lineTotal(item);
   return (
@@ -309,6 +349,7 @@ export function PhoneLine(props: LineProps) {
             <Uses item={item} />
           </div>
         )}
+        <SentNote {...props} />
         {found &&
           (canPrice ? (
             <p className="m-0 mt-1 flex">
@@ -320,9 +361,11 @@ export function PhoneLine(props: LineProps) {
             <ProblemNote item={item} found={found} />
           ))}
       </div>
-      <div className={COMFORTABLE}>
-        <HaveIt {...props} />
-      </div>
+      {item.status !== "sent" && (
+        <div className={COMFORTABLE}>
+          <HaveIt {...props} />
+        </div>
+      )}
     </li>
   );
 }

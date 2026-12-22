@@ -450,3 +450,58 @@ def test_a_count_of_packs_is_settled_by_what_the_shops_piece_weighs():
     """"6 ct / 3 oz" ramen is six three-ounce blocks: nine ounces is half."""
     ramen = shelf("6 ct / 3 oz")
     assert fit(ramen, amount(9, "oz"), "ramen-noodle").share(3.19) == pytest.approx(3.19 / 2)
+
+
+# ------------------------------------------------- a size read two ways ---
+
+
+@pytest.mark.parametrize(
+    "size",
+    ["net wt 16 oz (1 lb)", "Net Wt. 16 oz (1 lb)", "net weight 16 oz", "16 oz (454 g)"],
+)
+def test_a_net_weight_prefix_and_a_second_reading_that_agrees_are_read(size):
+    found = parse_size(size)
+
+    assert found is not None
+    assert [p.dimension for p in found.parts] == [WEIGHT]
+    assert found.parts[0].base == pytest.approx(453.592, rel=1e-3)
+
+
+@pytest.mark.parametrize("size", ["net wt 16 oz (2 lb)", "16 oz (20 oz)"])
+def test_a_second_reading_that_disagrees_refuses_the_size(size):
+    assert parse_size(size) is None
+
+
+@pytest.mark.parametrize("size", ["12 ct (2 pk)", "16 oz (1 pt)"])
+def test_a_bracket_that_is_not_the_same_kind_of_reading_is_ignored(size):
+    assert parse_size(size) is not None
+
+
+def test_a_stalk_against_one_count_stays_unsized():
+    """The size reading does not turn a shop's count into the recipe's piece."""
+    rhubarb = fit(shelf("1 ct", produce=True), measure_of(2, "stalk"), "rhubarb")
+
+    assert rhubarb.sized is False
+
+
+# --------------------------------------------- a price of nothing (Kroger) ---
+
+
+def _raw_product(**price):
+    return {"productId": "1", "upc": "1", "items": [{"price": price}]}
+
+
+def test_a_promo_of_zero_or_less_is_no_promo():
+    from app.services.kroger.products import _product
+
+    for promo in (0, 0.0, -1.5):
+        product = _product(_raw_product(regular=4.0, promo=promo))
+        assert product.promo is None
+        assert product.price == 4.0
+
+
+def test_a_price_of_zero_is_no_price():
+    from app.services.kroger.products import _product
+
+    product = _product(_raw_product(regular=0, promo=0))
+    assert product.price is None

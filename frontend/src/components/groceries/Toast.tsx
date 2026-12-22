@@ -17,7 +17,16 @@ export interface ToastMessage {
  * is not read out. It waits while it is pointed at or focused, so nobody is
  * raced to the button, and the line's own button undoes it after that.
  */
-export function Toast({ message, onDone }: { message: ToastMessage | null; onDone: () => void }) {
+export function Toast({
+  message,
+  onDone,
+  lifted = false,
+}: {
+  message: ToastMessage | null;
+  onDone: () => void;
+  /** The review button stands under it, on a phone. */
+  lifted?: boolean;
+}) {
   const [held, setHeld] = useState(false);
   const id = message?.id;
 
@@ -33,7 +42,9 @@ export function Toast({ message, onDone }: { message: ToastMessage | null; onDon
       className={cn(
         "pointer-events-none fixed bottom-10 left-10 z-30 font-sans tracking-normal",
         "phone:right-(--page-gutter-right) phone:left-(--page-gutter-left)",
-        "phone:bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom)+--spacing(3))]",
+        lifted
+          ? "phone:bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom)+--spacing(18))]"
+          : "phone:bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom)+--spacing(3))]",
       )}
     >
       {message && (

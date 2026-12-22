@@ -14,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -441,51 +442,124 @@ class IngredientNote(Base):
     )
 
 
-# What a shopper can say about a grocery line during a trip. A line with no
-# row is simply to buy. "have" says there is already enough at home, or that
-# it is no longer needed - not paid for, and not ordered. ADR 14.
+# What a shopper can say about a grocery line. A line with no mark is simply
+# to buy. "have" says there is already enough at home, or that it is no
+# longer needed - not paid for, and not ordered. ADR 14, 15.
 GROCERY_HAVE = "have"
 
 
-class GroceryCheck(Base):
-    """A mark against a generated grocery line, for the length of one trip.
+class GroceryMarkRow(Base):
+    """A mark against a grocery line, for the days of the list it was made on.
 
     Keyed by the normalized item key so a mark survives regenerating the
-    list. A status rather than a flag, as it was when there were two marks
-    (ADR 5); there is one now, "have" (ADR 14). A line in the pantry is not
-    marked here: the pantry's own stock flag is what sets it aside, and a
-    "have" mark on a pantry-tracked line restocks it instead.
+    list, and ranged so it does not outlive the days it was true of: the
+    avocados on the counter on Monday are gone by the weekend, and a list for
+    next week must not inherit them (ADR 15). A list shows every mark whose
+    days overlap its own. There is one status, "have" (ADR 14). A line in the
+    pantry is not marked here: the pantry's own stock flag is what sets it
+    aside, and a "have" mark on a pantry-tracked line restocks it instead.
+
+    Nothing makes a key's ranges unique. Two overlapping marks say the same
+    thing twice, which is harmless, and a unique rule would only turn two
+    phones tapping at once into an error.
     """
 
-    __tablename__ = "grocery_checks"
+    __tablename__ = "grocery_marks"
 
-    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(300), index=True)
     status: Mapped[str] = mapped_column(String(16))
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
 
 
+class CartSend(Base):
+    """One press of "send" to the Kroger cart: the meals it covered, and when.
+
+    The cart cannot be read back, so what was sent is the only record there is
+    of what it holds. It is a fact about this app's requests, not about the
+    cart: the shopper may have taken a thing out again on kroger.com, which is
+    why the review says "sent" and never "in your cart" (ADR 4, 15).
+
+    `start` and `end` are the days of the list it was sent from. `state` is
+    "pending" while Kroger has not answered and "sent" once it has; a pending
+    send holds its lines back all the same. `result` is the answer the shopper
+    was given, kept so asking again for the same send gives it again.
+    """
+
+    __tablename__ = "cart_sends"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    start: Mapped[date] = mapped_column(Date)
+    end: Mapped[date] = mapped_column(Date)
+    modality: Mapped[str] = mapped_column(String(16))
+    state: Mapped[str] = mapped_column(String(16))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    result: Mapped[str | None] = mapped_column(Text)
+
+    lines: Mapped[list["CartSentLine"]] = relationship(
+        back_populates="send",
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        order_by="CartSentLine.id",
+    )
+
+
 class CartSentLine(Base):
-    """A grocery line this app has put in the Kroger cart, and when.
+    """A grocery line one send put in the cart.
 
-    The cart cannot be read back, so this is the only record there is of
-    what went. It is a fact about this app's requests, not about the cart:
-    the shopper may have taken the thing out again on kroger.com, and the
-    review says "sent" rather than "in your cart" for exactly that reason.
-    Its use is to keep a second send from ordering the first send twice.
+    `received` is the shopper's word that it arrived; a line that did not is
+    ignored by everything that reads sends, and is ordered again. `restocked`
+    says the send put an out-of-stock staple back in stock, so taking the line
+    back can take that back.
 
-    Keyed by the grocery line, and cleared with the marks when a new trip
-    starts, because a trip is what a cart holds.
+    The spare is what the packages left over once the meals it was sent for
+    were met, in the dimension of the amount those meals needed (`pricing.
+    needed` gives it), so a list can compare it without knowing the product.
+    A line with no uses is one from before sends knew their meals.
     """
 
     __tablename__ = "cart_sent_lines"
 
-    key: Mapped[str] = mapped_column(String(300), primary_key=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    send_id: Mapped[str] = mapped_column(ForeignKey("cart_sends.id", ondelete="CASCADE"))
+    key: Mapped[str] = mapped_column(String(300), index=True)
     upc: Mapped[str] = mapped_column(String(32))
     description: Mapped[str] = mapped_column(String(300))
     quantity: Mapped[int] = mapped_column(Integer)
-    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    received: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    restocked: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    spare_dimension: Mapped[str | None] = mapped_column(String(16))
+    spare_base: Mapped[float | None] = mapped_column(Float)
+
+    send: Mapped[CartSend] = relationship(back_populates="lines", lazy="joined")
+    uses: Mapped[list["CartSentUse"]] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", order_by="CartSentUse.id"
+    )
+
+
+class CartSentUse(Base):
+    """One planned meal a sent line was for, and how much of it the meal needed.
+
+    `meal_key` is `PlannedMeal.cover_key`, which names the meal rather than
+    the row behind it, so what was sent follows the meal when it moves.
+    `recipe_id` has no foreign key: the use outlives the recipe, and is then a
+    meal that no longer exists. A null quantity is a meal that called for the
+    ingredient without an amount.
+    """
+
+    __tablename__ = "cart_sent_uses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    line_id: Mapped[int] = mapped_column(ForeignKey("cart_sent_lines.id", ondelete="CASCADE"))
+    meal_key: Mapped[str] = mapped_column(String(40), index=True)
+    plan_date: Mapped[date] = mapped_column(Date, index=True)
+    recipe_id: Mapped[int] = mapped_column(Integer)
+    unit: Mapped[str | None] = mapped_column(String(40))
+    quantity: Mapped[float | None] = mapped_column(Float)
 
 
 class IngredientMerge(Base):

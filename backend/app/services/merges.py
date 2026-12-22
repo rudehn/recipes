@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import (
     CartSentLine,
-    GroceryCheck,
+    GroceryMarkRow,
     Ingredient,
     IngredientFoodMatch,
     IngredientMerge,
@@ -227,17 +227,6 @@ async def _join_staples(
             await session.delete(staple)
 
 
-async def _move_mark(session: AsyncSession, model, from_key: str, to_key: str) -> None:
-    """Re-key this trip's row for the line, unless the target has its own."""
-    old = await session.get(model, from_key)
-    if old is None:
-        return
-    if await session.get(model, to_key) is None:
-        values = {column.key: getattr(old, column.key) for column in model.__table__.columns}
-        session.add(model(**{**values, "key": to_key}))
-    await session.delete(old)
-
-
 async def merge(session: AsyncSession, from_key: str, to_key: str, choices: MergeChoices) -> None:
     """Make `from_key` mean `to_key`, moving everything decided about it."""
     identity = await Identity.of(session)
@@ -252,8 +241,15 @@ async def merge(session: AsyncSession, from_key: str, to_key: str, choices: Merg
     await _move_foods(session, from_key, to_key, choices.food)
     await _join_staples(session, from_staples, to_staples, choices.staple)
     await notes.move(session, from_key, to_key)
-    await _move_mark(session, GroceryCheck, from_key, to_key)
-    await _move_mark(session, CartSentLine, from_key, to_key)
+    # Marks are not unique per key, so every one moves; a pair that now says
+    # the same thing twice is harmless.
+    await session.execute(
+        update(GroceryMarkRow).where(GroceryMarkRow.key == from_key).values(key=to_key)
+    )
+    # Lines a send put in the cart: each one names the ingredient it was for.
+    await session.execute(
+        update(CartSentLine).where(CartSentLine.key == from_key).values(key=to_key)
+    )
     # Names already merged into the one going away now mean the target, so
     # a lookup stays one step.
     await session.execute(

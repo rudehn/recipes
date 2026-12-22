@@ -1,5 +1,10 @@
 import asyncio
 
+from sqlalchemy import func, select
+
+from app.db import session_factory
+from app.models import GroceryMarkRow
+
 
 async def make_recipe(client, title, ingredients):
     resp = await client.post(
@@ -17,6 +22,10 @@ async def plan(client, plan_date, meal, recipe_id):
     )
     assert resp.status_code == 201, resp.text
     return resp.json()
+
+
+# The days the marks below are made on, and the default range of `grocery`.
+WEEK = {"start": "2026-07-20", "end": "2026-07-26"}
 
 
 async def grocery(client, start="2026-07-20", end="2026-07-26"):
@@ -239,12 +248,16 @@ async def test_stocked_staple_moves_to_the_buy_list_when_marked_out_of_stock(cli
     assert data["in_pantry"] == []
     assert data["items"][0]["amounts"] == ["2 tbsp"]
 
-    # Saying it is at home restocks it, and it goes back to being set aside.
+    # Saying it is at home restocks it. It stays in sight, marked, on the list
+    # it was marked on, and is set aside on one for other days.
     key = data["items"][0]["key"]
-    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
-    await client.post("/api/grocery-list/new-trip")
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK})
 
     data = await grocery(client)
+    assert [(i["name"], i["status"]) for i in data["items"]] == [("Olive oil", "have")]
+
+    await plan(client, "2026-07-28", "lunch", recipe["id"])
+    data = await grocery(client, "2026-07-27", "2026-08-02")
     assert data["items"] == []
     assert [i["name"] for i in data["in_pantry"]] == ["Olive oil"]
 
@@ -292,7 +305,7 @@ async def test_marking_pantry_item_restocks_it(client):
     key = data["pantry_restock"][0]["key"]
 
     resp = await client.post(
-        "/api/grocery-list/mark", json={"key": key, "status": "have"}
+        "/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK}
     )
     assert resp.status_code == 204
 
@@ -315,13 +328,13 @@ async def test_marked_pantry_item_stays_on_the_list(client):
     ).json()
     key = (await grocery(client))["pantry_restock"][0]["key"]
 
-    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK})
     data = await grocery(client)
     assert [i["name"] for i in data["pantry_restock"]] == ["Coffee"]
     assert data["pantry_restock"][0]["status"] == "have"
 
     # And unmarking it is possible, because the row is still there to unmark.
-    await client.post("/api/grocery-list/mark", json={"key": key, "status": "to_buy"})
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "to_buy", **WEEK})
     data = await grocery(client)
     assert data["pantry_restock"][0]["status"] == "to_buy"
     assert (await client.get("/api/pantry")).json()[0]["in_stock"] is False
@@ -334,7 +347,7 @@ async def test_a_staple_set_out_of_stock_loses_its_old_mark(client):
     resp = await client.post("/api/pantry", json={"name": "Eggs", "in_stock": False})
     staple = resp.json()
     key = (await grocery(client))["pantry_restock"][0]["key"]
-    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK})
 
     await client.put(f"/api/pantry/{staple['id']}", json={"in_stock": False})
 
@@ -345,7 +358,7 @@ async def test_a_new_staple_out_of_stock_starts_without_a_mark(client):
     recipe = await make_recipe(client, "Cake", [{"name": "Eggs", "quantity": 2}])
     await plan(client, "2026-07-20", "dinner", recipe["id"])
     key = (await grocery(client))["items"][0]["key"]
-    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK})
 
     await client.post("/api/pantry", json={"name": "Egg", "in_stock": False})
 
@@ -358,7 +371,7 @@ async def test_other_staple_changes_leave_marks_alone(client):
     await client.post("/api/pantry", json={"name": "Cumin", "in_stock": False})
     rows = {r["name"]: r["key"] for r in (await grocery(client))["pantry_restock"]}
     for key in rows.values():
-        await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+        await client.post("/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK})
 
     await client.put(f"/api/pantry/{staple['id']}", json={"name": "Egg"})
     await client.put(f"/api/pantry/{staple['id']}", json={"in_stock": True})
@@ -376,7 +389,7 @@ async def test_marked_pantry_ingredient_stays_in_the_buy_section(client):
     await client.post("/api/pantry", json={"name": "olive oil", "in_stock": False})
     key = (await grocery(client))["items"][0]["key"]
 
-    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK})
     data = await grocery(client)
     assert [i["name"] for i in data["items"]] == ["Olive oil"]
     assert data["items"][0]["status"] == "have"
@@ -409,14 +422,10 @@ async def test_mark_persists_across_regeneration(client):
 
     data = await grocery(client)
     key = data["items"][0]["key"]
-    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK})
 
     data = await grocery(client)
     assert data["items"][0]["status"] == "have"
-
-    await client.post("/api/grocery-list/new-trip")
-    data = await grocery(client)
-    assert data["items"][0]["status"] == "to_buy"
 
 
 async def test_a_line_can_be_marked_as_already_at_home(client):
@@ -428,33 +437,12 @@ async def test_a_line_can_be_marked_as_already_at_home(client):
     await plan(client, "2026-07-20", "dinner", recipe["id"])
     key = (await grocery(client))["items"][0]["key"]
 
-    resp = await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+    resp = await client.post("/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK})
 
     assert resp.status_code == 204
     data = await grocery(client)
     assert [i["name"] for i in data["items"]] == ["Avocados"]
     assert data["items"][0]["status"] == "have"
-
-
-async def test_a_new_trip_clears_at_home_marks(client):
-    """"Have it" is only true of the week it was said in. The avocados on the
-    counter are gone by the next list."""
-    recipe = await make_recipe(
-        client,
-        "Guacamole",
-        [
-            {"name": "Avocados", "quantity": 3, "unit": None},
-            {"name": "Limes", "quantity": 2, "unit": None},
-        ],
-    )
-    await plan(client, "2026-07-20", "dinner", recipe["id"])
-    avocado, lime = [i["key"] for i in (await grocery(client))["items"]]
-    await client.post("/api/grocery-list/mark", json={"key": avocado, "status": "have"})
-    await client.post("/api/grocery-list/mark", json={"key": lime, "status": "have"})
-
-    await client.post("/api/grocery-list/new-trip")
-
-    assert {i["status"] for i in (await grocery(client))["items"]} == {"to_buy"}
 
 
 async def test_saying_a_staple_is_at_home_restocks_it(client):
@@ -469,7 +457,7 @@ async def test_saying_a_staple_is_at_home_restocks_it(client):
     ).json()
     key = (await grocery(client))["items"][0]["key"]
 
-    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have"})
+    await client.post("/api/grocery-list/mark", json={"key": key, "status": "have", **WEEK})
 
     stocked = {p["id"]: p["in_stock"] for p in (await client.get("/api/pantry")).json()}
     assert stocked[pantry["id"]] is True
@@ -481,7 +469,9 @@ async def test_saying_a_staple_is_at_home_restocks_it(client):
 
 
 async def test_a_mark_needs_a_status_the_list_knows(client):
-    resp = await client.post("/api/grocery-list/mark", json={"key": "carrot", "status": "lost"})
+    resp = await client.post(
+        "/api/grocery-list/mark", json={"key": "carrot", "status": "lost", **WEEK}
+    )
 
     assert resp.status_code == 422
 
@@ -537,8 +527,101 @@ async def test_a_staple_cannot_be_renamed_into_another_but_can_be_respelled(clie
 
 async def test_two_phones_can_mark_one_line_at_once(client):
     """Both find no mark and both go to store one; the second used to fail."""
-    mark = {"key": "flour", "status": "have"}
+    mark = {"key": "flour", "status": "have", **WEEK}
     answers = await asyncio.gather(
         *(client.post("/api/grocery-list/mark", json=mark) for _ in range(6))
     )
     assert [answer.status_code for answer in answers] == [204] * 6
+
+
+# ------------------------------------------------------ marks and days ---
+
+
+async def have(client, key, start, end, status="have"):
+    resp = await client.post(
+        "/api/grocery-list/mark",
+        json={"key": key, "status": status, "start": start, "end": end},
+    )
+    assert resp.status_code == 204, resp.text
+
+
+async def status_of(client, start, end, name="Carrots"):
+    items = (await grocery(client, start, end))["items"]
+    return next(i["status"] for i in items if i["name"] == name)
+
+
+async def carrot_meals(client, *days):
+    recipe = await make_recipe(
+        client, "Soup", [{"name": "Carrots", "quantity": 3, "unit": None}]
+    )
+    for day in days:
+        await plan(client, day, "dinner", recipe["id"])
+
+
+async def test_a_mark_needs_days_that_run_forward(client):
+    resp = await client.post(
+        "/api/grocery-list/mark",
+        json={"key": "carrot", "status": "have", "start": "2026-07-26", "end": "2026-07-20"},
+    )
+
+    assert resp.status_code == 422
+
+
+async def test_a_mark_from_the_weekend_does_not_reach_the_week_after(client):
+    """Shopping on Friday for next week while the weekend is uncooked: neither
+    list changes the other."""
+    await carrot_meals(client, "2026-07-18", "2026-07-20")
+    await have(client, "carrot", "2026-07-17", "2026-07-19")
+
+    assert await status_of(client, "2026-07-17", "2026-07-19") == "have"
+    assert await status_of(client, "2026-07-20", "2026-07-26") == "to_buy"
+
+
+async def test_a_week_long_mark_shows_on_a_shorter_list_and_unmarks_there(client):
+    await carrot_meals(client, "2026-07-22")
+    await have(client, "carrot", "2026-07-20", "2026-07-26")
+
+    assert await status_of(client, "2026-07-22", "2026-07-26") == "have"
+
+    await have(client, "carrot", "2026-07-22", "2026-07-26", status="to_buy")
+
+    assert await status_of(client, "2026-07-20", "2026-07-26") == "to_buy"
+
+
+async def test_a_range_across_a_monday_reaches_both_weeks(client):
+    await carrot_meals(client, "2026-07-19", "2026-07-21")
+    await have(client, "carrot", "2026-07-18", "2026-07-22")
+
+    assert await status_of(client, "2026-07-13", "2026-07-19") == "have"
+    assert await status_of(client, "2026-07-20", "2026-07-26") == "have"
+
+
+async def test_a_mark_already_covering_the_days_is_not_stored_again(client):
+    await have(client, "carrot", "2026-07-20", "2026-07-26")
+    await have(client, "carrot", "2026-07-22", "2026-07-24")
+    await have(client, "carrot", "2026-07-20", "2026-07-26")
+
+    async with session_factory() as session:
+        count = await session.scalar(select(func.count()).select_from(GroceryMarkRow))
+    assert count == 1
+
+
+async def test_a_staple_set_out_of_stock_loses_all_its_marks(client):
+    recipe = await make_recipe(
+        client, "Salad", [{"name": "Olive oil", "quantity": 2, "unit": "tbsp"}]
+    )
+    await plan(client, "2026-07-20", "lunch", recipe["id"])
+    await plan(client, "2026-07-28", "lunch", recipe["id"])
+    pantry = (await client.post("/api/pantry", json={"name": "Olive oil"})).json()
+    await have(client, "olive-oil", "2026-07-20", "2026-07-26")
+    await have(client, "olive-oil", "2026-07-27", "2026-08-02")
+
+    await client.put(f"/api/pantry/{pantry['id']}", json={"in_stock": False})
+
+    for start, end in [("2026-07-20", "2026-07-26"), ("2026-07-27", "2026-08-02")]:
+        data = await grocery(client, start, end)
+        assert [i["status"] for i in data["items"]] == ["to_buy"]
+
+
+async def test_the_new_trip_endpoint_is_gone(client):
+    assert (await client.post("/api/grocery-list/new-trip")).status_code in (404, 405)

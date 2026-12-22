@@ -98,6 +98,17 @@ class KrogerAuthRejected(KrogerError):
     """
 
 
+class KrogerUncertain(KrogerError):
+    """A write that may or may not have landed.
+
+    The cart cannot be read back, so a request that timed out while Kroger
+    was reading it, or whose connection dropped, or that Kroger answered with
+    a server error, leaves nothing to check. Told apart from a plain failure
+    because the two want opposite things: a failure is retried, and retrying
+    this orders twice.
+    """
+
+
 class KrogerUnauthorized(KrogerError):
     """A request was refused for its token.
 
@@ -289,12 +300,31 @@ async def refresh_user_token(refresh: str) -> UserToken:
     return _user_token(body, keep_refresh=refresh)
 
 
+# Failures in which the request cannot have reached Kroger: nothing was
+# connected to, or nothing valid was written. Everything else on the way
+# out or back leaves the write in doubt.
+_NEVER_SENT = (
+    httpx.ConnectError,
+    httpx.ConnectTimeout,
+    httpx.PoolTimeout,
+    httpx.LocalProtocolError,
+    httpx.UnsupportedProtocol,
+    httpx.ProxyError,
+)
+
+
 async def put(path: str, payload: dict[str, Any], token: str) -> None:
     """One PUT on a shopper's own token, for a call that answers with nothing.
 
     A 401 is raised rather than retried, unlike `get`. Renewing this token
     means reading a refresh token out of the database, which is the caller's
     to do.
+
+    A failure is `KrogerUncertain` when the write may have landed anyway - a
+    read or write timeout, a connection that dropped, a 5xx - and a plain
+    `KrogerError` when it cannot have: a refused connection, a connect
+    timeout, or Kroger saying no with a 4xx or anything else that is not a
+    2xx (a redirect included).
     """
     if not enabled():
         raise KrogerDisabled("no Kroger credentials configured")
@@ -306,11 +336,19 @@ async def put(path: str, payload: dict[str, Any], token: str) -> None:
                 json=payload,
                 headers={**_bearer(token), "Content-Type": "application/json"},
             )
-            if resp.status_code == httpx.codes.UNAUTHORIZED:
-                raise KrogerUnauthorized(f"PUT {path} was refused for its token")
-            resp.raise_for_status()
-        except httpx.HTTPError as exc:
+        except _NEVER_SENT as exc:
             raise KrogerError(f"PUT {path} failed: {exc}") from exc
+        except httpx.HTTPError as exc:
+            raise KrogerUncertain(f"PUT {path} failed: {exc}") from exc
+        if resp.status_code == httpx.codes.UNAUTHORIZED:
+            raise KrogerUnauthorized(f"PUT {path} was refused for its token")
+        if resp.is_server_error:
+            raise KrogerUncertain(f"PUT {path} answered {resp.status_code}")
+        if not resp.is_success:
+            # A 4xx, but also a redirect or anything else that is not a 2xx:
+            # none of it is a write that went through, and none can be
+            # followed here, so it is a definite no rather than a doubt.
+            raise KrogerError(f"PUT {path} answered {resp.status_code}")
 
 
 async def get(path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:

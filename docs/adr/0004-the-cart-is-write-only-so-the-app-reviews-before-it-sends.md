@@ -1,6 +1,7 @@
 # 4. The cart is write-only, so the app reviews before it sends
 
 Accepted, August 2026.
+Superseded in part by ADR 15: what a send covers is remembered by meal, not by trip.
 
 ## Context
 

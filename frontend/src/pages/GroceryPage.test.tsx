@@ -4,19 +4,26 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   HttpError,
   mockBackend,
-  type MockBackend,
   type MockRequest,
 } from "../test/backend";
 import type { GroceryStatus } from "../api";
-import { cartStatus, groceryItem, groceryList, itemPrice, pricedBackend, recipe } from "../test/fixtures";
-import { findLine, haveIt, line, summary } from "../test/groceries";
+import {
+  cartStatus,
+  groceryItem,
+  groceryList,
+  itemPrice,
+  pricedBackend,
+  recipe,
+  sentItem,
+} from "../test/fixtures";
+import { findLine, haveIt, line, listRequests, summary } from "../test/groceries";
 import { renderApp, type AppRender } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
 
-// A Wednesday, so the default range is Mon 27 Jul - Sun 2 Aug 2026.
+// A Wednesday, so this week's list is Wed 29 Jul - Sun 2 Aug 2026: it starts today.
 const NOW = new Date(2026, 6, 29, 12, 0);
 
-const WEEK = "/groceries?start=2026-07-27&end=2026-08-02";
+const WEEK = "/groceries?start=2026-07-29&end=2026-08-02";
 
 const STORE = {
   location_id: "01400765",
@@ -34,11 +41,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-
-function loadedRange(backend: MockBackend): [string, string] {
-  const last = backend.requestsTo("GET /api/grocery-list").at(-1)!;
-  return [last.searchParams.get("start")!, last.searchParams.get("end")!];
-}
 
 /** The "for Curry, Tacos" links on an item's line, in the order they read. */
 function recipeLinks(name: string): HTMLElement[] {
@@ -82,21 +84,20 @@ describe("GroceryPage", () => {
     expect(within(chicken).getAllByRole("button")).toEqual([haveIt("chicken thighs")]);
   });
 
-  it("defaults to the current week", async () => {
+  it("defaults to this week, from today, without asking for any other list first", async () => {
     const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
     renderApp("/groceries");
 
-    await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1));
-    expect(loadedRange(backend)).toEqual(["2026-07-27", "2026-08-02"]);
-    expect(summary()).toContain("meals Jul 27 - Aug 2");
+    await waitFor(() => expect(listRequests(backend, "2026-07-29", "2026-08-02")).toHaveLength(1));
+    expect(summary()).toContain("meals Jul 29 - Aug 2");
+    expect(listRequests(backend, "2026-07-27", "2026-08-02")).toHaveLength(0);
   });
 
   it("uses the range handed over from the planner", async () => {
     const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
     renderApp("/groceries?start=2026-08-03&end=2026-08-05");
 
-    await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1));
-    expect(loadedRange(backend)).toEqual(["2026-08-03", "2026-08-05"]);
+    await waitFor(() => expect(listRequests(backend, "2026-08-03", "2026-08-05")).toHaveLength(1));
     expect(summary()).toContain("meals Aug 3 - 5");
   });
 
@@ -122,11 +123,11 @@ describe("GroceryPage", () => {
       fireEvent.change(to, { target: { value } });
     }
     expect(from).toHaveValue("2026-07-29");
-    expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1);
+    await waitFor(() => expect(listRequests(backend, "2026-07-29", "2026-08-02")).toHaveLength(1));
+    expect(listRequests(backend, "2026-07-29", "2026-12-25")).toHaveLength(0);
 
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
-    await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-29", "2026-12-25"]));
-    expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2);
+    await waitFor(() => expect(listRequests(backend, "2026-07-29", "2026-12-25")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(summary()).toContain("meals Jul 29 - Dec 25");
   });
@@ -139,33 +140,33 @@ describe("GroceryPage", () => {
 
     fireEvent.change(from, { target: { value: "2026-08-10" } });
     fireEvent.blur(from);
-    expect(within(dialog).getByLabelText("To")).toHaveValue("2026-08-16");
+    expect(within(dialog).getByLabelText("To")).toHaveValue("2026-08-14");
 
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
-    await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-08-10", "2026-08-16"]));
+    await waitFor(() => expect(listRequests(backend, "2026-08-10", "2026-08-14")).not.toHaveLength(0));
   });
 
   it("leaves the dates alone when the dialog is closed without Done", async () => {
     const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
     const { user } = renderApp(WEEK);
     const dialog = await openDates(user);
-    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "2026-07-29" } });
+    fireEvent.change(within(dialog).getByLabelText("From"), { target: { value: "2026-07-30" } });
 
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1);
-    expect(within(await openDates(user)).getByLabelText("From")).toHaveValue("2026-07-27");
+    expect(listRequests(backend, "2026-07-30", "2026-08-02")).toHaveLength(0);
+    expect(within(await openDates(user)).getByLabelText("From")).toHaveValue("2026-07-29");
   });
 
   it("goes back to this week in one press", async () => {
-    const backend = mockBackend({ "GET /api/grocery-list": groceryList() });
-    const { user } = renderApp("/groceries?start=2026-08-10&end=2026-08-16");
+    mockBackend({ "GET /api/grocery-list": groceryList() });
+    const { user } = renderApp("/groceries?start=2026-08-10&end=2026-08-14");
     const dialog = await openDates(user);
 
     await user.click(within(dialog).getByRole("button", { name: "This week" }));
 
-    await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-27", "2026-08-02"]));
+    await waitFor(() => expect(summary()).toContain("meals Jul 29 - Aug 2"));
   });
 
   it("ignores a half-cleared range instead of asking for an open-ended one", async () => {
@@ -177,9 +178,9 @@ describe("GroceryPage", () => {
     fireEvent.change(from, { target: { value: "" } });
     fireEvent.blur(from);
 
-    expect(from).toHaveValue("2026-07-27");
+    expect(from).toHaveValue("2026-07-29");
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
-    expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1);
+    expect(listRequests(backend, "2026-07-29", "2026-08-02")).toHaveLength(1);
   });
 
   it("lists what to buy with the amounts each recipe needs", async () => {
@@ -190,8 +191,8 @@ describe("GroceryPage", () => {
             name: "chicken thighs",
             amounts: ["2 lb", "1½ lb"],
             uses: [
-              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 10, quantity: 2, unit: "lb" },
-              { recipe_id: 2, recipe_title: "Tacos", ingredient_id: 20, quantity: 1.5, unit: "lb" },
+              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 10, quantity: 2, unit: "lb", plan_date: "2026-07-29", meal_key: "e1" },
+              { recipe_id: 2, recipe_title: "Tacos", ingredient_id: 20, quantity: 1.5, unit: "lb", plan_date: "2026-07-29", meal_key: "e1" },
             ],
           }),
         ],
@@ -219,6 +220,8 @@ describe("GroceryPage", () => {
               ingredient_id: i + 10,
               quantity: 1,
               unit: null,
+              plan_date: "2026-07-29",
+              meal_key: "e1",
             })),
           }),
         ],
@@ -240,8 +243,8 @@ describe("GroceryPage", () => {
             name: "olive oil",
             amounts: ["2 tbsp", "1 tbsp"],
             uses: [
-              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 11, quantity: 2, unit: "tbsp" },
-              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 12, quantity: 1, unit: "tbsp" },
+              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 11, quantity: 2, unit: "tbsp", plan_date: "2026-07-29", meal_key: "e1" },
+              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 12, quantity: 1, unit: "tbsp", plan_date: "2026-07-29", meal_key: "e1" },
             ],
           }),
         ],
@@ -265,8 +268,8 @@ describe("GroceryPage", () => {
           groceryItem({
             name: "chicken thighs",
             uses: [
-              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 10, quantity: 2, unit: "lb" },
-              { recipe_id: 2, recipe_title: "Tacos", ingredient_id: 20, quantity: 1.5, unit: "lb" },
+              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 10, quantity: 2, unit: "lb", plan_date: "2026-07-29", meal_key: "e1" },
+              { recipe_id: 2, recipe_title: "Tacos", ingredient_id: 20, quantity: 1.5, unit: "lb", plan_date: "2026-07-29", meal_key: "e1" },
             ],
           }),
         ],
@@ -292,7 +295,7 @@ describe("GroceryPage", () => {
           groceryItem({
             name: "chicken thighs",
             uses: [
-              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 10, quantity: 2, unit: "lb" },
+              { recipe_id: 1, recipe_title: "Curry", ingredient_id: 10, quantity: 2, unit: "lb", plan_date: "2026-07-29", meal_key: "e1" },
             ],
           }),
         ],
@@ -346,7 +349,7 @@ describe("GroceryPage", () => {
           groceryItem({
             name: "rice",
             uses: [
-              { recipe_id: 1, recipe_title: "Biryani", ingredient_id: 30, quantity: 3, unit: "cup" },
+              { recipe_id: 1, recipe_title: "Biryani", ingredient_id: 30, quantity: 3, unit: "cup", plan_date: "2026-07-29", meal_key: "e1" },
             ],
             from_pantry: true,
             pantry_item_id: 4,
@@ -374,7 +377,7 @@ describe("GroceryPage", () => {
             name: "rice",
             amounts: ["3 cups"],
             uses: [
-              { recipe_id: 1, recipe_title: "Biryani", ingredient_id: 30, quantity: 3, unit: "cup" },
+              { recipe_id: 1, recipe_title: "Biryani", ingredient_id: 30, quantity: 3, unit: "cup", plan_date: "2026-07-29", meal_key: "e1" },
             ],
             from_pantry: true,
             pantry_item_id: 7,
@@ -394,7 +397,7 @@ describe("GroceryPage", () => {
     // The amount is the point: it is what the decision to buy more rests on.
     expect(rice).toHaveTextContent("rice 3 cups");
     expect(rice).toHaveTextContent("for Biryani");
-    // Not something to mark - there is no trip for it.
+    // Not something to mark - there is no sent or have-it state for it.
     expect(screen.queryByRole("button", { name: "Have it: rice" })).not.toBeInTheDocument();
 
     await user.click(within(card).getByRole("button", { name: "Hide them" }));
@@ -459,43 +462,6 @@ describe("GroceryPage", () => {
     expect(screen.getByRole("button", { name: "Need it: rice" })).toBeInTheDocument();
   });
 
-  it("starts a new trip, clearing every mark, and reloads", async () => {
-    const backend = mockBackend({
-      "GET /api/grocery-list": groceryList({ items: [groceryItem()] }),
-      "POST /api/grocery-list/new-trip": undefined,
-    });
-    const { user } = renderApp(WEEK);
-    await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(1));
-
-    await user.click(screen.getByRole("button", { name: "Start a new trip (clears Have it)" }));
-    const dialog = await screen.findByRole("dialog", { name: "Start a new trip?" });
-    // It cannot be taken back, so it is asked first.
-    expect(backend.requestsTo("POST /api/grocery-list/new-trip")).toHaveLength(0);
-    await user.click(within(dialog).getByRole("button", { name: "Start a new trip" }));
-
-    await waitFor(() =>
-      expect(backend.requestsTo("POST /api/grocery-list/new-trip")).toHaveLength(1),
-    );
-    await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2));
-  });
-
-  it("starts no new trip when that is thought better of", async () => {
-    const backend = mockBackend({
-      "GET /api/grocery-list": groceryList({ items: [groceryItem()] }),
-      "POST /api/grocery-list/new-trip": undefined,
-    });
-    const { user } = renderApp(WEEK);
-
-    await user.click(
-      await screen.findByRole("button", { name: "Start a new trip (clears Have it)" }),
-    );
-    const dialog = await screen.findByRole("dialog", { name: "Start a new trip?" });
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(backend.requestsTo("POST /api/grocery-list/new-trip")).toHaveLength(0);
-  });
-
   it("marks a line as already at home at once, then tells the server", async () => {
     // Waiting for a round trip feels broken, so the mark is shown first.
     // Held open so the optimistic mark can be seen before the server answers.
@@ -516,6 +482,8 @@ describe("GroceryPage", () => {
     expect(backend.requestsTo("POST /api/grocery-list/mark")[0].body).toEqual({
       key: "avocado",
       status: "have",
+      start: "2026-07-29",
+      end: "2026-08-02",
     });
     release();
   });
@@ -544,13 +512,13 @@ describe("GroceryPage", () => {
       expect(
         backend.requestsTo("POST /api/grocery-list/mark").map((r) => r.body),
       ).toEqual([
-        { key: "avocado", status: "have" },
-        { key: "avocado", status: "to_buy" },
+        { key: "avocado", status: "have", start: "2026-07-29", end: "2026-08-02" },
+        { key: "avocado", status: "to_buy", start: "2026-07-29", end: "2026-08-02" },
       ]),
     );
   });
 
-  it("can take an at-home mark back", async () => {
+  it("folds away what was already marked at home, and still takes the mark back", async () => {
     const backend = mockBackend({
       "GET /api/grocery-list": groceryList({
         items: [groceryItem({ key: "avocado", name: "avocados", status: "have" })],
@@ -558,7 +526,12 @@ describe("GroceryPage", () => {
       "POST /api/grocery-list/mark": undefined,
     });
     const { user } = renderApp(WEEK);
-    await findLine("avocados");
+    // Marked before the page was opened, so folded, not in the aisles.
+    const fold = await screen.findByRole("button", { name: "Have it (1)" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "Have it: avocados" })).not.toBeInTheDocument();
+    await user.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "true");
 
     await user.click(haveIt("avocados"));
 
@@ -566,6 +539,8 @@ describe("GroceryPage", () => {
       expect(backend.requestsTo("POST /api/grocery-list/mark")[0].body).toEqual({
         key: "avocado",
         status: "to_buy",
+        start: "2026-07-29",
+        end: "2026-08-02",
       }),
     );
   });
@@ -623,7 +598,7 @@ describe("GroceryPage", () => {
     await user.click(screen.getByRole("button", { name: /try again/i }));
 
     expect(await findLine("chicken thighs")).toBeInTheDocument();
-    expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2);
+    expect(listRequests(backend, "2026-07-29", "2026-08-02")).toHaveLength(2);
   });
 
   it("keeps a mark the server never took, and says it is unsaved", async () => {
@@ -695,7 +670,9 @@ describe("GroceryPage", () => {
     await screen.findByText(/1 mark not saved yet/);
     await user.click(haveIt("rice"));
 
-    await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2));
+    await waitFor(() =>
+      expect(listRequests(backend, "2026-07-29", "2026-08-02")).toHaveLength(2),
+    );
     expect(haveIt("chicken thighs")).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -719,23 +696,6 @@ describe("GroceryPage", () => {
     expect(line("chicken thighs")).toBeInTheDocument();
     expect(screen.queryByText(/Couldn't load your grocery list/)).not.toBeInTheDocument();
   });
-
-  it("reports a failure to start a new trip", async () => {
-    mockBackend({
-      "GET /api/grocery-list": groceryList({
-        items: [groceryItem({ name: "chicken thighs" })],
-      }),
-      "POST /api/grocery-list/new-trip": new HttpError(503, "Server is restarting"),
-    });
-    const { user } = renderApp(WEEK);
-    await findLine("chicken thighs");
-
-    await user.click(screen.getByRole("button", { name: "Start a new trip (clears Have it)" }));
-    await user.click(await screen.findByRole("button", { name: "Start a new trip" }));
-
-    expect(await screen.findByText("Server is restarting")).toBeInTheDocument();
-    expect(line("chicken thighs")).toBeInTheDocument();
-  });
 });
 
 const priced = (name: string, aisle: string, status: GroceryStatus = "to_buy") =>
@@ -755,11 +715,7 @@ describe("the list on a phone", () => {
         items,
         pricing: { store: STORE, total: 4, saved: 0, priced: 2, total_lines: 2 },
       }),
-      "GET /api/cart/status": cartStatus({
-        connected: true,
-        last_sent_at: lastSent,
-        list_sent_at: lastSent,
-      }),
+      "GET /api/cart/status": cartStatus({ connected: true, last_sent_at: lastSent }),
       "POST /api/grocery-list/mark": undefined,
     });
 
@@ -769,9 +725,9 @@ describe("the list on a phone", () => {
     await findLine("limes");
 
     expect(screen.getByText("2 left to buy").parentElement).toHaveTextContent(
-      /^2 left to buy · 1 of 3 lines marked Have it$/,
+      /^2 left to buy · 1 of 3 lines done$/,
     );
-    const progress = screen.getByRole("progressbar", { name: "Marked Have it" });
+    const progress = screen.getByRole("progressbar", { name: "Lines done" });
     expect(progress).toHaveAttribute("aria-valuenow", "1");
     expect(progress).toHaveAttribute("aria-valuemax", "3");
     // And what is left in each stretch of the store.
@@ -791,18 +747,64 @@ describe("the list on a phone", () => {
     expect(screen.getByText("For meals Aug 3 - 9")).toBeInTheDocument();
   });
 
-  it("says the list already went to Kroger while something is left to buy", async () => {
-    onThePhone("2026-07-27T17:00:00");
-    const { unmount } = renderApp(WEEK);
-    expect(await screen.findByText(/^Sent to your Kroger cart Mon Jul 27\./)).toHaveTextContent(
-      "Mark each line Have it as it goes in your basket.",
+  it("counts a line a send covers as done, beside the ones marked Have it", async () => {
+    onThePhone(null, [
+      priced("apples", "PRODUCE", "have"),
+      priced("limes", "PRODUCE TABLE 6"),
+      sentItem({ key: "rice", name: "rice", price: itemPrice({ aisle: "AISLE 4" }) }),
+    ]);
+    renderApp(WEEK);
+    await findLine("limes");
+
+    expect(screen.getByText("1 left to buy").parentElement).toHaveTextContent(
+      /^1 left to buy · 2 of 3 lines done$/,
     );
+    expect(screen.getByRole("progressbar", { name: "Lines done" })).toHaveAttribute(
+      "aria-valuenow",
+      "2",
+    );
+  });
+
+  it("keeps the review one press away, fixed above the tab bar and clear of the home indicator", async () => {
+    onThePhone();
+    const { user } = renderApp(WEEK);
+    const button = await screen.findByRole("button", { name: "Review and send 2" });
+
+    const bar = button.closest("[data-slot=review-bar]")!;
+    expect(bar).toHaveClass("fixed");
+    expect(bar.className).toContain("bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom)");
+    // The page leaves room for it, safe-area included, so the last line is never under it.
+    expect(document.querySelector("[class*='h-[calc(--spacing(3)+env(safe-area-inset-bottom))]']")).not.toBeNull();
+
+    await user.click(button);
+    expect(await screen.findByRole("dialog", { name: "Review and send to cart" })).toBeInTheDocument();
+  });
+
+  it("lifts a toast above the review button, so neither covers the other", async () => {
+    onThePhone();
+    const { user } = renderApp(WEEK);
+    await findLine("limes");
+    await user.click(haveIt("limes"));
+
+    const toast = (await screen.findByText("Marked limes Have it")).closest('[role="status"]')!;
+    expect(toast.className).toContain("--spacing(18)");
+  });
+
+  it("has no review button when nothing is left to send, or no cart is connected", async () => {
+    onThePhone(null, [priced("apples", "PRODUCE", "have")]);
+    const { unmount } = renderApp(WEEK);
+    await screen.findByRole("button", { name: "Have it (1)" });
+    expect(screen.queryByRole("button", { name: /^Review and send \d+$/ })).not.toBeInTheDocument();
     unmount();
 
-    onThePhone("2026-07-27T17:00:00", [priced("apples", "PRODUCE", "have")]);
+    pricedBackend({
+      "GET /api/pricing/status": { enabled: true, store: STORE },
+      "GET /api/grocery-list": groceryList({ items: [priced("limes", "PRODUCE")] }),
+      "GET /api/cart/status": cartStatus({ connected: false }),
+    });
     renderApp(WEEK);
-    await findLine("apples");
-    expect(screen.queryByText(/Sent to your Kroger cart/)).not.toBeInTheDocument();
+    await findLine("limes");
+    expect(screen.queryByRole("button", { name: /^Review and send \d+$/ })).not.toBeInTheDocument();
   });
 
   it("puts the list's tools behind one button", async () => {
@@ -813,12 +815,10 @@ describe("the list on a phone", () => {
     await user.click(screen.getByRole("button", { name: "List tools" }));
     const names = (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
     expect(names).toEqual([
-      "Review and send to cart",
       "Sort A to Z",
       "Change dates",
       "Find cheaper products",
       "Paste a list for the cart",
-      "Start a new trip (clears Have it)",
     ]);
 
     await user.click(screen.getByRole("menuitem", { name: "Sort A to Z" }));

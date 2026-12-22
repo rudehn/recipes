@@ -23,14 +23,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import config
 from ..db import get_session
 from ..schemas import (
+    Arrived,
+    ArrivedResult,
     CartPlan,
     CartRequest,
     CartResult,
     CartSignIn,
     CartStatus,
+    GroceryList,
     PastePlan,
     PasteRequest,
     PasteSend,
+    Received,
+    ReceivedResult,
 )
 from ..services import settings as settings_service
 from ..services.grocery import build_grocery_list
@@ -65,7 +70,7 @@ async def status(session: AsyncSession = Depends(get_session)):
         connected=connection is not None,
         connected_at=connection.connected_at if connection else None,
         last_sent_at=connection.last_sent_at if connection else None,
-        list_sent_at=await cart.list_sent_at(session) if connection else None,
+        uncertain=await cart.uncertain_sends(session),
         redirect_uri=config.KROGER_REDIRECT_URI,
     )
 
@@ -126,18 +131,18 @@ async def disconnect(session: AsyncSession = Depends(get_session)):
     await cart.disconnect(session)
 
 
-async def _plan_for(
+async def _list_and_plan(
     session: AsyncSession,
     start: date,
     end: date,
     quantities: dict[str, int] | None = None,
     resend: list[str] | None = None,
-) -> CartPlan:
+) -> tuple[GroceryList, CartPlan]:
     if end < start:
         raise HTTPException(status_code=422, detail="end must be on or after start")
     grocery_list = await build_grocery_list(session, start, end)
     try:
-        return await cart.plan(session, grocery_list, quantities, resend)
+        return grocery_list, await cart.plan(session, grocery_list, quantities, resend)
     except kroger.KrogerError:
         raise HTTPException(status_code=502, detail="Could not reach Kroger")
 
@@ -154,12 +159,12 @@ async def preview(
     on a page that is merely being read.
     """
     _require_configured()
-    return await _plan_for(session, start, end)
+    return (await _list_and_plan(session, start, end))[1]
 
 
 @router.post("/add", response_model=CartResult)
 async def add(data: CartRequest, session: AsyncSession = Depends(get_session)):
-    """Put the list in the cart.
+    """Put the list in the cart, once for each `send_id`.
 
     The list is rebuilt here rather than accepted from the client, so what is
     ordered is what this app would have priced. It is also re-planned rather
@@ -167,32 +172,34 @@ async def add(data: CartRequest, session: AsyncSession = Depends(get_session)):
     has gone since is better skipped than ordered. The one thing taken from
     the client is a count per line, which is the shopper's to set and cannot
     put anything in the cart that the plan did not already carry.
+
+    A send Kroger did not answer is a 200 with outcome "uncertain", not an
+    error: it is stored and its lines are held back, and the shopper is asked
+    whether they arrived (`/sends/{id}/arrived`).
     """
     _require_configured()
-
-    # Ahead of the planning rather than left to `cart.send`, for two reasons.
-    # Planning costs Kroger calls that a disconnected app cannot use, and a
-    # list that plans to nothing would otherwise never reach the code that
-    # notices - answering "sent, 0 items" to someone who has not signed in.
-    if await settings_service.cart_connection(session) is None:
-        raise HTTPException(status_code=409, detail="No Kroger account is connected")
-
-    plan = await _plan_for(session, data.start, data.end, data.quantities, data.resend)
-    if not plan.lines:
-        # Nothing was sent, so nothing is recorded. Stamping a send here would
-        # make the page warn that a list is already in the cart when none is.
-        return CartResult(added=0, left_out=plan.left_out)
-
     try:
-        await cart.send(session, plan.lines, data.modality)
+        return await cart.submit(session, data)
     except cart.NotConnected:
         raise HTTPException(status_code=409, detail="No Kroger account is connected")
     except kroger.KrogerError:
         raise HTTPException(status_code=502, detail="Could not reach Kroger")
 
-    await cart.record_sent(session, plan.lines)
-    sent_at = await settings_service.record_cart_send(session)
-    return CartResult(added=len(plan.lines), left_out=plan.left_out, sent_at=sent_at)
+
+@router.post("/sends/{send_id}/arrived", response_model=ArrivedResult)
+async def arrived(send_id: str, data: Arrived, session: AsyncSession = Depends(get_session)):
+    """The shopper's answer to "did these arrive?" for an uncertain send."""
+    state = await cart.resolve(session, send_id, data.arrived)
+    if state is None:
+        raise HTTPException(status_code=404, detail="No such send")
+    return ArrivedResult(id=send_id, state=state)  # type: ignore[arg-type]
+
+
+@router.post("/lines/received", response_model=ReceivedResult)
+async def received(data: Received, session: AsyncSession = Depends(get_session)):
+    """Say that sent lines did, or did not, arrive. One that did not is to buy
+    again, and a staple it put back in stock is out of stock again."""
+    return ReceivedResult(updated=await cart.set_received(session, data.ids, data.received))
 
 
 # ----------------------------------------------------------- a pasted list ---
@@ -234,7 +241,9 @@ async def paste_add(data: PasteSend, session: AsyncSession = Depends(get_session
     The text is read and planned again rather than the preview being
     trusted, for the reasons `add` gives. It records the send's time, since
     it is the same cart and a second send adds to it, and nothing else: a
-    pasted list is not the grocery list and holds none of its lines back.
+    pasted list is not the grocery list and holds none of its lines back
+    (ADR 9). It shares the lock, and when Kroger does not answer says so with
+    outcome "uncertain" - with nothing stored to ask about later.
     """
     _require_configured()
     if await settings_service.cart_connection(session) is None:
@@ -242,23 +251,29 @@ async def paste_add(data: PasteSend, session: AsyncSession = Depends(get_session
     store = await _store_for_paste(session)
 
     read = read_shopping_text(data.text, await Identity.of(session))
-    try:
-        ordered = await cart.order_pasted(
-            session, read, store.location_id, data.quantities, data.removed
-        )
-    except kroger.KrogerError:
-        raise HTTPException(status_code=502, detail="Could not reach Kroger")
-    lines = [o.line for o in ordered if o.line is not None]
-    left_out = cart.left_out(ordered)
-    if not lines:
-        return CartResult(added=0, left_out=left_out)
+    async with cart.send_lock():
+        try:
+            ordered = await cart.order_pasted(
+                session, read, store.location_id, data.quantities, data.removed
+            )
+        except kroger.KrogerError:
+            raise HTTPException(status_code=502, detail="Could not reach Kroger")
+        lines = [o.line for o in ordered if o.line is not None]
+        left_out = cart.left_out(ordered)
+        if not lines:
+            return CartResult(outcome="nothing", added=0, left_out=left_out)
 
-    try:
-        await cart.send(session, lines, data.modality)
-    except cart.NotConnected:
-        raise HTTPException(status_code=409, detail="No Kroger account is connected")
-    except kroger.KrogerError:
-        raise HTTPException(status_code=502, detail="Could not reach Kroger")
+        try:
+            await cart.send(session, lines, data.modality)
+        except kroger.KrogerUncertain:
+            sent_at = await settings_service.record_cart_send(session)
+            return CartResult(
+                outcome="uncertain", added=len(lines), left_out=left_out, sent_at=sent_at
+            )
+        except cart.NotConnected:
+            raise HTTPException(status_code=409, detail="No Kroger account is connected")
+        except kroger.KrogerError:
+            raise HTTPException(status_code=502, detail="Could not reach Kroger")
 
-    sent_at = await settings_service.record_cart_send(session)
+        sent_at = await settings_service.record_cart_send(session)
     return CartResult(added=len(lines), left_out=left_out, sent_at=sent_at)

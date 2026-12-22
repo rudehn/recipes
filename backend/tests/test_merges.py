@@ -2,19 +2,22 @@
 
 A merge has to carry what was decided about the merged-away name to the
 name that survives - its product at each store, its food, its staple, and
-this trip's ticks and cart lines - or the owner's earlier work is lost the
+its marks and cart lines - or the owner's earlier work is lost the
 moment they tidy up. Where both names had a decision and no rule can choose,
 the merge asks rather than guessing. And a merge that would make a cycle or
 point at nothing is refused with a sentence the page can show.
 """
+
+from datetime import date
 
 import pytest
 from sqlalchemy import select
 
 from app.db import session_factory
 from app.models import (
+    CartSend,
     CartSentLine,
-    GroceryCheck,
+    GroceryMarkRow,
     IngredientFoodMatch,
     IngredientMerge,
     IngredientProductMatch,
@@ -26,6 +29,8 @@ from app.services.identity import Identity
 
 STORE = "01400765"
 OTHER_STORE = "01400999"
+MONDAY, SUNDAY = date(2026, 7, 20), date(2026, 7, 26)
+NEXT_MONDAY, NEXT_SUNDAY = date(2026, 7, 27), date(2026, 8, 2)
 
 
 async def recipe(client, *names: str) -> None:
@@ -142,18 +147,40 @@ async def test_one_staple_is_left_alone_and_now_covers_both(client):
         assert (await Identity.of(session)).key("Ground Cumin") == "cumin"
 
 
-async def test_ticks_and_cart_lines_follow_mid_trip(client):
+async def test_marks_and_cart_lines_follow_the_merge(client):
     await recipe(client, "ground cumin", "cumin")
     await add(
-        GroceryCheck(key="ground-cumin", status="have"),
-        GroceryCheck(key="cumin", status="have"),
-        CartSentLine(key="ground-cumin", upc="0001", description="Ground Cumin", quantity=1),
+        GroceryMarkRow(key="ground-cumin", status="have", start=MONDAY, end=SUNDAY),
+        GroceryMarkRow(key="ground-cumin", status="have", start=NEXT_MONDAY, end=NEXT_SUNDAY),
+        GroceryMarkRow(key="cumin", status="have", start=MONDAY, end=SUNDAY),
+        CartSend(
+            id="send-1",
+            start=MONDAY,
+            end=SUNDAY,
+            modality="PICKUP",
+            state="sent",
+            lines=[
+                CartSentLine(
+                    key="ground-cumin", upc="0001", description="Ground Cumin", quantity=1
+                ),
+                CartSentLine(key="cumin", upc="0002", description="Cumin", quantity=1),
+            ],
+        ),
     )
 
     await do_merge("ground-cumin", "cumin")
 
-    assert [(c.key, c.status) for c in await rows(GroceryCheck)] == [("cumin", "have")]
-    assert [(c.key, c.upc) for c in await rows(CartSentLine)] == [("cumin", "0001")]
+    marks = await rows(GroceryMarkRow)
+    assert sorted((m.key, m.start) for m in marks) == [
+        ("cumin", MONDAY),
+        ("cumin", MONDAY),
+        ("cumin", NEXT_MONDAY),
+    ]
+    # Every line moves: a send can hold both, and each is something sent.
+    assert sorted((c.key, c.upc) for c in await rows(CartSentLine)) == [
+        ("cumin", "0001"),
+        ("cumin", "0002"),
+    ]
 
 
 async def test_merging_onward_repoints_earlier_merges(client):

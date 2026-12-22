@@ -8,7 +8,7 @@ lines it could not match reads exactly like a complete one.
 """
 
 import asyncio
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
@@ -17,7 +17,10 @@ from app import config
 from app.db import session_factory
 from app.models import (
     AppSettings,
-    GroceryCheck,
+    CartSend,
+    CartSentLine,
+    CartSentUse,
+    GroceryMarkRow,
     Ingredient,
     IngredientFoodMatch,
     IngredientProductMatch,
@@ -347,7 +350,7 @@ async def test_a_line_already_at_home_is_not_priced_into_the_trip(client, catalo
     is in the trolley is still paid for."""
     await seed(["flour", "sugar"])
     async with session_factory() as session:
-        session.add(GroceryCheck(key="sugar", status="have"))
+        session.add(GroceryMarkRow(key="sugar", status="have", start=DAY, end=DAY))
         await session.commit()
 
     body = await fetch(client)
@@ -603,8 +606,9 @@ async def test_a_recipe_cost_line_names_its_ingredient_and_who_chose_its_product
 # ------------------------------------------------------------ plan cost ---
 
 
-async def plan_cost(client, start=DAY, end=DAY) -> dict | None:
-    resp = await client.get(f"/api/meal-plan/cost?start={start}&end={end}")
+async def plan_cost(client, start=DAY, end=DAY, shop_start=None) -> dict | None:
+    extra = f"&shop_start={shop_start}" if shop_start else ""
+    resp = await client.get(f"/api/meal-plan/cost?start={start}&end={end}{extra}")
     assert resp.status_code == 200
     return resp.json()
 
@@ -660,6 +664,73 @@ async def test_each_planned_meal_is_costed_on_its_own_as_well_as_in_its_day(clie
     assert body["days"] == [
         {"plan_date": str(DAY), "total": 0.71, "priced": 2, "total_lines": 3}
     ]
+
+
+async def test_the_shop_figure_prices_only_the_days_from_shop_start(client, catalog):
+    """The plan's week keeps its cooking figures whole, but what is left to
+    shop for starts today: a dinner already cooked is not in it (ADR 15)."""
+    await seed([])
+    bread = await make_recipe("Bread", [("flour", 2, "cup")], servings=4)
+    async with session_factory() as session:
+        session.add(MealPlanEntry(plan_date=DAY, meal="dinner", recipe_id=bread, servings=4))
+        await session.commit()
+
+    whole = await plan_cost(client)
+    later = await plan_cost(
+        client, end=DAY + timedelta(days=6), shop_start=DAY + timedelta(days=1)
+    )
+
+    assert whole["grocery_total"] == 2.59
+    assert later["total"] == whole["total"]
+    assert later["grocery_total"] in (None, 0, 0.0)
+
+
+async def test_the_shop_figure_leaves_out_what_a_send_covers(client, catalog):
+    """Sent lines are not left to shop, so they are not in the figure."""
+    await seed([])
+    bread = await make_recipe("Bread", [("flour", 2, "cup")], servings=4)
+    async with session_factory() as session:
+        entry = MealPlanEntry(plan_date=DAY, meal="dinner", recipe_id=bread, servings=4)
+        session.add(entry)
+        await session.commit()
+        send = CartSend(
+            id="s1",
+            start=DAY,
+            end=DAY,
+            modality="PICKUP",
+            state="sent",
+            sent_at=datetime(2026, 8, 16, 12, 0),
+        )
+        session.add(send)
+        await session.flush()
+        line = CartSentLine(send_id="s1", key="flour", upc="upc-1", description="Flour", quantity=1)
+        session.add(line)
+        await session.flush()
+        session.add(
+            CartSentUse(
+                line_id=line.id,
+                meal_key=f"e{entry.id}",
+                plan_date=DAY,
+                recipe_id=bread,
+                unit="cup",
+                quantity=2,
+            )
+        )
+        await session.commit()
+
+    body = await plan_cost(client)
+
+    assert body["grocery_total"] in (None, 0, 0.0)
+
+
+async def test_the_shop_start_must_lie_inside_the_range(client, catalog):
+    await seed([])
+
+    resp = await client.get(
+        f"/api/meal-plan/cost?start={DAY}&end={DAY}&shop_start={DAY + timedelta(days=1)}"
+    )
+
+    assert resp.status_code == 422
 
 
 async def test_plan_cost_is_null_without_a_store(client, catalog):

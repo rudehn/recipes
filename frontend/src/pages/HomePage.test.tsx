@@ -8,10 +8,9 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CartStatus, GroceryList, GroceryPricing, PlanPick, RecipeCost } from "../api";
+import type { GroceryList, GroceryPricing, PlanPick, RecipeCost } from "../api";
 import { HttpError, mockBackend, type MockRequest, type Routes } from "../test/backend";
 import {
-  cartStatus,
   groceryItem,
   groceryList,
   ingredientList,
@@ -19,6 +18,8 @@ import {
   plannedMeal,
   recipe,
   recipeSummary,
+  sentInfo,
+  sentItem,
 } from "../test/fixtures";
 import { renderApp } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
@@ -55,12 +56,23 @@ const dinner = (day: number, r = padThai, overrides = {}) =>
 /** Monday, tonight and Wednesday planned; the rest of the week open. */
 const PLAN = [dinner(14, burgers), dinner(15, bowls), dinner(16)];
 
-/** A line to buy for a planned recipe. */
+/** The night each recipe is cooked: its meals' dates, as the plan has them. */
+const NIGHT: Record<number, string> = { 55: "2026-12-15", 21: "2026-12-16" };
+
+/** A line to buy for a planned recipe, used on its night. */
 const line = (name: string, r = bowls, overrides = {}) =>
   groceryItem({
     name,
     uses: [
-      { recipe_id: r.id, recipe_title: r.title, ingredient_id: 1, quantity: null, unit: null },
+      {
+        recipe_id: r.id,
+        recipe_title: r.title,
+        ingredient_id: 1,
+        quantity: null,
+        unit: null,
+        plan_date: NIGHT[r.id] ?? "2026-12-17",
+        meal_key: "e1",
+      },
     ],
     ...overrides,
   });
@@ -68,8 +80,28 @@ const line = (name: string, r = bowls, overrides = {}) =>
 const restock = (name: string, overrides = {}) =>
   groceryItem({ name, amounts: [], from_pantry: true, ...overrides });
 
+/** The list Home asks for: from today, Tuesday, to Sunday. */
 const weeksList = (overrides: Partial<GroceryList>) =>
-  groceryList({ start: "2026-12-14", end: "2026-12-20", ...overrides });
+  groceryList({ start: "2026-12-15", end: "2026-12-20", ...overrides });
+
+/** The list for the week after, which is the page's garnish. */
+const nextWeeksList = (overrides: Partial<GroceryList> = {}) =>
+  groceryList({ start: "2026-12-21", end: "2026-12-27", ...overrides });
+
+/** A line next week's meals use. */
+const nextLine = (name: string, overrides = {}) =>
+  line(name, salmon, {
+    uses: [{ ...line(name, salmon).uses[0], plan_date: "2026-12-22" }],
+    ...overrides,
+  });
+
+/** Answers the list of whichever week is asked for: this week's, or next week's, empty unless given. */
+const forWeeks =
+  (thisWeek: unknown | (() => unknown), next: GroceryList = nextWeeksList()) =>
+  (req: MockRequest) => {
+    if (req.searchParams.get("start") === "2026-12-21") return next;
+    return typeof thisWeek === "function" ? thisWeek() : thisWeek;
+  };
 
 /** The plan's shop: four lines, one of them a staple that is out. */
 const LIST = weeksList({
@@ -77,15 +109,17 @@ const LIST = weeksList({
   pantry_restock: [restock("eggs")],
 });
 
-/** Signed in to Kroger, the list sent the Sunday before this week. */
-const sentSunday = (overrides: Partial<CartStatus> = {}) =>
-  cartStatus({
-    connected: true,
-    connected_at: "2026-12-01T17:00:00",
-    last_sent_at: "2026-12-13T17:00:00",
-    list_sent_at: "2026-12-13T17:00:00",
-    ...overrides,
-  });
+/** A line a send covers, for a planned recipe. */
+const sentLine = (name: string, sent = {}, r = bowls) =>
+  sentItem({ name, uses: line(name, r).uses, sent: sentInfo(sent) });
+
+/** Everything on this week's list covered by a send of the Sunday before. */
+const ALL_SENT = weeksList({
+  items: [
+    sentLine("ground turkey", { sent_at: "2026-12-13T17:00:00" }),
+  ],
+  pantry_restock: [],
+});
 
 const pricing = (overrides: Partial<GroceryPricing> = {}) => ({
   pricing: { store: STORE, total: 89.53, saved: 6.03, priced: 4, total_lines: 4, ...overrides },
@@ -113,9 +147,8 @@ const pick = (r: typeof salmon, suggested = true): PlanPick => ({
 const backend = (routes: Routes = {}) =>
   mockBackend({
     "GET /api/meal-plan": PLAN,
-    "GET /api/grocery-list": LIST,
+    "GET /api/grocery-list": forWeeks(LIST),
     "GET /api/grocery-list/prices": { pricing: null, lines: [] },
-    "GET /api/cart/status": cartStatus(),
     "GET /api/meal-plan/picks": [],
     "GET /api/ingredients": ingredientList(),
     "GET /api/recipes/:id/cost": () => Response.json(null),
@@ -148,15 +181,17 @@ describe("HomePage", () => {
     renderApp("/");
     await screen.findByText("ground turkey · ginger");
 
-    for (const path of [
-      "/api/meal-plan",
-      "/api/grocery-list",
-      "/api/grocery-list/prices",
-      "/api/ingredients",
-    ]) {
-      const asked = server.requestsTo(`GET ${path}`).map((r) => r.searchParams.toString());
-      expect(asked, path).toEqual(["start=2026-12-14&end=2026-12-20"]);
+    const asked = (path: string) =>
+      server.requestsTo(`GET ${path}`).map((r) => r.searchParams.toString());
+    for (const path of ["/api/meal-plan", "/api/ingredients"]) {
+      expect(asked(path), path).toEqual(["start=2026-12-14&end=2026-12-20"]);
     }
+    // The list is the one that opens: from today, not from the Monday gone by.
+    expect(asked("/api/grocery-list/prices")).toEqual(["start=2026-12-15&end=2026-12-20"]);
+    expect(asked("/api/grocery-list").sort()).toEqual([
+      "start=2026-12-15&end=2026-12-20",
+      "start=2026-12-21&end=2026-12-27",
+    ]);
     const [picks] = server.requestsTo("GET /api/meal-plan/picks");
     expect(picks.searchParams.get("week")).toBe("2026-12-14");
   });
@@ -211,7 +246,7 @@ describe("HomePage", () => {
       expect(within(tonight()).getByText("ground turkey · ginger")).toBeVisible();
       expect(
         within(tonight()).getByText(
-          /^From the grocery list: lines for this recipe not marked Have it\./,
+          /^From the grocery list\./,
         ),
       ).toBeVisible();
       expect(within(tonight()).getByRole("link", { name: "Open the list" })).toHaveAttribute(
@@ -222,13 +257,71 @@ describe("HomePage", () => {
 
     it("names six things to get, then says how many more", async () => {
       const items = ["a", "b", "c", "d", "e", "f", "g", "h"].map((n) => line(n));
-      backend({ "GET /api/grocery-list": weeksList({ items }) });
+      backend({ "GET /api/grocery-list": forWeeks(weeksList({ items })) });
       renderApp("/");
       expect(await screen.findByText("a · b · c · d · e · f and 2 more")).toBeVisible();
     });
 
+    it("names what was sent for tonight apart from what is still to get", async () => {
+      const sent = sentLine("ginger", { sent_at: "2026-12-13T17:00:00" });
+      backend({
+        "GET /api/grocery-list": forWeeks(weeksList({ items: [line("ground turkey"), sent] })),
+      });
+      renderApp("/");
+
+      expect(await within(tonight()).findByText("Still to get for tonight")).toBeVisible();
+      expect(within(tonight()).getByText("Sent to Kroger Sun Dec 13: ginger")).toBeVisible();
+      expect(tonight()).not.toHaveTextContent(/received/i);
+    });
+
+    it("says what was sent when none is left to buy, and never that it arrived", async () => {
+      const sent = sentLine("ginger", { sent_at: "2026-12-13T17:00:00" });
+      backend({ "GET /api/grocery-list": forWeeks(weeksList({ items: [sent] })) });
+      renderApp("/");
+
+      expect(await within(tonight()).findByText("Nothing left to buy for tonight.")).toBeVisible();
+      expect(within(tonight()).getByText("Sent to Kroger Sun Dec 13: ginger")).toBeVisible();
+      expect(tonight()).not.toHaveTextContent(/received|arrived/i);
+    });
+
+    it("reads a send Kroger did not answer as not confirmed, not as nothing left", async () => {
+      const unsure = sentLine("ginger", { sent_at: "2026-12-13T17:00:00", uncertain: true });
+      backend({ "GET /api/grocery-list": forWeeks(weeksList({ items: [unsure] })) });
+      renderApp("/");
+
+      expect(
+        await within(tonight()).findByText("Kroger has not confirmed what was sent for tonight."),
+      ).toBeVisible();
+      expect(within(tonight()).getByText("Sent to Kroger Sun Dec 13, not confirmed: ginger")).toBeVisible();
+      expect(tonight()).not.toHaveTextContent(/Nothing left/);
+    });
+
+    it("does not count a line for the same recipe on another night as tonight's", async () => {
+      const later = line("ginger", bowls, {
+        uses: [{ ...line("x").uses[0], plan_date: "2026-12-18" }],
+      });
+      backend({ "GET /api/grocery-list": forWeeks(weeksList({ items: [later] })) });
+      renderApp("/");
+
+      expect(await screen.findByText("Nothing left to get for tonight.")).toBeVisible();
+    });
+
+    it("never says nothing is left because of a list for another week", async () => {
+      // A list that does not cover today, as when the day has moved on and the
+      // old answer is all there is: it has no lines for tonight, which says nothing.
+      backend({
+        "GET /api/grocery-list": forWeeks(groceryList({ start: "2026-12-21", end: "2026-12-27" })),
+      });
+      renderApp("/");
+
+      await within(tonight()).findByRole("link", { name: bowls.title });
+      expect(tonight()).not.toHaveTextContent(/Nothing left|to get for tonight/);
+    });
+
     it("says nothing is left to get, without the explanation", async () => {
-      backend({ "GET /api/grocery-list": weeksList({ items: [line("rice noodles", padThai)] }) });
+      backend({
+        "GET /api/grocery-list": forWeeks(weeksList({ items: [line("rice noodles", padThai)] })),
+      });
       renderApp("/");
 
       expect(await screen.findByText("Nothing left to get for tonight.")).toBeVisible();
@@ -276,7 +369,7 @@ describe("HomePage", () => {
       renderApp("/");
 
       await within(groceries()).findByText(/About/);
-      expect(groceries()).toHaveTextContent("4 to buy for Dec 14 - 20");
+      expect(groceries()).toHaveTextContent("4 to buy for Dec 15 - 20");
       expect(groceries()).toHaveTextContent(
         "About $89.53 at Kroger Marketplace Beavercreek, $6.03 off with offers",
       );
@@ -301,10 +394,9 @@ describe("HomePage", () => {
     it("gives no estimate when nothing is priced", async () => {
       backend({
         "GET /api/grocery-list/prices": pricing({ total: 0, saved: 0, priced: 0 }),
-        "GET /api/cart/status": sentSunday(),
       });
       renderApp("/");
-      await within(groceries()).findByText(/^Sent to/);
+      await within(groceries()).findByText("4");
       await waitFor(() => expect(groceries().querySelector("[aria-hidden]")).toBeNull());
       expect(groceries()).not.toHaveTextContent(/About|\$|priced/);
     });
@@ -313,42 +405,98 @@ describe("HomePage", () => {
       vi.setSystemTime(new Date(2026, 11, 30, 17, 0));
       backend();
       renderApp("/");
-      await waitFor(() => expect(groceries()).toHaveTextContent("to buy for Dec 28 - Jan 3"));
+      await waitFor(() => expect(groceries()).toHaveTextContent("to buy for Dec 30 - Jan 3"));
     });
 
-    it("says when the list was last sent", async () => {
-      backend({ "GET /api/cart/status": sentSunday() });
-      renderApp("/");
-      expect(
-        await within(groceries()).findByText(
-          "Sent to your Kroger cart Sun Dec 13. Anything added since is not in the cart.",
-        ),
-      ).toBeVisible();
-    });
-
-    it.each<[string, Partial<CartStatus>]>([
-      ["only a pasted list was sent", { list_sent_at: null }],
-      ["the last send was for an earlier week", { list_sent_at: "2026-12-06T17:00:00" }],
-    ])("does not say the list was sent when %s", async (_, status) => {
-      backend({ "GET /api/cart/status": sentSunday(status) });
-      renderApp("/");
-      await within(groceries()).findByText("4");
-      await waitFor(() => expect(groceries().querySelector("[aria-hidden]")).toBeNull());
-      expect(groceries()).not.toHaveTextContent("Sent to");
-    });
-
-    it("says nothing of a cart never sent to, or of prices it does not have", async () => {
+    it("says nothing of sends when none covers a line, or of prices it does not have", async () => {
       backend();
       renderApp("/");
       await within(groceries()).findByText("4");
-      expect(groceries()).not.toHaveTextContent(/Sent to|About|\$/);
+      expect(groceries()).not.toHaveTextContent(/Sent|About|\$/);
+    });
+
+    it("says everything has been sent to Kroger when none is left and some were sent", async () => {
+      backend({ "GET /api/grocery-list": forWeeks(ALL_SENT) });
+      renderApp("/");
+      expect(
+        await within(groceries()).findByText("Everything has been sent to Kroger"),
+      ).toBeVisible();
+      expect(groceries()).not.toHaveTextContent("Nothing to buy");
+    });
+
+    it("does not say everything is sent while a line is still to buy", async () => {
+      backend({
+        "GET /api/grocery-list": forWeeks(
+          weeksList({ items: [ALL_SENT.items[0], line("ginger")] }),
+        ),
+      });
+      renderApp("/");
+      expect(await within(groceries()).findByText("1")).toBeVisible();
+      expect(groceries()).not.toHaveTextContent("Everything");
+    });
+
+    it("says a send Kroger did not answer is not confirmed", async () => {
+      const unsure = sentLine("ground turkey", { uncertain: true });
+      backend({ "GET /api/grocery-list": forWeeks(weeksList({ items: [unsure] })) });
+      renderApp("/");
+      expect(
+        await within(groceries()).findByText("Everything was sent to Kroger, but it has not confirmed"),
+      ).toBeVisible();
+    });
+
+    it("links next week's list, counting its lines as that list does, a staple that is out too", async () => {
+      backend({
+        "GET /api/grocery-list": forWeeks(
+          LIST,
+          nextWeeksList({
+            items: [nextLine("salmon"), nextLine("dill", { status: "have" })],
+            pantry_restock: [restock("eggs")],
+          }),
+        ),
+      });
+      renderApp("/");
+      expect(
+        await within(groceries()).findByRole("link", { name: "Next week: 2 to buy" }),
+      ).toHaveAttribute("href", "/groceries?start=2026-12-21&end=2026-12-27");
+    });
+
+    it("says nothing of next week when it has no meals, though a staple is out", async () => {
+      backend({
+        "GET /api/grocery-list": forWeeks(LIST, nextWeeksList({ pantry_restock: [restock("eggs")] })),
+      });
+      renderApp("/");
+      await within(groceries()).findByText("4");
+      await waitFor(() => expect(groceries().querySelector("[aria-hidden]")).toBeNull());
+      expect(groceries()).not.toHaveTextContent("Next week");
+    });
+
+    it("leaves out next week's line quietly when it cannot be loaded", async () => {
+      backend({
+        "GET /api/grocery-list": (req: MockRequest) =>
+          req.searchParams.get("start") === "2026-12-21" ? new HttpError(500, "Down") : LIST,
+      });
+      renderApp("/");
+      await within(groceries()).findByText("4");
+      await waitFor(() => expect(groceries().querySelector("[aria-hidden]")).toBeNull());
+      expect(groceries()).not.toHaveTextContent("Next week");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("holds the room for next week's line until it answers", async () => {
+      backend({
+        "GET /api/grocery-list": (req: MockRequest) =>
+          req.searchParams.get("start") === "2026-12-21" ? never() : LIST,
+      });
+      renderApp("/");
+      await within(groceries()).findByText("4");
+      expect(groceries().querySelector("[aria-hidden]")).not.toBeNull();
     });
 
     it("says there is nothing to buy", async () => {
-      backend({ "GET /api/grocery-list": weeksList({}) });
+      backend({ "GET /api/grocery-list": forWeeks(weeksList({})) });
       renderApp("/");
       expect(
-        await within(groceries()).findByText("Nothing to buy for Dec 14 - 20"),
+        await within(groceries()).findByText("Nothing to buy for Dec 15 - 20"),
       ).toBeVisible();
     });
   });
@@ -437,10 +585,12 @@ describe("HomePage", () => {
   describe("the notes", () => {
     it("names the staples the list will buy, and not one marked Have it", async () => {
       backend({
-        "GET /api/grocery-list": weeksList({
-          items: [line("tortillas", bowls, { from_pantry: true }), line("ginger")],
-          pantry_restock: [restock("eggs"), restock("rice", { status: "have" })],
-        }),
+        "GET /api/grocery-list": forWeeks(
+          weeksList({
+            items: [line("tortillas", bowls, { from_pantry: true }), line("ginger")],
+            pantry_restock: [restock("eggs"), restock("rice", { status: "have" })],
+          }),
+        ),
       });
       renderApp("/");
       const notes = await screen.findByRole("region", { name: "Needs attention" });
@@ -457,7 +607,7 @@ describe("HomePage", () => {
 
     it("says what needs a look, and links to the ingredients", async () => {
       backend({
-        "GET /api/grocery-list": weeksList({ items: [line("ginger")] }),
+        "GET /api/grocery-list": forWeeks(weeksList({ items: [line("ginger")] })),
         "GET /api/ingredients": ingredientList(
           ingredientSummary({
             name: "burger seasoning",
@@ -480,7 +630,7 @@ describe("HomePage", () => {
     });
 
     it("goes altogether when there is nothing to say", async () => {
-      backend({ "GET /api/grocery-list": weeksList({ items: [line("ginger")] }) });
+      backend({ "GET /api/grocery-list": forWeeks(weeksList({ items: [line("ginger")] })) });
       renderApp("/");
       await within(tonight()).findByText("ginger");
       expect(screen.queryByRole("region", { name: "Needs attention" })).toBeNull();
@@ -511,7 +661,6 @@ describe("HomePage", () => {
     it("waits on nothing but the plan and the list", async () => {
       backend({
         "GET /api/grocery-list/prices": never,
-        "GET /api/cart/status": never,
         "GET /api/meal-plan/picks": never,
         "GET /api/ingredients": never,
         "GET /api/recipes/:id/cost": never,
@@ -568,7 +717,6 @@ describe("HomePage", () => {
       const down = new HttpError(500, "Down");
       backend({
         "GET /api/grocery-list/prices": down,
-        "GET /api/cart/status": down,
         "GET /api/meal-plan/picks": down,
         "GET /api/ingredients": down,
         "GET /api/recipes/:id/cost": down,
@@ -588,7 +736,6 @@ describe("HomePage", () => {
         "GET /api/meal-plan": back(PLAN),
         "GET /api/grocery-list": back(LIST),
         "GET /api/grocery-list/prices": back(pricing()),
-        "GET /api/cart/status": back(sentSunday()),
         "GET /api/meal-plan/picks": back([pick(salmon)]),
         "GET /api/ingredients": back(
           ingredientList(ingredientSummary({ problems: ["no_food"] })),
@@ -603,7 +750,9 @@ describe("HomePage", () => {
       await user.click(within(groceries()).getByRole("button", { name: "Try again" }));
       expect(await within(tonight()).findByText(/\$1\.24 a serving/)).toBeVisible();
       expect(await within(groceries()).findByText(/About/)).toBeVisible();
-      expect(await within(groceries()).findByText(/^Sent to/)).toBeVisible();
+      expect(
+        await within(groceries()).findByRole("link", { name: "Next week: 4 to buy" }),
+      ).toBeVisible();
       expect(await within(week()).findByText(/waiting on the plan/)).toBeVisible();
       expect(await screen.findByText(/Out at home/)).toBeVisible();
       expect(await screen.findByText(/needs a look/)).toBeVisible();
@@ -631,16 +780,16 @@ describe("HomePage", () => {
     it("shows what changed, and keeps what it had until then", async () => {
       const [plan, list] = [held(), held()];
       const plans: unknown[] = [PLAN, plan.reply];
-      const lists: unknown[] = [LIST, list.reply];
+      const thisWeeks: unknown[] = [LIST, list.reply];
       backend({
         "GET /api/meal-plan": () => plans.shift(),
-        "GET /api/grocery-list": () => lists.shift(),
+        "GET /api/grocery-list": forWeeks(() => thisWeeks.shift()),
       });
       renderApp("/");
       await screen.findByText("ground turkey · ginger");
 
       wakeAt(new Date(2026, 11, 15, 17, 30));
-      await waitFor(() => expect([plans, lists]).toEqual([[], []]));
+      await waitFor(() => expect([plans, thisWeeks]).toEqual([[], []]));
       expect(within(tonight()).getByRole("link", { name: bowls.title })).toBeVisible();
       expect(groceries()).toHaveTextContent("4 to buy");
       expect(screen.queryByText("Loading…")).toBeNull();
@@ -681,11 +830,10 @@ describe("HomePage", () => {
         "GET /api/meal-plan": then(PLAN),
         "GET /api/grocery-list": then(LIST),
         "GET /api/grocery-list/prices": then(pricing()),
-        "GET /api/cart/status": then(sentSunday()),
       });
       renderApp("/");
       await within(groceries()).findByText(/About/);
-      await within(groceries()).findByText(/^Sent to/);
+      await within(groceries()).findByRole("link", { name: "Next week: 4 to buy" });
 
       down = true;
       wakeAt(new Date(2026, 11, 15, 17, 30));
@@ -693,7 +841,7 @@ describe("HomePage", () => {
       await act(async () => {});
       expect(screen.queryByRole("alert")).toBeNull();
       expect(within(tonight()).getByRole("link", { name: bowls.title })).toBeVisible();
-      expect(groceries()).toHaveTextContent(/4 to buy.*About \$89\.53.*Sent to/);
+      expect(groceries()).toHaveTextContent(/4 to buy.*About \$89\.53.*Next week: 4 to buy/);
     });
 
     it("holds no room for a line that failed while it asks for it again", async () => {
@@ -728,11 +876,9 @@ describe("HomePage", () => {
     it("asks for everything again, though the week is the same", async () => {
       const paths = [
         "/api/meal-plan",
-        "/api/grocery-list",
         "/api/grocery-list/prices",
         "/api/meal-plan/picks",
         "/api/ingredients",
-        "/api/cart/status",
         "/api/recipes/:id/cost",
       ];
       // The same dinner both nights, so its cost is not asked for as a new recipe's.
@@ -740,14 +886,17 @@ describe("HomePage", () => {
       renderApp("/");
       await screen.findByText("ground turkey · ginger");
       for (const path of paths) expect(server.requestsTo(`GET ${path}`), path).toHaveLength(1);
+      // This week's list and next week's.
+      expect(server.requestsTo("GET /api/grocery-list")).toHaveLength(2);
 
       wakeAt(new Date(2026, 11, 16, 7, 0));
       // Yesterday's answers are not shown as today's while the new ones load.
       expect(groceries()).not.toHaveTextContent("to buy");
-      await screen.findByText("ground turkey · ginger");
+      await within(groceries()).findByText("4");
       for (const path of paths) {
         await waitFor(() => expect(server.requestsTo(`GET ${path}`), path).toHaveLength(2));
       }
+      await waitFor(() => expect(server.requestsTo("GET /api/grocery-list")).toHaveLength(4));
       const asked = server.requestsTo("GET /api/meal-plan").map((r) => r.searchParams.toString());
       expect(asked).toEqual(Array(2).fill("start=2026-12-14&end=2026-12-20"));
     });
@@ -780,7 +929,9 @@ describe("HomePage", () => {
 
     it("asks for the new week, and shows none of the old one's answers as its own", async () => {
       const thisWeekOnly = (answer: unknown) => (req: MockRequest) =>
-        (req.searchParams.get("start") ?? req.searchParams.get("week")) === "2026-12-14"
+        ["2026-12-14", "2026-12-15"].includes(
+          req.searchParams.get("start") ?? req.searchParams.get("week") ?? "",
+        )
           ? answer
           : never();
       backend({
@@ -802,11 +953,11 @@ describe("HomePage", () => {
 
   it("never offers to send the list or swap a meal", async () => {
     backend({
-      "GET /api/cart/status": sentSunday(),
+      "GET /api/grocery-list": forWeeks(ALL_SENT),
       "GET /api/grocery-list/prices": pricing(),
     });
     renderApp("/");
-    await within(groceries()).findByText(/^Sent to/);
+    await within(groceries()).findByText("Everything has been sent to Kroger");
     for (const role of ["button", "link"]) {
       expect(screen.queryByRole(role, { name: /send|swap/i })).toBeNull();
     }

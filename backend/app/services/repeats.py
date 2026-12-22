@@ -14,10 +14,10 @@ writes to any more.
 from datetime import date, timedelta
 from enum import Enum
 
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import MealPlanEntry, MealRepeat, MealRepeatSkip, PlanLabel
+from ..models import CartSentUse, MealPlanEntry, MealRepeat, MealRepeatSkip, PlanLabel
 from .labels import unlabel_entries, unlabel_repeats
 
 
@@ -166,8 +166,7 @@ async def change_from(
     _refuse_past(day, today)
     mask = UNSET if weekdays is UNSET else _weekday_mask(weekdays)
     if mask is not UNSET and not _falls_on(mask, day):
-        _keep_as_one_off(session, repeat, day, entry)
-        await session.flush()
+        await _keep_as_one_off(session, repeat, day, entry)
     later = await _later_rows(session, repeat)
     await _forget_changes_from(session, [repeat, *later], day)
     if day <= repeat.starts_on:
@@ -211,7 +210,7 @@ async def stop_after(
     """End the repeat after `day`, keeping that day's meal as a one-off."""
     entry = await _linked_entry(session, repeat, day)
     _refuse_past(day, today)
-    kept = _keep_as_one_off(session, repeat, day, entry)
+    kept = await _keep_as_one_off(session, repeat, day, entry)
     await _end_before(session, repeat, day)
     return kept
 
@@ -230,6 +229,8 @@ async def move_day(
     entry.plan_date = plan_date
     entry.meal = meal
     await session.flush()
+    # What was sent for the day goes with the meal.
+    await rekey_sent_uses(session, cover_key(repeat, day), f"e{entry.id}", plan_date)
     return entry
 
 
@@ -274,16 +275,19 @@ def _replace_day(session: AsyncSession, repeat: MealRepeat, day: date) -> MealPl
     return entry
 
 
-def _keep_as_one_off(
+async def _keep_as_one_off(
     session: AsyncSession, repeat: MealRepeat, day: date, entry: MealPlanEntry | None
 ) -> MealPlanEntry:
     """Leave the repeat's meal on `day` there as a one-off, unlinked from it.
 
     `entry` is the day's own row, if it has one, which keeps what was changed
-    on that day alone. Unlinked, nothing the repeat does later reaches it.
+    on that day alone. Unlinked, nothing the repeat does later reaches it, and
+    what was sent for the day is now sent for the one-off.
     """
     kept = entry or _replace_day(session, repeat, day)
     kept.from_repeat_id = None
+    await session.flush()
+    await rekey_sent_uses(session, cover_key(repeat, day), f"e{kept.id}", day)
     return kept
 
 
@@ -296,6 +300,30 @@ async def _day_row(session: AsyncSession, repeat: MealRepeat, day: date) -> Meal
 def _origin(repeat: MealRepeat) -> int:
     """The first row of the repeat that `repeat` is part of."""
     return repeat.id if repeat.origin_id is None else repeat.origin_id
+
+
+def cover_key(repeat: MealRepeat, day: date) -> str:
+    """What names the repeat's meal on `day` to what was sent for it.
+
+    The first row's id, not the row's own, because a change from a day on
+    carries the repeat on in a new row and the day must keep its name.
+    """
+    return f"r{_origin(repeat)}-{day.isoformat()}"
+
+
+async def rekey_sent_uses(
+    session: AsyncSession, from_key: str, to_key: str, plan_date: date
+) -> None:
+    """Make what was sent for one meal be sent for another, on `plan_date`.
+
+    Used when a meal becomes a different kind of meal, a repeat's day a
+    one-off, and to keep the day beside a one-off that moved.
+    """
+    await session.execute(
+        update(CartSentUse)
+        .where(CartSentUse.meal_key == from_key)
+        .values(meal_key=to_key, plan_date=plan_date)
+    )
 
 
 async def _later_rows(session: AsyncSession, repeat: MealRepeat) -> list[MealRepeat]:

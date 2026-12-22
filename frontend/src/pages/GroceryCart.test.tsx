@@ -5,7 +5,7 @@
  * read the cart back. Nothing can be checked afterwards and nothing can be
  * removed, so every test is about what reaches Kroger and whether the shopper
  * saw it first. Nothing may be sent without the review on screen, the review
- * may never describe a trip other than the one about to go, and the app must
+ * may never describe a shop other than the one about to go, and the app must
  * not claim to know what ended up in a cart it cannot see.
  */
 
@@ -19,18 +19,21 @@ import { HttpError, type MockRequest, type Routes } from "../test/backend";
 import {
   cartLine,
   cartPlan,
+  cartResult,
   cartStatus,
   groceryItem,
   groceryList,
   leftOut,
   pricedBackend,
+  sentItem,
 } from "../test/fixtures";
 import { findLine, haveIt } from "../test/groceries";
 import { renderApp } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
 
 const NOW = new Date(2026, 6, 29, 12, 0);
-const WEEK = "/groceries?start=2026-07-27&end=2026-08-02";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const WEEK = "/groceries?start=2026-07-29&end=2026-08-02";
 
 const STORE = {
   location_id: "01400765",
@@ -143,7 +146,7 @@ describe("sending the grocery list to a Kroger cart", () => {
           cartLine({ key: "flour", name: "flour", quantity: 1 }),
         ],
       }),
-      "POST /api/cart/add": { added: 2, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/add": cartResult({ added: 2, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
@@ -160,9 +163,10 @@ describe("sending the grocery list to a Kroger cart", () => {
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(1));
     expect(backend.requestsTo("POST /api/cart/add")[0].body).toEqual({
-      start: "2026-07-27",
+      start: "2026-07-29",
       end: "2026-08-02",
       modality: "DELIVERY",
+      send_id: expect.stringMatching(UUID),
       quantities: { egg: 2 },
     });
   });
@@ -214,7 +218,7 @@ describe("sending the grocery list to a Kroger cart", () => {
   it("sends the range and how it is to be collected", async () => {
     const backend = withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine(), cartLine({ name: "sugar" })] }),
-      "POST /api/cart/add": { added: 2, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/add": cartResult({ added: 2, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
@@ -223,16 +227,17 @@ describe("sending the grocery list to a Kroger cart", () => {
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(1));
     expect(backend.requestsTo("POST /api/cart/add")[0].body).toEqual({
-      start: "2026-07-27",
+      start: "2026-07-29",
       end: "2026-08-02",
       modality: "DELIVERY",
+      send_id: expect.stringMatching(UUID),
     });
   });
 
   it("can ask for pickup instead", async () => {
     const backend = withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
-      "POST /api/cart/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/add": cartResult({ added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
@@ -256,11 +261,11 @@ describe("sending the grocery list to a Kroger cart", () => {
     withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine(), cartLine({ name: "sugar" })] }),
       // The server re-plans as it sends, and one line no longer resolved.
-      "POST /api/cart/add": {
+      "POST /api/cart/add": cartResult({
         added: 1,
         left_out: [leftOut({ key: "sugar", name: "sugar" })],
         sent_at: "2026-07-29T16:05:00Z",
-      },
+      }),
     });
 
     const { user } = renderApp(WEEK);
@@ -276,7 +281,7 @@ describe("sending the grocery list to a Kroger cart", () => {
     // shopping list for it: each thing, how much of it, and a way to find it.
     withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
-      "POST /api/cart/add": {
+      "POST /api/cart/add": cartResult({
         added: 1,
         left_out: [
           leftOut({ key: "fish-sauce", name: "fish sauce", amounts: ["2 tbsp"] }),
@@ -288,7 +293,7 @@ describe("sending the grocery list to a Kroger cart", () => {
           }),
         ],
         sent_at: "2026-07-29T16:05:00Z",
-      },
+      }),
     });
 
     const { user } = renderApp(WEEK);
@@ -314,7 +319,7 @@ describe("sending the grocery list to a Kroger cart", () => {
   it("has nothing to add by hand when everything went", async () => {
     withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
-      "POST /api/cart/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/add": cartResult({ added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
@@ -328,11 +333,11 @@ describe("sending the grocery list to a Kroger cart", () => {
   it("keeps the list to add by hand until the shopper is done with it", async () => {
     withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
-      "POST /api/cart/add": {
+      "POST /api/cart/add": cartResult({
         added: 1,
         left_out: [leftOut({ name: "saffron" })],
         sent_at: "2026-07-29T16:05:00Z",
-      },
+      }),
     });
 
     const { user } = renderApp(WEEK);
@@ -348,7 +353,7 @@ describe("sending the grocery list to a Kroger cart", () => {
   it("points at Kroger rather than claiming to know what is in the cart", async () => {
     withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
-      "POST /api/cart/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/add": cartResult({ added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
@@ -379,10 +384,13 @@ describe("sending the grocery list to a Kroger cart", () => {
 
   it("says beside the list when it was last sent", async () => {
     withCart({
+      "GET /api/grocery-list": groceryList({
+        items: [sentItem({ name: "flour", key: "flour" })],
+        sent_at: "2026-07-28T12:00:00",
+      }),
       "GET /api/cart/status": cartStatus({
         connected: true,
         last_sent_at: "2026-07-28T12:00:00",
-        list_sent_at: "2026-07-28T12:00:00",
       }),
     });
 
@@ -395,7 +403,7 @@ describe("sending the grocery list to a Kroger cart", () => {
   it("keeps how it is collected from the page to the review", async () => {
     const backend = withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
-      "POST /api/cart/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/add": cartResult({ added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
@@ -431,7 +439,10 @@ describe("sending the grocery list to a Kroger cart", () => {
     await openReview(user);
     await user.click(await screen.findByRole("button", { name: /send 1 item to kroger/i }));
 
-    expect(await screen.findByText("Could not reach Kroger")).toBeInTheDocument();
+    // The server said no, so nothing went and the page may say so.
+    expect(
+      await screen.findByText("Could not reach Kroger. Nothing was sent to your Kroger cart."),
+    ).toBeInTheDocument();
     // The review is still on screen with the line in it, rather than having
     // been cleared by a send that did not happen.
     expect(within(screen.getByRole("list", { name: "To send" })).getByText("flour")).toBeInTheDocument();
@@ -472,7 +483,7 @@ describe("sending the grocery list to a Kroger cart", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await openReview(user);
 
-    // A review built from the old marks describes a trip that is no
+    // A review built from the old marks describes a shop that is no
     // longer the one about to be ordered.
     await waitFor(() => expect(backend.requestsTo("GET /api/cart/preview")).toHaveLength(2));
   });
@@ -480,7 +491,7 @@ describe("sending the grocery list to a Kroger cart", () => {
   it("puts the focus on what the send did, since its button has gone", async () => {
     withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
-      "POST /api/cart/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/add": cartResult({ added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
@@ -498,11 +509,12 @@ describe("sending the grocery list to a Kroger cart", () => {
     withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine()] }),
       // The line went out of stock between the review and the send.
-      "POST /api/cart/add": {
+      "POST /api/cart/add": cartResult({
+        outcome: "nothing",
         added: 0,
         left_out: [leftOut({ key: "flour", name: "flour", problem: "out_of_stock" })],
         sent_at: null,
-      },
+      }),
     });
 
     const { user } = renderApp(WEEK);
@@ -529,11 +541,11 @@ describe("sending the grocery list to a Kroger cart", () => {
   it("announces what a send did in one live region, with what was left out", async () => {
     withCart({
       "GET /api/cart/preview": cartPlan({ lines: [cartLine(), cartLine({ key: "sugar", name: "sugar" })] }),
-      "POST /api/cart/add": {
+      "POST /api/cart/add": cartResult({
         added: 1,
         left_out: [leftOut({ key: "sugar", name: "sugar", problem: "out_of_stock" })],
         sent_at: "2026-07-29T16:05:00Z",
-      },
+      }),
     });
 
     const { user } = renderApp(WEEK);
@@ -583,13 +595,17 @@ describe("sending the grocery list to a Kroger cart", () => {
           },
         ],
       }),
-      "POST /api/cart/add": { added: 2, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/add": cartResult({ added: 2, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
     await openReview(user);
 
-    expect(await screen.findByText(/already sent this trip/i)).toBeInTheDocument();
+    // Folded away: the lines it left out are named, not in the way.
+    const fold = await screen.findByRole("button", { name: "Already sent for these meals (1)" });
+    expect(fold).toHaveAttribute("aria-expanded", "false");
+    await user.click(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText(/2× Kroger® All Purpose Flour · sent/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /send 1 item to kroger/i })).toBeInTheDocument();
 
@@ -598,9 +614,10 @@ describe("sending the grocery list to a Kroger cart", () => {
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(1));
     expect(backend.requestsTo("POST /api/cart/add")[0].body).toEqual({
-      start: "2026-07-27",
+      start: "2026-07-29",
       end: "2026-08-02",
       modality: "DELIVERY",
+      send_id: expect.stringMatching(UUID),
       resend: ["flour"],
     });
   });
@@ -668,13 +685,13 @@ describe("sending the grocery list to a Kroger cart", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Change dates" }));
     const dates = await screen.findByRole("dialog", { name: "Change dates" });
-    fireEvent.change(within(dates).getByLabelText("From"), { target: { value: "2026-07-29" } });
+    fireEvent.change(within(dates).getByLabelText("From"), { target: { value: "2026-07-30" } });
     await user.click(within(dates).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     const dialog = await openReview(user);
-    await within(dialog).findByText("2026-07-29");
+    await within(dialog).findByText("2026-07-30");
 
-    expect(dialog).toHaveTextContent("For meals Jul 29 - Aug 2.");
+    expect(dialog).toHaveTextContent("For meals Jul 30 - Aug 2.");
     const lists = () => backend.requestsTo("GET /api/grocery-list");
     const asked = lists().length;
 
@@ -684,13 +701,13 @@ describe("sending the grocery list to a Kroger cart", () => {
 
     // The same review, still sending: no second order, and nothing of another week.
     expect(within(dialog).getByRole("button", { name: "Sending…" })).toBeDisabled();
-    expect(within(dialog).getByText("2026-07-29")).toBeInTheDocument();
+    expect(within(dialog).getByText("2026-07-30")).toBeInTheDocument();
     expect(backend.requestsTo("GET /api/cart/preview")).toHaveLength(1);
-    expect(backend.requestsTo("POST /api/cart/add")[0].body).toMatchObject({ start: "2026-07-29" });
+    expect(backend.requestsTo("POST /api/cart/add")[0].body).toMatchObject({ start: "2026-07-30" });
 
     // And a failure is said where it was asked for.
     answer();
-    expect(await within(dialog).findByText("Could not reach Kroger")).toBeInTheDocument();
+    expect(await within(dialog).findByText(/^Could not reach Kroger\./)).toBeInTheDocument();
     expect(backend.requestsTo("POST /api/cart/add")).toHaveLength(1);
   });
 

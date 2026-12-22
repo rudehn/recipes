@@ -28,9 +28,10 @@ recipe uses - reads the same `Fit`, so those answers cannot disagree.
 
 import math
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from .. import amount as amounts
 from .. import weights
@@ -107,6 +108,43 @@ def measure_of(quantity: float | None, unit: str | None) -> Measure | None:
     if canonical == "piece":
         return Measure(COUNT, quantity)
     return Measure(_singularize(canonical), quantity)
+
+
+def need_of(
+    key: str, uses: Iterable[Any], ingredient: weights.Weights | None = None
+) -> Measure | None:
+    """How much of an ingredient some uses of it call for, if it is countable.
+
+    Summed from the individual uses rather than read off the rendered amounts,
+    which are display strings ("1½ cups"). One amount is answered: uses asked
+    for in one dimension are that total, and uses asked for in several - a
+    stick of butter here, two tablespoons there - are weighed whole, through
+    `ingredient`, when every part of them can be. Where some part cannot, the
+    measures are used if they agree on a dimension, as they were before pieces
+    could be read, and otherwise there is no single amount to fit a package to.
+
+    Here rather than in `pricing` so the grocery list can answer the same
+    question without importing the layer that sits over it.
+    """
+    totals: dict[str, float] = {}
+    for use in uses:
+        found = measure_of(use.quantity, use.unit)
+        if found is not None:
+            totals[found.dimension] = totals.get(found.dimension, 0.0) + found.base
+    if len(totals) == 1:
+        dimension, base = next(iter(totals.items()))
+        return Measure(dimension, base)
+    if not totals:
+        return None
+    ingredient = ingredient if ingredient is not None else weights.by_default(key)
+    grams = [weighed(Measure(d, base), ingredient) for d, base in totals.items()]
+    if all(g is not None for g in grams):
+        return Measure(WEIGHT, sum(g for g in grams if g is not None))
+    measures = {d: base for d, base in totals.items() if d in (WEIGHT, VOLUME, COUNT)}
+    if len(measures) == 1:
+        dimension, base = next(iter(measures.items()))
+        return Measure(dimension, base)
+    return None
 
 
 def as_weight(amount: Measure | None, grams_per_cup: float | None) -> Measure | None:
@@ -195,7 +233,15 @@ def _grams(measure: Measure, ingredient: weights.Weights) -> float | None:
     return None
 
 
-def _size_part(text: str) -> Measure | None:
+# How a label introduces its weight: "net wt 16 oz". It says nothing about
+# the package that the number after it does not.
+_PREFIX_RE = re.compile(r"^\s*(?:net\s*(?:wt|weight)|wt)\.?\s+", re.IGNORECASE)
+
+# "16 oz (1 lb)": the same package read a second way.
+_BRACKETED_RE = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*$")
+
+
+def _bare_part(text: str) -> Measure | None:
     match = _SIZE_RE.match(text)
     if match is None:
         return None
@@ -213,6 +259,32 @@ def _size_part(text: str) -> Measure | None:
     if amounts.is_piece(canonical) and canonical not in weights.TSP_PER:
         return Measure(canonical, quantity)
     return None
+
+
+def _size_part(text: str) -> Measure | None:
+    """One part of a size: its number and unit, after any "net wt" and with
+    a bracketed second reading checked against the first.
+
+    A second reading in the same dimension has to agree within two percent,
+    or the label is refused as it is when two parts disagree: one of them is
+    wrong and nothing says which. A bracket that is not a measure of the same
+    kind - "(2 pk)", "(Pack of 6)" - is not a second reading and is ignored.
+    """
+    text = _PREFIX_RE.sub("", text)
+    bracketed = _BRACKETED_RE.match(text)
+    if bracketed is None:
+        return _bare_part(text)
+    part = _bare_part(bracketed.group(1))
+    if part is None:
+        return None
+    second = _bare_part(bracketed.group(2))
+    if (
+        second is not None
+        and second.dimension == part.dimension
+        and not math.isclose(second.base, part.base, rel_tol=0.02)
+    ):
+        return None
+    return part
 
 
 def parse_size(size: str) -> Size | None:

@@ -13,11 +13,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HttpError } from "../test/backend";
 import { groceryItem, groceryList, pricedBackend } from "../test/fixtures";
-import { findLine, haveIt, line } from "../test/groceries";
+import { findLine, haveIt, line, listRequests } from "../test/groceries";
 import { renderApp } from "../test/render";
 
 const NOW = new Date(2026, 6, 29, 12, 0);
-const WEEK = "/groceries?start=2026-07-27&end=2026-08-02";
+const WEEK = "/groceries?start=2026-07-29&end=2026-08-02";
 
 const STORE = {
   location_id: "01400765",
@@ -532,7 +532,9 @@ describe("remembered picks", () => {
       "onion",
     );
     // The list is asked for again, since the line now prices differently.
-    await waitFor(() => expect(backend.requestsTo("GET /api/grocery-list")).toHaveLength(2));
+    await waitFor(() =>
+      expect(listRequests(backend, "2026-07-29", "2026-08-02")).toHaveLength(2),
+    );
   });
 
   it("says what the offers took off the total", async () => {
@@ -677,6 +679,8 @@ describe("walking the store", () => {
                 ingredient_id: 77,
                 quantity: null,
                 unit: null,
+                plan_date: "2026-07-29",
+                meal_key: "e1",
               },
             ],
           }),
@@ -787,6 +791,8 @@ describe("walking the store", () => {
     expect(backend.requestsTo("POST /api/grocery-list/mark")[0].body).toEqual({
       key: "chicken",
       status: "have",
+      start: "2026-07-29",
+      end: "2026-08-02",
     });
   });
 
@@ -823,8 +829,10 @@ describe("walking the store", () => {
         pricing: { store: STORE, total: 0, saved: 0, priced: 0, total_lines: 0 },
       }),
     );
-    renderApp(WEEK);
+    const { user } = renderApp(WEEK);
 
+    // Marked before the page was opened, so folded away below.
+    await user.click(await screen.findByRole("button", { name: "Have it (1)" }));
     await screen.findByRole("button", { name: /^flour: Kroger/ });
     expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
     expect(screen.queryByText(/products? priced/)).not.toBeInTheDocument();
@@ -984,7 +992,8 @@ describe("a cheaper product", () => {
       "GET /api/grocery-list/cheaper": [cheaperFlour],
     });
 
-    renderApp(WEEK);
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "Have it (1)" }));
     await findLine("flour");
 
     expect(screen.queryByRole("button", { name: /flour: .* cheaper/ })).not.toBeInTheDocument();

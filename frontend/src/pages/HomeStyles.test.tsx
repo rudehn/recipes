@@ -47,7 +47,6 @@ const backend = (routes: Routes = {}) =>
     "GET /api/cart/status": cartStatus({
       connected: true,
       last_sent_at: "2026-12-13T17:00:00",
-      list_sent_at: "2026-12-13T17:00:00",
     }),
     "GET /api/meal-plan/picks": [
       { id: 1, week_start: "2026-12-14", recipe: recipeSummary(), suggested: true },

@@ -42,3 +42,21 @@ Avoid: recommendation.
 A meal carries any number of labels, and a repeat carries its labels to every day it falls on.
 Names are unique ignoring case.
 Avoid: tag, which is the recipe's search tag and belongs to the recipe, not to a meal on the plan.
+
+## Shopping
+
+**Send**: one press of "Send to cart", stored under an id before Kroger is asked.
+It records, for each line, the planned meals it was for and how much each needed.
+It says only what this app asked of Kroger, never what is in the cart or that anything was received (ADR 4, ADR 15).
+Avoid: order, trip, checkout, "in your cart".
+
+**Covered**: a meal's need of an ingredient that sends already account for.
+A line is **sent** when every meal on the list that needs it is covered, and a meal keeps what was sent for it when it moves.
+When a meal needs more than was sent, only the rest is to buy, less what the sent packages leave over in the same calendar week.
+Avoid: bought, received, in the cart, ticked.
+
+**Uncertain send**: a send Kroger did not answer, so it may or may not have landed.
+Its lines are held back as sent, and the shopper is asked whether they arrived.
+An answer settles it once; a later, stale answer changes nothing.
+Avoid: failed send, pending send in user-facing text.
+

@@ -9,7 +9,9 @@ import {
   type PastedLine,
   type PastePlan,
 } from "../api";
+import { unavailableNote } from "../groceries";
 import { CART_PROBLEM_LABELS, unsizedLabel } from "../issues";
+import { sendFailure } from "../sendFailure";
 import { dialogPresence, useDialogData, type DialogPresence } from "../useDialogData";
 import { errorMessage } from "../useLoad";
 import { CartStepper } from "./CartStepper";
@@ -74,6 +76,7 @@ export function PasteToCart({
   modality,
   onModality,
   onSent,
+  onUnknown,
   onClose,
   open,
   onOpenChangeComplete,
@@ -81,6 +84,8 @@ export function PasteToCart({
   modality: Modality;
   onModality: (modality: Modality) => void;
   onSent: (result: CartResult) => void;
+  /** A send whose outcome is not known to this page: what it shows is asked for again. */
+  onUnknown: () => void;
   onClose: () => void;
 }) {
   const box = useRef<HTMLTextAreaElement>(null);
@@ -180,8 +185,15 @@ export function PasteToCart({
       if (text === planned) saveDraft("");
       onSent(result);
     } catch (cause) {
-      setError(errorMessage(cause, "Nothing was sent to your Kroger cart."));
+      // Unlike the grocery list's send, this one is stored under no id, so
+      // sending it again after a lost answer could add it twice.
+      const failure = sendFailure(
+        cause,
+        "Check your Kroger cart before sending this again: it could add the list twice.",
+      );
+      setError(failure.message);
       setSending(false);
+      if (!failure.definite) onUnknown();
     }
   }
 
@@ -284,6 +296,7 @@ export function PasteToCart({
                 key={line.key}
                 line={line}
                 quantity={quantityOf(line)}
+                modality={modality}
                 removed={removed.has(line.key)}
                 onQuantity={(next) => setQuantity(line, next)}
                 onToggleRemoved={() => toggleRemoved(line)}
@@ -331,6 +344,7 @@ export function PasteToCart({
 function PasteRow({
   line,
   quantity,
+  modality,
   removed,
   onQuantity,
   onToggleRemoved,
@@ -338,6 +352,7 @@ function PasteRow({
 }: {
   line: PastedLine;
   quantity: number;
+  modality: Modality;
   removed: boolean;
   onQuantity: (next: number) => void;
   onToggleRemoved: () => void;
@@ -345,6 +360,7 @@ function PasteRow({
 }) {
   const orderable = !line.problem && !removed;
   const { product } = line;
+  const unavailable = unavailableNote(line.unavailable, modality);
 
   return (
     <li
@@ -400,6 +416,9 @@ function PasteRow({
                   {product ? " · " : ""}
                   {CART_PROBLEM_LABELS[line.problem]}
                 </span>
+              )}
+              {unavailable && !line.problem && (
+                <span className="text-warning-text"> · {unavailable}</span>
               )}
               {line.issue === "unsized" && line.amount && (
                 <span className="text-warning-text">

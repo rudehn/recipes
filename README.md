@@ -122,9 +122,12 @@ It opens a review first, and that is deliberate: `PUT /v1/cart/add` is the whole
 * Nothing can be read back, so the app never claims to know what is in your cart - it links you to it.
 * Nothing can be removed, so sending twice orders twice.
   The page says when a list last went, and says plainly that sending again adds to that cart rather than replacing it.
+  What was sent is remembered by meal, so a send from last month never holds back this week's chicken.
 * Quantities are worked out from the week's meals and are not always one.
   Twelve pounds of flour against a five pound bag is three bags, which is right and is also worth seeing before it is bought.
-* Ticked-off lines are left out, and anything with no matched product is named rather than counted, so you know what to buy the usual way.
+* Lines marked Have it are left out, and so are lines an earlier send already covered for the same meals; anything with no matched product is named rather than counted, so you know what to buy the usual way.
+* A send is stored before Kroger is asked.
+  When Kroger does not answer, the list holds those lines back and asks you whether they arrived, so nothing is ordered twice or lost.
 
 Items land in whatever cart your Kroger account is pointed at, which is not necessarily the store this app prices against - the two are chosen in different places.
 Check the cart on Kroger before you pick a time.

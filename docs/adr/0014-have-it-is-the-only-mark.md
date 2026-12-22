@@ -1,6 +1,7 @@
 # 14. "Have it" is the only mark
 
 Accepted, December 2026.
+Superseded in part by ADR 15: "Have it" belongs to days, and "Start a new trip" is gone.
 Replaces the tick from ADR 5.
 
 ## Context

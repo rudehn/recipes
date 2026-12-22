@@ -4,7 +4,8 @@ import { Link } from "react-router-dom";
 
 import { imageUrl, type PlannedMeal, type RecipeCost } from "../../api";
 import { formatDate, formatWeekday, fromISODate } from "../../dates";
-import { cookPath, namesLine, tonightMeta } from "../../home";
+import { cookPath, namesLine, tonightMeta, type TonightGroceries } from "../../home";
+import { dayName } from "../../recipeDetail";
 import { COMFORTABLE } from "../detail/RecipeActions";
 import { RecipePhoto } from "../RecipeBits";
 import { INLINE_LINK, LINE, holdDots } from "./styles";
@@ -16,8 +17,8 @@ export interface TonightDinner {
   more: number;
   /** Null until it is known, or when there is no price to give. */
   cost: RecipeCost | null;
-  /** The names still to buy for it, or null when the grocery list is not loaded. */
-  toGet: string[] | null;
+  /** What the list says of it, or null when it has no list that covers tonight. */
+  toGet: TonightGroceries | null;
 }
 
 const HEADING = "m-0 font-sans font-semibold tracking-normal text-foreground";
@@ -122,7 +123,7 @@ function Dinner({ meal, more, cost, toGet }: TonightDinner) {
           </TextLink>
         </p>
       )}
-      {toGet && <StillToGet names={toGet} />}
+      {toGet && <StillToGet {...toGet} />}
       <div className={cn("mt-auto flex flex-wrap gap-2", COMFORTABLE)}>
         <Button variant="primary" render={<Link to={cookPath(meal)} />}>
           Start cooking
@@ -135,23 +136,39 @@ function Dinner({ meal, more, cost, toGet }: TonightDinner) {
   );
 }
 
-/** What the grocery list still has to buy for tonight's recipe. */
-function StillToGet({ names }: { names: string[] }) {
+/**
+ * What the grocery list still has to buy for tonight's recipe, and what a send
+ * covers. A send is only ever "sent to Kroger", never "received", and one
+ * Kroger did not answer says it is not confirmed.
+ */
+function StillToGet({ names, sent }: TonightGroceries) {
   const openList = (
     <TextLink render={<Link to="/groceries" />} className={INLINE_LINK}>
       Open the list
     </TextLink>
   );
+  const unsure = sent.some((g) => g.uncertain);
+  const none = unsure
+    ? "Kroger has not confirmed what was sent for tonight."
+    : sent.length > 0
+      ? "Nothing left to buy for tonight."
+      : "Nothing left to get for tonight.";
   return (
     <div className="flex flex-col gap-1 rounded-md bg-background px-4 py-3">
       <p className="m-0 text-sm font-semibold text-foreground">
-        {names.length > 0 ? "Still to get for tonight" : "Nothing left to get for tonight."}
+        {names.length > 0 ? "Still to get for tonight" : none}
       </p>
       {names.length > 0 && (
         <p className="m-0 text-sm break-words text-foreground">{holdDots(namesLine(names, 6))}</p>
       )}
+      {sent.map((group) => (
+        <p key={`${group.day}/${group.uncertain}`} className="m-0 text-sm break-words text-foreground">
+          Sent to Kroger {dayName(group.day)}
+          {group.uncertain && ", not confirmed"}: {holdDots(namesLine(group.names, 6))}
+        </p>
+      ))}
       <p className="m-0 text-xs text-muted-foreground">
-        {names.length > 0 && "From the grocery list: lines for this recipe not marked Have it. "}
+        {names.length > 0 && "From the grocery list. "}
         {openList}
       </p>
     </div>
