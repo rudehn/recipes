@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import (
     BaseModel,
@@ -784,6 +785,18 @@ class GroceryMark(BaseModel):
 Modality = Literal["PICKUP", "DELIVERY"]
 
 
+class UncertainSend(BaseModel):
+    """A send Kroger did not answer, as the shopper is asked about it.
+
+    `names` are the products it put in the cart, as Kroger describes them,
+    since that is what the shopper will look for there.
+    """
+
+    id: str
+    sent_at: datetime
+    names: list[str]
+
+
 class CartStatus(BaseModel):
     """Whether a grocery list can be sent to a real Kroger cart.
 
@@ -798,17 +811,15 @@ class CartStatus(BaseModel):
     only thing standing between the shopper and that is knowing it already
     went.
 
-    `list_sent_at` is the narrower fact: when the grocery list itself last
-    went. A pasted list stamps `last_sent_at` and not this, since it says
-    nothing about the week's lines. It is the one to read for "is this list in
-    the cart?".
+    `uncertain` are the sends Kroger has not answered: what each was and when,
+    so the page can ask whether they arrived. A pasted list records none.
     """
 
     configured: bool
     connected: bool
     connected_at: datetime | None = None
     last_sent_at: datetime | None = None
-    list_sent_at: datetime | None = None
+    uncertain: list[UncertainSend] = []
     # The callback this server will hand Kroger, so the settings page can show
     # the one string that has to be registered on the Kroger app. A mismatch
     # is refused by Kroger before the browser ever comes back, so the app
@@ -843,6 +854,9 @@ class CartLine(BaseModel):
     # Kroger's picture of the package, so the review can be checked at a
     # glance as well as read. "" when there is none.
     image: str = ""
+    # The ways of collecting it Kroger says this store does not offer for the
+    # product. A warning only: the line still goes, and Kroger may not say.
+    unavailable: list[Modality] = []
 
 
 # The most of one product a single send will order. There is no recipe that
@@ -920,6 +934,12 @@ class CartRequest(BaseModel):
     start: date
     end: date
     modality: Modality = "PICKUP"
+    # Made once for each review the shopper opens. A send is stored under it
+    # before Kroger is asked, so asking again with the same one - after a
+    # retry, or a double press - gets the first answer and orders nothing.
+    send_id: UUID
+    # Lines the shopper left out of this send, by key. They stay to buy.
+    skip: list[str] = []
     # Counts the shopper set by hand in the review, by line key. Only the
     # count: the product still comes from the server's own plan, and a key
     # the plan does not carry is ignored rather than ordered. The arithmetic
@@ -946,6 +966,12 @@ class CartRequest(BaseModel):
         return self
 
 
+# What became of a send: "sent" went and Kroger answered, "nothing" had
+# nothing to send and stored nothing, and "uncertain" was asked of Kroger
+# and not answered, so it may or may not be in the cart.
+CartOutcome = Literal["sent", "nothing", "uncertain"]
+
+
 class CartResult(BaseModel):
     """What actually went to Kroger.
 
@@ -953,14 +979,49 @@ class CartResult(BaseModel):
     review, so it is what the shopper still has to buy, not what the review
     expected them to.
 
-    `sent_at` is absent when nothing did. A time stamped on a send of nothing
+    `sent` are the lines earlier sends already cover, which this one left out
+    and did not order again: named on every path, nothing sent included, so
+    "nothing to send" can say why. `send_id` is the id of the stored send, as
+    asked; None for a pasted list, which stores none.
+
+    `sent_at` is absent when nothing went. A time stamped on a send of nothing
     would make the page warn that a list is already in the cart when none is,
     and that warning is the only guard against ordering twice.
     """
 
+    outcome: CartOutcome = "sent"
+    send_id: str | None = None
     added: int
     left_out: list[LeftOut] = []
+    sent: list[SentLine] = []
     sent_at: datetime | None = None
+
+
+class Arrived(BaseModel):
+    """The shopper's word on whether an uncertain send reached the cart."""
+
+    arrived: bool
+
+
+class ArrivedResult(BaseModel):
+    """`sent` when the send now stands as sent, `removed` when it was taken back
+    and its lines are to buy again."""
+
+    id: str
+    state: Literal["sent", "removed"]
+
+
+class Received(BaseModel):
+    """Whether sent lines arrived, by `SentInfo.line_ids`."""
+
+    ids: list[int]
+    received: bool
+
+
+class ReceivedResult(BaseModel):
+    """How many lines were found and set."""
+
+    updated: int
 
 
 class PastedLine(BaseModel):
@@ -984,6 +1045,8 @@ class PastedLine(BaseModel):
     # "unsized" when the amount could not be related to the package, so the
     # count is one by default rather than worked out.
     issue: LineIssue | None = None
+    # As on `CartLine`: ways of collecting it the store is known not to offer.
+    unavailable: list[Modality] = []
 
 
 class PastePlan(BaseModel):

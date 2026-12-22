@@ -10,7 +10,7 @@ Asked for apart from the prices, and after them, because it costs a search a
 line where the prices cost one lookup for the whole list. The list and its
 prices must never wait on it.
 
-"For less" means for the trip: what covering the week's amount costs, the
+"For less" means for the trip: what covering what is left to buy costs, the
 same figure the line's estimate shows, so the saving quoted is the saving at
 the till. A product whose size cannot be related to the amount is not
 compared, since there is then no honest figure to compare.
@@ -92,7 +92,7 @@ async def cheaper_options(session: AsyncSession, grocery_list: GroceryList) -> l
     options: list[CheaperOption] = []
     for (line, current), results in zip(compared, found, strict=True):
         ingredient = ingredients[line.key]
-        need = pricing.needed(line, ingredient)
+        need = pricing.to_cover(line, ingredient)
         if need is None:
             continue
         mine = fit(current, need, line.key, ingredient)

@@ -68,6 +68,10 @@ class Product:
     # A small picture of the package, or "" when Kroger has none. The words
     # alone are often not enough to tell which bag on the shelf is meant.
     image: str = ""
+    # Whether Kroger says the item can be collected, or delivered, at this
+    # store. None is silence, which is not a no: the line still goes.
+    pickup: bool | None = None
+    delivery: bool | None = None
 
     @property
     def in_stock(self) -> bool:
@@ -122,6 +126,10 @@ def _number(value: Any) -> float | None:
     return None
 
 
+def _flag(value: Any) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
 # The picture sizes Kroger offers, smallest that is still sharp first. Shown
 # at about 40px, so a thumbnail is enough even on a screen of double density.
 IMAGE_SIZES = ("thumbnail", "small", "medium")
@@ -161,6 +169,9 @@ def _product(raw: dict[str, Any]) -> Product | None:
     categories = tuple(c for c in raw.get("categories") or [] if isinstance(c, str))
     inventory = item.get("inventory") or {}
     stock_level = inventory.get("stockLevel", "") if isinstance(inventory, dict) else ""
+    fulfillment = item.get("fulfillment") or {}
+    if not isinstance(fulfillment, dict):
+        fulfillment = {}
     return Product(
         product_id=product_id,
         upc=raw.get("upc", ""),
@@ -174,6 +185,8 @@ def _product(raw: dict[str, Any]) -> Product | None:
         categories=categories,
         stock_level=stock_level if isinstance(stock_level, str) else "",
         image=_image(raw),
+        pickup=_flag(fulfillment.get("curbside")),
+        delivery=_flag(fulfillment.get("delivery")),
     )
 
 

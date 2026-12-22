@@ -233,7 +233,15 @@ def _grams(measure: Measure, ingredient: weights.Weights) -> float | None:
     return None
 
 
-def _size_part(text: str) -> Measure | None:
+# How a label introduces its weight: "net wt 16 oz". It says nothing about
+# the package that the number after it does not.
+_PREFIX_RE = re.compile(r"^\s*(?:net\s*(?:wt|weight)|wt)\.?\s+", re.IGNORECASE)
+
+# "16 oz (1 lb)": the same package read a second way.
+_BRACKETED_RE = re.compile(r"^(.*?)\s*\(([^()]*)\)\s*$")
+
+
+def _bare_part(text: str) -> Measure | None:
     match = _SIZE_RE.match(text)
     if match is None:
         return None
@@ -251,6 +259,32 @@ def _size_part(text: str) -> Measure | None:
     if amounts.is_piece(canonical) and canonical not in weights.TSP_PER:
         return Measure(canonical, quantity)
     return None
+
+
+def _size_part(text: str) -> Measure | None:
+    """One part of a size: its number and unit, after any "net wt" and with
+    a bracketed second reading checked against the first.
+
+    A second reading in the same dimension has to agree within two percent,
+    or the label is refused as it is when two parts disagree: one of them is
+    wrong and nothing says which. A bracket that is not a measure of the same
+    kind - "(2 pk)", "(Pack of 6)" - is not a second reading and is ignored.
+    """
+    text = _PREFIX_RE.sub("", text)
+    bracketed = _BRACKETED_RE.match(text)
+    if bracketed is None:
+        return _bare_part(text)
+    part = _bare_part(bracketed.group(1))
+    if part is None:
+        return None
+    second = _bare_part(bracketed.group(2))
+    if (
+        second is not None
+        and second.dimension == part.dimension
+        and not math.isclose(second.base, part.base, rel_tol=0.02)
+    ):
+        return None
+    return part
 
 
 def parse_size(size: str) -> Size | None:

@@ -39,11 +39,10 @@ import hashlib
 import hmac
 import logging
 import time
-import uuid
+import weakref
 from dataclasses import dataclass
-from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ... import config
@@ -52,16 +51,22 @@ from ...schemas import (
     CartLine,
     CartPlan,
     CartProblem,
+    CartRequest,
+    CartResult,
     GroceryItem,
     GroceryList,
     LeftOut,
     LineIssue,
+    Modality,
     PastedLine,
     PastePlan,
     SentLine,
+    UncertainSend,
 )
 from .. import settings as settings_service
-from ..amount import Measure
+from ..amount import VOLUME, WEIGHT, Measure
+from ..grocery import build_grocery_list
+from ..identity import Identity
 from ..shopping_text import ShoppingText
 from ..weights import Weights
 from . import pricing
@@ -70,11 +75,13 @@ from .client import (
     KrogerAuthRejected,
     KrogerError,
     KrogerUnauthorized,
+    KrogerUncertain,
     cart_enabled,
     exchange_code,
     put,
     refresh_user_token,
 )
+from .products import Product
 from .units import fit
 
 log = logging.getLogger(__name__)
@@ -247,9 +254,38 @@ def _held_lines(grocery_list: GroceryList) -> list[GroceryItem]:
     ]
 
 
-async def list_sent_at(session: AsyncSession) -> datetime | None:
-    """When the grocery list last went to the cart, if it has."""
-    return await session.scalar(select(func.max(CartSend.sent_at)))
+_locks: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def send_lock() -> asyncio.Lock:
+    """The one lock every send, and every answer about one, runs under.
+
+    Planning is under it too, not only the write: a second send has to plan
+    against the first one's record or it orders what the first did (ADR 15).
+    One per event loop, since a lock belongs to the loop it first waited in
+    and the process runs one; the tests run many. It serialises this process
+    only, which is the one process there is.
+    """
+    loop = asyncio.get_running_loop()
+    lock = _locks.get(loop)
+    if lock is None:
+        lock = _locks[loop] = asyncio.Lock()
+    return lock
+
+
+async def uncertain_sends(session: AsyncSession) -> list[UncertainSend]:
+    """The sends Kroger has not answered, oldest first."""
+    pending = await session.scalars(
+        select(CartSend).where(CartSend.state == "pending").order_by(CartSend.sent_at, CartSend.id)
+    )
+    return [
+        UncertainSend(
+            id=send.id, sent_at=send.sent_at, names=[row.description for row in send.lines]
+        )
+        for send in pending
+    ]
 
 
 def _sent_uses(line: GroceryItem, whole: bool) -> list[CartSentUse]:
@@ -277,51 +313,261 @@ def _sent_uses(line: GroceryItem, whole: bool) -> list[CartSentUse]:
     return list(stored.values())
 
 
-async def record_sent(
+def spare_of(ordered: "Ordered", quantity: int) -> tuple[str, float] | None:
+    """What the packages sent leave over once the meals are met, in the
+    dimension of the amount they were sent for; None when that is not clear.
+
+    The need is what was to be covered - all of it for a line sent again -
+    scaled by how much more than it was sent, and never less than nothing: a
+    count the shopper lowered leaves nothing over rather than a debt. The
+    count is what goes to the cart, the shopper's own included.
+
+    A line sold by weight is ordered in units of its size, which is what the
+    count and `Fit` both assume, so one unit stands for the size where the
+    size is a weight or a volume. Anything else is not clear, and nothing is
+    stored: a wrong spare leaves a meal short, which is the failure this
+    replaces.
+    """
+    need = ordered.wanted.need
+    product = ordered.choice.product if ordered.choice else None
+    if need is None or product is None:
+        return None
+    fitted = fit(product, need, ordered.wanted.key, ordered.wanted.ingredient)
+    if fitted.size is None or fitted.need is None or fitted.need.base <= 0:
+        return None
+    if fitted.by_weight and fitted.size.dimension not in (WEIGHT, VOLUME):
+        return None
+    sent = quantity * fitted.size.base
+    return need.dimension, max(0.0, need.base * (sent / fitted.need.base - 1))
+
+
+async def _staple(session: AsyncSession, key: str) -> PantryItem | None:
+    identity = await Identity.of(session)
+    for staple in await session.scalars(select(PantryItem)):
+        if identity.key(staple.name) == key:
+            return staple
+    return None
+
+
+async def _put_back_in_stock(session: AsyncSession, row: CartSentLine, item: GroceryItem | None):
+    staple = (
+        await session.get(PantryItem, item.pantry_item_id)
+        if item is not None and item.pantry_item_id is not None
+        else None
+    )
+    if staple is not None and not staple.in_stock:
+        staple.in_stock = True
+        row.restocked = True
+
+
+async def _take_out_of_stock(session: AsyncSession, row: CartSentLine) -> None:
+    """Undo what the line did to its staple, unless that is no longer true.
+
+    The staple's own fact is all there is to read, so the rule is about what
+    it can still tell. It is taken out of stock again only while it is in
+    stock: out of stock it has been told so since, by the owner, and that
+    stands. And only while no other line that arrived vouches for it, since
+    another send of the same staple is a second reason it is in stock. What
+    cannot be told apart is the owner marking it out and then in again, which
+    is then taken for the send's doing.
+    """
+    if not row.restocked:
+        return
+    staple = await _staple(session, row.key)
+    if staple is None or not staple.in_stock:
+        return
+    vouched = await session.scalar(
+        select(CartSentLine.id)
+        .where(
+            CartSentLine.key == row.key,
+            CartSentLine.id != row.id,
+            CartSentLine.received.is_(True),
+        )
+        .limit(1)
+    )
+    if vouched is None:
+        staple.in_stock = False
+
+
+async def begin_send(
     session: AsyncSession,
     grocery_list: GroceryList,
-    lines: list[CartLine],
+    planned: "Planned",
+    send_id: str,
     modality: str,
-    resend: list[str] | None = None,
+    resend: list[str],
+    result: CartResult,
 ) -> CartSend:
-    """Remember what just went, and for which meals, so the next list can
-    leave it out (ADR 15).
+    """Remember what is about to go, and for which meals, before Kroger is
+    asked, so that whatever happens next the lines are held back (ADR 15).
 
-    One send, with a line per product and a use per meal it was for. A staple
+    One send, with a line per product and a use per meal it was for, and the
+    spare its packages leave. It is `pending` until Kroger answers. A staple
     that was out of stock is back in stock once it is sent, and its line says
-    so: taking the line back can then take that back too.
+    so: taking the line back can then take that back too. Committed, so no
+    write transaction is open while Kroger is asked.
     """
     by_key = {line.key: line for line in [*grocery_list.items, *grocery_list.pantry_restock]}
-    again = set(resend or [])
+    again = set(resend)
     send = CartSend(
-        id=str(uuid.uuid4()),
+        id=send_id,
         start=grocery_list.start,
         end=grocery_list.end,
         modality=modality,
-        state="sent",
+        state="pending",
         sent_at=utcnow(),
     )
-    for line in lines:
+    for ordered in planned.ordered:
+        line = ordered.line
         item = by_key.get(line.key)
+        spare = spare_of(ordered, line.quantity)
         row = CartSentLine(
             key=line.key,
             upc=line.upc,
             description=line.description,
             quantity=line.quantity,
+            spare_dimension=spare[0] if spare else None,
+            spare_base=spare[1] if spare else None,
             uses=_sent_uses(item, line.key in again) if item is not None else [],
         )
-        staple = (
-            await session.get(PantryItem, item.pantry_item_id)
-            if item is not None and item.pantry_item_id is not None
-            else None
-        )
-        if staple is not None and not staple.in_stock:
-            staple.in_stock = True
-            row.restocked = True
+        await _put_back_in_stock(session, row, item)
         send.lines.append(row)
+    send.result = result.model_copy(update={"sent_at": send.sent_at}).model_dump_json()
     session.add(send)
     await session.commit()
     return send
+
+
+async def take_back(session: AsyncSession, send: CartSend) -> None:
+    """Forget a send, and what it did to its staples."""
+    for row in send.lines:
+        row.received = False
+    await session.flush()
+    for row in send.lines:
+        await _take_out_of_stock(session, row)
+    await session.delete(send)
+    await session.commit()
+
+
+def _stored(send: CartSend) -> CartResult:
+    """The answer a send was given, again."""
+    if send.result:
+        result = CartResult.model_validate_json(send.result)
+    else:
+        result = CartResult(outcome="sent", send_id=send.id, added=len(send.lines))
+    if send.state == "pending":
+        return result.model_copy(update={"outcome": "uncertain"})
+    return result
+
+
+async def submit(session: AsyncSession, request: CartRequest) -> CartResult:
+    """Send the list for a range of days, once.
+
+    Under the lock throughout: the list is planned against whatever an
+    earlier send recorded, the send is stored `pending` and committed, and
+    only then is Kroger asked. A failure Kroger definitely did not act on
+    deletes the send again and is raised. One that may have landed - and
+    anything unexpected, a dropped request included - leaves it pending, its
+    lines held back and the shopper asked, because the cart cannot be read to
+    find out and ordering twice cannot be undone.
+    """
+    send_id = str(request.send_id)
+    async with send_lock():
+        found = await session.get(CartSend, send_id, populate_existing=True)
+        if found is not None:
+            return _stored(found)
+        # Ahead of the planning: it costs Kroger calls a disconnected app
+        # cannot use, and nothing is stored for a send that cannot be made.
+        if await settings_service.cart_connection(session) is None:
+            raise NotConnected("No Kroger account is connected")
+
+        grocery_list = await build_grocery_list(session, request.start, request.end)
+        planned = await plan_send(
+            session, grocery_list, request.quantities, request.resend, request.skip
+        )
+        plan = planned.plan
+        if not plan.lines:
+            # Nothing is stored. A send of nothing would hold back no meal
+            # and be asked about for no reason.
+            return CartResult(
+                outcome="nothing", send_id=send_id, added=0, left_out=plan.left_out, sent=plan.sent
+            )
+
+        result = CartResult(
+            outcome="sent",
+            send_id=send_id,
+            added=len(plan.lines),
+            left_out=plan.left_out,
+            sent=plan.sent,
+        )
+        stored = await begin_send(
+            session, grocery_list, planned, send_id, request.modality, request.resend, result
+        )
+        try:
+            await send(session, plan.lines, request.modality)
+        except KrogerUncertain as exc:
+            log.warning("Kroger did not answer the send %s: %s", send_id, exc)
+            await settings_service.record_cart_send(session)
+            return result.model_copy(update={"outcome": "uncertain", "sent_at": stored.sent_at})
+        except KrogerError:
+            await take_back(session, stored)
+            raise
+        stored.state = "sent"
+        await session.commit()
+        await settings_service.record_cart_send(session)
+        return result.model_copy(update={"sent_at": stored.sent_at})
+
+
+async def resolve(session: AsyncSession, send_id: str, arrived: bool) -> str | None:
+    """The shopper's word on whether an uncertain send arrived.
+
+    Yes makes it `sent`. No takes it back: its lines are to buy again and a
+    staple it restocked is out of stock again. None when there is no such send.
+    """
+    async with send_lock():
+        found = await session.get(CartSend, send_id, populate_existing=True)
+        if found is None:
+            return None
+        if arrived:
+            found.state = "sent"
+            await session.commit()
+            return "sent"
+        await take_back(session, found)
+        return "removed"
+
+
+async def set_received(session: AsyncSession, ids: list[int], received: bool) -> int:
+    """Say that lines did, or did not, arrive; a line that restocked a staple
+    moves the staple with it."""
+    async with send_lock():
+        rows = list(
+            await session.scalars(
+                select(CartSentLine).where(CartSentLine.id.in_(ids)).execution_options(
+                    populate_existing=True
+                )
+            )
+        )
+        for row in rows:
+            row.received = received
+        await session.flush()
+        for row in rows:
+            if not received:
+                await _take_out_of_stock(session, row)
+            elif row.restocked:
+                staple = await _staple(session, row.key)
+                if staple is not None and not staple.in_stock:
+                    staple.in_stock = True
+        await session.commit()
+        return len(rows)
+
+
+@dataclass(frozen=True)
+class Planned:
+    """A plan, and what became of each line that is to go: the product it was
+    worked out against is what the spare is worked out from."""
+
+    plan: CartPlan
+    ordered: list["Ordered"]
 
 
 async def plan(
@@ -330,6 +576,17 @@ async def plan(
     quantities: dict[str, int] | None = None,
     resend: list[str] | None = None,
 ) -> CartPlan:
+    """Exactly what sending this list would order. See `plan_send`."""
+    return (await plan_send(session, grocery_list, quantities, resend)).plan
+
+
+async def plan_send(
+    session: AsyncSession,
+    grocery_list: GroceryList,
+    quantities: dict[str, int] | None = None,
+    resend: list[str] | None = None,
+    skip: list[str] | None = None,
+) -> Planned:
     """Exactly what sending this list would order.
 
     Shown before anything is sent, because nothing can be taken back out
@@ -369,15 +626,19 @@ async def plan(
         for line in _held_lines(grocery_list)
         if line.sent is not None and line.key not in again
     ]
-    lines = _sendable(grocery_list, again)
+    left = set(skip or [])
+    lines = [line for line in _sendable(grocery_list, again) if line.key not in left]
     if store is None or not lines:
-        return CartPlan(
-            lines=[],
-            left_out=[
-                LeftOut(key=line.key, name=line.name, amounts=line.amounts, problem="no_match")
-                for line in lines
-            ],
-            sent=sent,
+        return Planned(
+            CartPlan(
+                lines=[],
+                left_out=[
+                    LeftOut(key=line.key, name=line.name, amounts=line.amounts, problem="no_match")
+                    for line in lines
+                ],
+                sent=sent,
+            ),
+            [],
         )
 
     ingredients = await pricing.ingredients_of(session, {line.key for line in lines})
@@ -387,8 +648,11 @@ async def plan(
         store.location_id,
         quantities or {},
     )
-    sending = [o.line for o in ordered if o.line is not None]
-    return CartPlan(lines=sending, left_out=left_out(ordered), sent=sent)
+    going = [o for o in ordered if o.line is not None]
+    return Planned(
+        CartPlan(lines=[o.line for o in going], left_out=left_out(ordered), sent=sent),
+        going,
+    )
 
 
 @dataclass(frozen=True)
@@ -425,6 +689,17 @@ class Ordered:
     problem: CartProblem | None
 
 
+def unavailable(product: Product) -> list[Modality]:
+    """The ways of collecting a product Kroger says this store does not offer.
+    Silence is not a no."""
+    gone: list[Modality] = []
+    if product.pickup is False:
+        gone.append("PICKUP")
+    if product.delivery is False:
+        gone.append("DELIVERY")
+    return gone
+
+
 def left_out(ordered: list[Ordered]) -> list[LeftOut]:
     """The things that will not go, in the order they were asked for."""
     return [
@@ -447,7 +722,7 @@ def _wanted(line: GroceryItem, ingredient: Weights, whole: bool = False) -> Want
         name=line.name,
         need=pricing.needed(line, ingredient) if whole else pricing.to_cover(line, ingredient),
         ingredient=ingredient,
-        measured=any(use.quantity for use in line.uses),
+        measured=pricing.measured(line, whole=whole),
         amounts=tuple(line.amounts),
         issue=line.issue,
     )
@@ -501,6 +776,7 @@ async def _order(
             amounts=list(item.amounts),
             issue="unsized" if unsized else item.issue,
             image=product.image,
+            unavailable=unavailable(product),
         )
         ordered.append(Ordered(item, choice, line, None))
     return ordered
@@ -559,6 +835,7 @@ def paste_plan(ordered: list[Ordered], read: ShoppingText) -> PastePlan:
                 hand_picked=o.choice.hand_picked if o.choice else False,
                 problem=o.problem,
                 issue=o.line.issue if o.line else None,
+                unavailable=unavailable(product) if product else [],
             )
         )
     return PastePlan(lines=lines, ticked=read.ticked)
@@ -583,6 +860,10 @@ async def send(session: AsyncSession, lines: list[CartLine], modality: str) -> N
     }
 
     token = await _token(session)
+    # Nothing of the session's may be open while Kroger is asked, which can
+    # take as long as the timeout: a transaction held that long locks the
+    # database against every other request.
+    await session.commit()
     try:
         await put(CART_ADD_PATH, payload, token)
     except KrogerUnauthorized:
@@ -591,6 +872,7 @@ async def send(session: AsyncSession, lines: list[CartLine], modality: str) -> N
         # should recover rather than report it.
         log.info("Kroger refused the cart token before its stated expiry, renewing")
         token = await _token(session, stale=token)
+        await session.commit()
         try:
             await put(CART_ADD_PATH, payload, token)
         except KrogerUnauthorized as exc:

@@ -6,15 +6,20 @@ must not say: another cut of meat is not "the same, cheaper", a few cents is
 not worth a flag, and a size it cannot relate to the amount is not compared.
 """
 
+import uuid
 from datetime import date
 
 import httpx
 import pytest
+from sqlalchemy import select
 
 from app import config
 from app.db import session_factory
 from app.models import (
     AppSettings,
+    CartSend,
+    CartSentLine,
+    CartSentUse,
     GroceryMarkRow,
     Ingredient,
     IngredientProductMatch,
@@ -179,6 +184,35 @@ async def test_the_same_thing_for_less_is_offered(client, fake):
             "saves": 4.0,
         }
     ]
+
+
+async def test_a_saving_is_quoted_on_what_is_left_to_buy_not_what_was_sent(client, fake):
+    """Two pounds planned and one already sent: the saving is on the last pound."""
+    await seed([("chicken breast", 2, "lb")], picks={"chicken-breast": "b1"})
+    async with session_factory() as session:
+        meal = await session.scalar(select(MealPlanEntry.id))
+        recipe = await session.scalar(select(MealPlanEntry.recipe_id))
+        session.add(
+            CartSend(
+                id=str(uuid.uuid4()), start=DAY, end=DAY, modality="PICKUP", state="sent",
+                lines=[
+                    CartSentLine(
+                        key="chicken-breast", upc="x", description="Chicken", quantity=1,
+                        uses=[
+                            CartSentUse(
+                                meal_key=f"e{meal}", plan_date=DAY, recipe_id=recipe,
+                                unit="lb", quantity=1,
+                            )
+                        ],
+                    )
+                ],
+            )
+        )
+        await session.commit()
+
+    found = await cheaper(client)
+
+    assert [(o["product"]["estimated"], o["saves"]) for o in found] == [(4.99, 2.0)]
 
 
 async def test_another_cut_is_never_the_same_thing(client, fake):

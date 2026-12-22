@@ -13,6 +13,7 @@ party, which is the one place this app takes instructions from outside, so the
 state check is tested as the security control it is rather than as plumbing.
 """
 
+import asyncio
 import time
 import uuid
 from datetime import date
@@ -35,8 +36,12 @@ from app.models import (
     PantryItem,
     Recipe,
 )
-from app.services.kroger import cart
+from app.schemas import CartRequest
+from app.services import weights
+from app.services.amount import COUNT, WEIGHT, Measure
+from app.services.kroger import cart, pricing
 from app.services.kroger import client as kroger
+from app.services.kroger.products import Product
 
 LOCATION = "01400765"
 DAY = date(2026, 8, 17)
@@ -54,10 +59,13 @@ def catalog_entry(
     sold_by: str = "UNIT",
     categories: list[str] | None = None,
     stock: str | None = None,
+    fulfillment: dict | None = None,
 ):
     item: dict = {"size": size, "soldBy": sold_by, "price": {"regular": 2.59}}
     if stock is not None:
         item["inventory"] = {"stockLevel": stock}
+    if fulfillment is not None:
+        item["fulfillment"] = fulfillment
     return {
         "productId": product_id,
         "upc": f"00011110{product_id}",
@@ -101,6 +109,9 @@ CATALOG = {
     "avocado": catalog_entry("0007", "Fresh Hass Avocado", size="1 each", categories=["Produce"]),
     # Matched, priced, and not on the shelf today.
     "butter": catalog_entry("0008", "Kroger® Butter", stock="TEMPORARILY_OUT_OF_STOCK"),
+    # Kroger says this one is not collected at this store, and says nothing
+    # of delivery.
+    "pasta": catalog_entry("0010", "Kroger® Pasta", size="1 lb", fulfillment={"curbside": False}),
     "saffron": None,
     # Not food, and on every shopping list.
     "paper towel": catalog_entry(
@@ -128,6 +139,17 @@ class FakeKroger:
         self.reject_grant = False
         self.issued = 0
         self.granted = 0
+        # How a cart write is made to misbehave: an error to raise instead of
+        # answering, a time to take, an event to wait on, and how many are in
+        # flight at once.
+        self.put_error: Exception | None = None
+        self.put_errors: list[Exception | None] = []
+        self.put_delay = 0.0
+        self.put_gate: asyncio.Event | None = None
+        self.put_entered = asyncio.Event()
+        self.put_status: int | None = None
+        self.active = 0
+        self.most_active = 0
 
     def token(self, form: dict) -> httpx.Response:
         request = httpx.Request("POST", kroger.API_BASE + kroger.TOKEN_PATH)
@@ -154,13 +176,28 @@ class FakeKroger:
         entry = CATALOG.get(params.get("filter.term", ""))
         return httpx.Response(200, json={"data": [entry] if entry else []}, request=request)
 
-    def cart_add(self, payload: dict, headers: dict) -> httpx.Response:
+    async def cart_add(self, payload: dict, headers: dict) -> httpx.Response:
         request = httpx.Request("PUT", kroger.API_BASE + cart.CART_ADD_PATH)
         token = (headers or {}).get("Authorization", "").removeprefix("Bearer ")
-        if token in self.reject_access:
-            return httpx.Response(401, json={"errors": {}}, request=request)
-        self.carts.append(payload)
-        return httpx.Response(204, request=request)
+        self.active += 1
+        self.most_active = max(self.most_active, self.active)
+        try:
+            self.put_entered.set()
+            if self.put_gate is not None:
+                await self.put_gate.wait()
+            if self.put_delay:
+                await asyncio.sleep(self.put_delay)
+            if token in self.reject_access:
+                return httpx.Response(401, json={"errors": {}}, request=request)
+            error = self.put_errors.pop(0) if self.put_errors else self.put_error
+            if error is not None:
+                raise error
+            if self.put_status is not None:
+                return httpx.Response(self.put_status, json={}, request=request)
+            self.carts.append(payload)
+            return httpx.Response(204, request=request)
+        finally:
+            self.active -= 1
 
 
 @pytest.fixture
@@ -182,7 +219,7 @@ def fake(monkeypatch):
     async def fake_put(self, path, json=None, headers=None, **kwargs):
         if not str(self.base_url).startswith(kroger.API_BASE):
             return await _real_put(self, path, json=json, headers=headers, **kwargs)
-        return stub.cart_add(json or {}, headers or {})
+        return await stub.cart_add(json or {}, headers or {})
 
     monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
     monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
@@ -225,6 +262,7 @@ async def seed(
 
 
 async def send(client, **body) -> httpx.Response:
+    body = {"send_id": str(uuid.uuid4()), **body}
     return await client.post(
         "/api/cart/add", json={"start": str(DAY), "end": str(DAY), **body}
     )
@@ -246,7 +284,7 @@ async def test_the_feature_is_off_without_a_redirect_uri(client, fake, monkeypat
         "connected": False,
         "connected_at": None,
         "last_sent_at": None,
-        "list_sent_at": None,
+        "uncertain": [],
         "redirect_uri": "",
     }
     assert (await client.get("/api/cart/sign-in")).status_code == 503
@@ -558,6 +596,7 @@ async def test_the_preview_says_what_would_be_sent_without_sending_it(client, fa
             # The package's front, small, so the review can be checked at a
             # glance as well as read.
             "image": FLOUR_PICTURE,
+            "unavailable": [],
         }
     ]
 
@@ -572,6 +611,7 @@ async def test_the_client_cannot_choose_what_goes_in_the_cart(client, fake):
             "start": str(DAY),
             "end": str(DAY),
             "items": [{"upc": "000000000000", "quantity": 99}],
+            "send_id": str(uuid.uuid4()),
         },
     )
 
@@ -596,7 +636,8 @@ async def test_an_end_before_the_start_is_refused(client, fake):
     """A malformed request stays malformed whether or not an account is
     connected, so this is not allowed to sit behind that check."""
     resp = await client.post(
-        "/api/cart/add", json={"start": str(DAY), "end": "2026-08-01"}
+        "/api/cart/add",
+        json={"start": str(DAY), "end": "2026-08-01", "send_id": str(uuid.uuid4())},
     )
 
     assert resp.status_code == 422
@@ -615,34 +656,6 @@ async def test_sending_twice_is_recorded_so_it_can_be_warned_about(client, fake)
     await send(client)
 
     assert (await client.get("/api/cart/status")).json()["last_sent_at"] is not None
-
-
-async def list_sent_at(client) -> str | None:
-    return (await client.get("/api/cart/status")).json()["list_sent_at"]
-
-
-async def test_status_says_when_the_grocery_list_was_last_sent(client, fake):
-    """Apart from `last_sent_at`, which any send stamps."""
-    await seed(["flour", "sugar"])
-    assert await list_sent_at(client) is None
-
-    await send(client)
-    first = await list_sent_at(client)
-    assert first is not None
-
-    # The latest line's, when they went at different times.
-    await send(client, resend=["sugar"])
-    second = await list_sent_at(client)
-    assert second is not None and second > first
-
-
-async def test_a_disconnected_account_has_no_list_sent(client, fake):
-    await seed(["flour"])
-    await send(client)
-
-    await client.delete("/api/cart/connection")
-
-    assert await list_sent_at(client) is None
 
 
 async def test_a_refused_token_is_renewed_and_the_send_retried(client, fake):
@@ -998,7 +1011,8 @@ async def test_a_pasted_send_does_not_hold_back_the_grocery_list(client, fake):
 
     assert [line["name"] for line in preview["lines"]] == ["egg"]
     assert preview["sent"] == []
-    assert await list_sent_at(client) is None
+    async with session_factory() as session:
+        assert (await session.scalars(select(CartSend))).all() == []
 
 
 async def test_the_page_cannot_put_anything_in_the_cart_the_text_did_not_ask_for(
@@ -1047,3 +1061,754 @@ async def test_a_paste_longer_than_any_list_is_refused(client, fake):
     resp = await preview_paste(client, "flour\n" * 5_000)
 
     assert resp.status_code == 422
+
+
+# ------------------------------------------------- one send, once (ADR 15) ---
+
+LB = 453.59237
+
+
+async def stored_sends() -> list[CartSend]:
+    async with session_factory() as session:
+        return list((await session.scalars(select(CartSend))).all())
+
+
+async def staple(name="Flour", in_stock=True) -> None:
+    async with session_factory() as session:
+        session.add(PantryItem(name=name, in_stock=in_stock))
+        await session.commit()
+
+
+async def staple_in_stock(name="Flour") -> bool:
+    async with session_factory() as session:
+        return await session.scalar(select(PantryItem.in_stock).where(PantryItem.name == name))
+
+
+async def the_list(client, key="flour") -> dict:
+    params = {"start": str(DAY), "end": str(DAY)}
+    data = (await client.get("/api/grocery-list", params=params)).json()
+    return next(
+        i for i in [*data["items"], *data["in_pantry"], *data["pantry_restock"]] if i["key"] == key
+    )
+
+
+async def test_a_send_needs_an_id_made_for_it(client, fake):
+    await seed(["flour"])
+
+    resp = await client.post("/api/cart/add", json={"start": str(DAY), "end": str(DAY)})
+
+    assert resp.status_code == 422
+    assert fake.carts == []
+
+
+async def test_a_send_answers_with_what_became_of_it(client, fake):
+    await seed(["flour"])
+    send_id = str(uuid.uuid4())
+
+    body = (await send(client, send_id=send_id)).json()
+
+    assert body["outcome"] == "sent"
+    assert body["send_id"] == send_id
+    assert (body["added"], body["left_out"], body["sent"]) == (1, [], [])
+    assert body["sent_at"] is not None
+    (stored,) = await stored_sends()
+    assert (stored.id, stored.state) == (send_id, "sent")
+
+
+async def test_asking_again_with_the_same_id_gives_the_first_answer_and_sends_nothing(
+    client, fake
+):
+    await seed(["flour"])
+    send_id = str(uuid.uuid4())
+    first = (await send(client, send_id=send_id)).json()
+
+    again = (await send(client, send_id=send_id)).json()
+
+    assert again == first
+    assert len(fake.carts) == 1
+    assert len(await stored_sends()) == 1
+
+
+async def test_a_second_send_names_the_lines_the_first_already_sent(client, fake):
+    await seed(["flour"])
+    await send(client)
+    before = len(fake.carts)
+
+    body = (await send(client)).json()
+
+    assert body["outcome"] == "nothing"
+    assert (body["added"], body["sent_at"]) == (0, None)
+    assert [(line["key"], line["description"], line["quantity"]) for line in body["sent"]] == [
+        ("flour", "Kroger® All Purpose Flour", 1)
+    ]
+    assert len(fake.carts) == before
+    # Nothing went, so nothing was stored.
+    assert len(await stored_sends()) == 1
+
+
+async def test_a_send_of_nothing_stores_nothing(client, fake):
+    await seed(["saffron"])
+
+    body = (await send(client)).json()
+
+    assert body["outcome"] == "nothing"
+    assert body["send_id"] is not None
+    assert body["left_out"][0]["key"] == "saffron"
+    assert await stored_sends() == []
+
+
+async def test_no_connection_stores_no_send(client, fake):
+    await seed(["flour"], connected=False)
+
+    assert (await send(client)).status_code == 409
+
+    assert await stored_sends() == []
+
+
+async def test_a_grant_found_dead_while_sending_stores_no_send(client, fake):
+    await seed(["flour"])
+    fake.reject_grant = True
+
+    assert (await send(client)).status_code == 409
+
+    assert await stored_sends() == []
+
+
+async def test_lines_the_shopper_leaves_out_are_not_sent_and_stay_to_buy(client, fake):
+    await seed(["flour", "sugar"])
+
+    body = (await send(client, skip=["sugar"])).json()
+
+    assert body["added"] == 1
+    assert [i["upc"] for i in fake.carts[0]["items"]] == ["000111100001"]
+    assert (await the_list(client, "sugar"))["status"] == "to_buy"
+    assert (await the_list(client, "flour"))["status"] == "sent"
+    async with session_factory() as session:
+        assert (await session.scalars(select(CartSentLine.key))).all() == ["flour"]
+
+
+# ----------------------------------------------------- Kroger not answering ---
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.ReadTimeout("slow"),
+        httpx.WriteTimeout("slow"),
+        httpx.ReadError("dropped"),
+        httpx.RemoteProtocolError("hung up"),
+    ],
+)
+async def test_a_write_that_may_have_landed_is_an_uncertain_send(client, fake, error):
+    await seed(["flour"])
+    fake.put_error = error
+    send_id = str(uuid.uuid4())
+
+    resp = await send(client, send_id=send_id)
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert (body["outcome"], body["send_id"], body["added"]) == ("uncertain", send_id, 1)
+    (stored,) = await stored_sends()
+    assert (stored.id, stored.state) == (send_id, "pending")
+
+
+@pytest.mark.parametrize("status", [500, 502, 503])
+async def test_a_server_error_is_an_uncertain_send(client, fake, status):
+    await seed(["flour"])
+    fake.put_status = status
+
+    resp = await send(client)
+
+    assert resp.json()["outcome"] == "uncertain"
+    assert [s.state for s in await stored_sends()] == ["pending"]
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [httpx.ConnectError("refused"), httpx.ConnectTimeout("no route"), 400, 403, 404],
+)
+async def test_a_write_that_cannot_have_landed_is_a_failure_and_is_forgotten(
+    client, fake, failure
+):
+    await staple(in_stock=False)
+    await seed(["flour"])
+    if isinstance(failure, int):
+        fake.put_status = failure
+    else:
+        fake.put_error = failure
+    send_id = str(uuid.uuid4())
+
+    resp = await send(client, send_id=send_id)
+
+    assert resp.status_code == 502
+    assert await stored_sends() == []
+    # Its restock is undone, and it may be tried again under the same id.
+    assert await staple_in_stock() is False
+    assert (await the_list(client))["status"] == "to_buy"
+    fake.put_error = None
+    fake.put_status = None
+    assert (await send(client, send_id=send_id)).json()["outcome"] == "sent"
+    assert await staple_in_stock() is True
+
+
+async def test_an_uncertain_send_holds_its_lines_and_is_asked_about(client, fake):
+    await seed(["flour", "sugar"])
+    fake.put_error = httpx.ReadTimeout("slow")
+    send_id = str(uuid.uuid4())
+    await send(client, send_id=send_id)
+    fake.put_error = None
+
+    status = (await client.get("/api/cart/status")).json()
+    assert [(u["id"], u["names"]) for u in status["uncertain"]] == [
+        (send_id, ["Kroger® All Purpose Flour", "Kroger® Granulated Sugar"])
+    ]
+    assert status["uncertain"][0]["sent_at"] is not None
+    flour = await the_list(client)
+    assert (flour["status"], flour["sent"]["uncertain"]) == ("sent", True)
+
+    # Neither the same send again nor another one orders a line twice.
+    assert (await send(client, send_id=send_id)).json()["outcome"] == "uncertain"
+    other = (await send(client)).json()
+    assert other["outcome"] == "nothing"
+    assert sorted(line["key"] for line in other["sent"]) == ["flour", "sugar"]
+    assert fake.carts == []
+
+
+async def test_they_did_arrive_makes_the_send_sent(client, fake):
+    await seed(["flour"])
+    fake.put_error = httpx.ReadTimeout("slow")
+    send_id = str(uuid.uuid4())
+    await send(client, send_id=send_id)
+
+    resp = await client.post(f"/api/cart/sends/{send_id}/arrived", json={"arrived": True})
+
+    assert resp.json() == {"id": send_id, "state": "sent"}
+    assert (await client.get("/api/cart/status")).json()["uncertain"] == []
+    flour = await the_list(client)
+    assert (flour["status"], flour["sent"]["uncertain"]) == ("sent", False)
+    fake.put_error = None
+    again = (await send(client, send_id=send_id)).json()
+    assert again["outcome"] == "sent"
+    assert fake.carts == []
+
+
+async def test_they_did_not_arrive_puts_the_lines_back_to_buy_and_undoes_the_restock(
+    client, fake
+):
+    await staple(in_stock=False)
+    await seed(["flour"])
+    fake.put_error = httpx.ReadTimeout("slow")
+    send_id = str(uuid.uuid4())
+    await send(client, send_id=send_id)
+    assert await staple_in_stock() is True
+    fake.put_error = None
+
+    resp = await client.post(f"/api/cart/sends/{send_id}/arrived", json={"arrived": False})
+
+    assert resp.json() == {"id": send_id, "state": "removed"}
+    assert await stored_sends() == []
+    assert await staple_in_stock() is False
+    assert (await the_list(client))["status"] == "to_buy"
+    # Nothing is lost: the line goes in the next send, once.
+    assert (await send(client)).json()["added"] == 1
+    assert len(fake.carts) == 1
+
+
+async def test_an_unknown_send_cannot_be_answered_for(client, fake):
+    resp = await client.post(f"/api/cart/sends/{uuid.uuid4()}/arrived", json={"arrived": True})
+
+    assert resp.status_code == 404
+
+
+async def test_not_arrived_takes_a_staple_that_looks_as_the_send_left_it_out_of_stock(
+    client, fake
+):
+    """In stock is all there is to read, so out and in again by the owner reads
+    as the send's doing. What is told apart is the owner having the last word
+    with "out", which the next test holds."""
+    await staple(in_stock=False)
+    await seed(["flour"])
+    send_id = str(uuid.uuid4())
+    await send(client, send_id=send_id)
+    async with session_factory() as session:
+        pantry = await session.scalar(select(PantryItem))
+        pantry.in_stock = False
+        await session.commit()
+        pantry.in_stock = True
+        await session.commit()
+    assert await staple_in_stock() is True
+
+    await client.post(f"/api/cart/sends/{send_id}/arrived", json={"arrived": False})
+
+    assert await staple_in_stock() is False
+
+
+async def test_not_arrived_does_not_override_an_owner_who_marked_it_out(client, fake):
+    await staple(in_stock=False)
+    await seed(["flour"])
+    send_id = str(uuid.uuid4())
+    await send(client, send_id=send_id)
+    async with session_factory() as session:
+        pantry = await session.scalar(select(PantryItem))
+        pantry.in_stock = False
+        await session.commit()
+
+    await client.post(f"/api/cart/sends/{send_id}/arrived", json={"arrived": False})
+
+    assert await staple_in_stock() is False
+
+
+async def test_not_arrived_leaves_a_staple_another_line_still_vouches_for(client, fake):
+    await staple(in_stock=False)
+    await seed(["flour"])
+    send_id = str(uuid.uuid4())
+    await send(client, send_id=send_id)
+    async with session_factory() as session:
+        session.add(
+            CartSend(
+                id=str(uuid.uuid4()), start=DAY, end=DAY, modality="PICKUP", state="sent",
+                lines=[CartSentLine(key="flour", upc="x", description="Flour", quantity=1)],
+            )
+        )
+        await session.commit()
+
+    await client.post(f"/api/cart/sends/{send_id}/arrived", json={"arrived": False})
+
+    assert await staple_in_stock() is True
+
+
+async def test_not_arrived_leaves_a_staple_the_send_did_not_restock(client, fake):
+    await staple(in_stock=True)
+    send_id = str(uuid.uuid4())
+    async with session_factory() as session:
+        session.add(
+            CartSend(
+                id=send_id, start=DAY, end=DAY, modality="PICKUP", state="pending",
+                lines=[CartSentLine(key="flour", upc="x", description="Flour", quantity=1)],
+            )
+        )
+        await session.commit()
+
+    await client.post(f"/api/cart/sends/{send_id}/arrived", json={"arrived": False})
+
+    assert await staple_in_stock() is True
+
+
+async def test_a_line_can_be_taken_back_and_given_again(client, fake):
+    await staple(in_stock=False)
+    await seed(["flour"])
+    await send(client)
+    ids = (await the_list(client))["sent"]["line_ids"]
+
+    resp = await client.post("/api/cart/lines/received", json={"ids": ids, "received": False})
+
+    assert resp.json() == {"updated": 1}
+    assert (await the_list(client))["status"] == "to_buy"
+    assert await staple_in_stock() is False
+
+    await client.post("/api/cart/lines/received", json={"ids": ids, "received": True})
+
+    assert (await the_list(client))["status"] == "sent"
+    assert await staple_in_stock() is True
+
+
+# ----------------------------------------------------- cancelled, or broken ---
+
+
+async def test_a_request_cancelled_while_kroger_is_asked_leaves_the_send_pending(client, fake):
+    await seed(["flour"])
+    fake.put_gate = asyncio.Event()
+    request = CartRequest(start=DAY, end=DAY, send_id=uuid.uuid4())
+
+    async def run():
+        async with session_factory() as session:
+            return await cart.submit(session, request)
+
+    task = asyncio.create_task(run())
+    await asyncio.wait_for(fake.put_entered.wait(), 5)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    (stored,) = await stored_sends()
+    assert (stored.id, stored.state) == (str(request.send_id), "pending")
+    # Its lines are held back, and the lock was let go.
+    fake.put_gate = None
+    assert (await send(client)).json()["outcome"] == "nothing"
+    assert fake.carts == []
+
+
+async def test_no_write_transaction_is_open_while_kroger_is_asked(client, fake):
+    """A send that waits ten seconds on Kroger must not lock the database
+    against every other request for as long."""
+    await seed(["flour", "sugar"])
+    fake.put_gate = asyncio.Event()
+    request = CartRequest(start=DAY, end=DAY, send_id=uuid.uuid4())
+
+    async def run():
+        async with session_factory() as session:
+            return await cart.submit(session, request)
+
+    task = asyncio.create_task(run())
+    await asyncio.wait_for(fake.put_entered.wait(), 5)
+
+    mark = {"key": "sugar", "status": "have", "start": str(DAY), "end": str(DAY)}
+    resp = await asyncio.wait_for(client.post("/api/grocery-list/mark", json=mark), 3)
+
+    assert resp.status_code == 204
+    fake.put_gate.set()
+    assert (await task).outcome == "sent"
+
+
+async def test_an_unexpected_failure_while_kroger_is_asked_leaves_the_send_pending(client, fake):
+    await seed(["flour"])
+    fake.put_error = RuntimeError("something nobody planned for")
+
+    with pytest.raises(RuntimeError):
+        await send(client)
+
+    assert [s.state for s in await stored_sends()] == ["pending"]
+    assert (await the_list(client))["status"] == "sent"
+
+
+async def test_a_refused_token_is_a_definite_failure_and_the_retry_is_the_only_one_in_doubt(
+    client, fake
+):
+    await seed(["flour", "sugar"])
+    await send(client, skip=["sugar"])
+    fake.reject_access.add(f"access-{fake.issued}")
+    fake.put_error = httpx.ReadTimeout("slow")
+
+    # The first write was refused, so it did not land; the renewed one did not
+    # answer, so it may have.
+    resp = await send(client)
+
+    assert resp.json()["outcome"] == "uncertain"
+    assert sorted(s.state for s in await stored_sends()) == ["pending", "sent"]
+
+
+async def test_a_token_refused_twice_is_a_definite_failure(client, fake):
+    await seed(["flour"])
+    await send(client)
+    fake.reject_access.update(f"access-{n}" for n in range(1, 50))
+    before = len(await stored_sends())
+
+    resp = await send(client, resend=["flour"])
+
+    assert resp.status_code == 409
+    assert len(await stored_sends()) == before
+
+
+# ------------------------------------------------------------ two at once ---
+
+
+async def test_two_sends_at_once_send_each_line_once(client, fake):
+    await seed(["flour", "sugar"])
+    fake.put_delay = 0.05
+
+    a, b = await asyncio.gather(send(client), send(client))
+
+    assert sorted([a.json()["outcome"], b.json()["outcome"]]) == ["nothing", "sent"]
+    assert len(fake.carts) == 1
+    assert fake.most_active == 1
+    loser = a.json() if a.json()["outcome"] == "nothing" else b.json()
+    assert sorted(line["key"] for line in loser["sent"]) == ["flour", "sugar"]
+
+
+async def test_the_same_send_twice_at_once_asks_kroger_once(client, fake):
+    await seed(["flour"])
+    fake.put_delay = 0.05
+    send_id = str(uuid.uuid4())
+
+    a, b = await asyncio.gather(send(client, send_id=send_id), send(client, send_id=send_id))
+
+    assert a.json() == b.json()
+    assert len(fake.carts) == 1
+
+
+async def test_a_pasted_send_waits_its_turn_behind_a_send(client, fake):
+    await seed(["flour"])
+    fake.put_delay = 0.05
+
+    a, b = await asyncio.gather(send(client), send_paste(client, "eggs"))
+
+    assert (a.status_code, b.status_code) == (200, 200)
+    assert len(fake.carts) == 2
+    assert fake.most_active == 1
+
+
+async def test_a_pasted_send_kroger_does_not_answer_is_uncertain_and_stores_nothing(
+    client, fake
+):
+    await seed([])
+    fake.put_error = httpx.ReadTimeout("slow")
+
+    resp = await send_paste(client, "flour")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert (body["outcome"], body["added"], body["send_id"]) == ("uncertain", 1, None)
+    assert await stored_sends() == []
+    assert (await client.get("/api/cart/status")).json()["uncertain"] == []
+
+
+async def test_a_pasted_send_that_cannot_have_landed_is_a_failure(client, fake):
+    await seed([])
+    fake.put_error = httpx.ConnectError("refused")
+
+    assert (await send_paste(client, "flour")).status_code == 502
+
+
+async def test_a_pasted_send_says_what_it_sent_and_what_it_did_not(client, fake):
+    await seed([])
+
+    body = (await send_paste(client, "flour")).json()
+    assert (body["outcome"], body["sent"]) == ("sent", [])
+    assert (await send_paste(client, "saffron")).json()["outcome"] == "nothing"
+
+
+# ------------------------------------------------------------------ spare ---
+
+
+async def spare_of_flour() -> tuple[str | None, float | None]:
+    async with session_factory() as session:
+        row = (await session.scalars(select(CartSentLine))).one()
+        return row.spare_dimension, row.spare_base
+
+
+async def test_a_send_stores_what_its_packages_leave_over(client, fake):
+    """Twelve pounds against 5 lb bags is three bags: three pounds over."""
+    await seed(["flour"], quantity=12, unit="lb")
+
+    await send(client)
+
+    dimension, base = await spare_of_flour()
+    assert dimension == WEIGHT
+    assert base == pytest.approx(3 * LB, rel=1e-4)
+
+
+async def test_the_shoppers_own_count_decides_the_spare(client, fake):
+    await seed(["flour"], quantity=12, unit="lb")
+
+    await send(client, quantities={"flour": 4})
+
+    assert (await spare_of_flour())[1] == pytest.approx(8 * LB, rel=1e-4)
+
+
+async def test_a_count_lowered_below_the_need_leaves_nothing_over(client, fake):
+    await seed(["flour"], quantity=12, unit="lb")
+
+    await send(client, quantities={"flour": 2})
+
+    assert await spare_of_flour() == (WEIGHT, 0.0)
+
+
+async def test_the_spare_is_in_the_dimension_of_the_need(client, fake):
+    """A cup of flour against a bag weighed in pounds is a volume spare."""
+    await seed(["flour"], quantity=1, unit="cup")
+
+    await send(client)
+
+    dimension, base = await spare_of_flour()
+    assert dimension == "volume"
+    assert base > 0
+
+
+async def test_a_line_sent_again_is_sized_against_its_whole_need(client, fake):
+    await seed(["flour"], quantity=12, unit="lb")
+    await send(client)
+
+    await send(client, resend=["flour"])
+
+    async with session_factory() as session:
+        spares = (await session.scalars(select(CartSentLine.spare_base))).all()
+    assert [round(s / LB, 3) for s in spares] == [3.0, 3.0]
+
+
+async def test_a_line_that_cannot_be_sized_stores_no_spare(client, fake):
+    await seed(["flour"], quantity=6, unit="packet")
+
+    await send(client)
+
+    assert await spare_of_flour() == (None, None)
+
+
+def shelf(size: str, sold_by: str, produce: bool = False) -> Product:
+    return Product(
+        product_id="p", upc="u", description="", brand="", size=size, sold_by=sold_by,
+        regular=1.0, promo=None, aisle="", categories=("Produce",) if produce else (),
+    )
+
+
+def ordered_for(key: str, need: Measure, product: Product) -> cart.Ordered:
+    wanted = cart.Wanted(
+        key=key, name=key, need=need, measured=True, ingredient=weights.by_default(key)
+    )
+    return cart.Ordered(wanted, pricing.Choice(product, False), None, None)
+
+
+def test_a_loose_line_leaves_over_what_a_unit_of_its_size_stands_for():
+    """Two pounds of loose produce for a pound and a half: half a pound over."""
+    ordered = ordered_for(
+        "jalapeno", Measure(WEIGHT, 1.5 * LB), shelf("1 lb", "WEIGHT", produce=True)
+    )
+
+    dimension, base = cart.spare_of(ordered, 2)
+
+    assert dimension == WEIGHT
+    assert base == pytest.approx(0.5 * LB, rel=1e-4)
+
+
+def test_a_line_sold_by_weight_in_a_size_that_is_no_weight_stores_no_spare():
+    """What one unit of the count stands for is not clear, so nothing is kept."""
+    ordered = ordered_for("egg", Measure(COUNT, 2), shelf("1 ct", "WEIGHT"))
+
+    assert cart.spare_of(ordered, 2) is None
+
+
+def test_a_line_with_no_amount_stores_no_spare():
+    assert cart.spare_of(ordered_for("flour", None, shelf("5 lb", "UNIT")), 1) is None
+
+
+# ---------------------------------------------- partly covered, and prices ---
+
+
+async def two_meals(
+    first: tuple[float | None, str | None], second: tuple[float | None, str | None]
+):
+    """Flour for lunch and for dinner, the lunch already sent for in full."""
+    async with session_factory() as session:
+        settings = AppSettings(
+            id=1, kroger_location_id=LOCATION, kroger_location_name="Kroger",
+            kroger_location_address="601 Woodman Dr", kroger_location_chain="KROGER",
+            kroger_refresh_token="refresh-stored",
+        )
+        session.add(settings)
+        entries = []
+        for meal, (quantity, unit) in (("lunch", first), ("dinner", second)):
+            recipe = Recipe(title=f"Bake {meal}", servings=4)
+            recipe.ingredients = [
+                Ingredient(name="flour", quantity=quantity, unit=unit, position=0)
+            ]
+            session.add(recipe)
+            await session.flush()
+            entry = MealPlanEntry(plan_date=DAY, meal=meal, recipe_id=recipe.id)
+            session.add(entry)
+            await session.flush()
+            entries.append((entry.id, recipe.id))
+        (lunch, lunch_recipe), _ = entries
+        session.add(
+            CartSend(
+                id=str(uuid.uuid4()), start=DAY, end=DAY, modality="PICKUP", state="sent",
+                lines=[
+                    CartSentLine(
+                        key="flour", upc="x", description="Flour", quantity=1,
+                        uses=[
+                            CartSentUse(
+                                meal_key=f"e{lunch}", plan_date=DAY, recipe_id=lunch_recipe,
+                                unit=first[1], quantity=first[0],
+                            )
+                        ],
+                    )
+                ],
+            )
+        )
+        await session.commit()
+
+
+async def test_a_partly_covered_line_that_cannot_be_sized_orders_one(client, fake):
+    await two_meals((2, "cup"), (6, "packet"))
+
+    body = (await client.get(f"/api/cart/preview?{RANGE}")).json()
+
+    assert [(line["key"], line["quantity"], line["issue"]) for line in body["lines"]] == [
+        ("flour", 1, "unsized")
+    ]
+
+
+async def test_a_partly_covered_line_with_only_unmeasured_uses_left_orders_one(client, fake):
+    await two_meals((2, "cup"), (None, None))
+
+    body = (await client.get(f"/api/cart/preview?{RANGE}")).json()
+
+    assert [(line["key"], line["quantity"], line["issue"]) for line in body["lines"]] == [
+        # The recipe's own doubt, not an amount that could not be sized.
+        ("flour", 1, "no_amount")
+    ]
+
+
+async def prices(client) -> dict:
+    return (await client.get(f"/api/grocery-list/prices?{RANGE}")).json()
+
+
+async def test_a_partly_covered_line_is_estimated_for_what_is_left(client, fake):
+    """Fourteen eggs with a dozen sent: one more dozen, not two."""
+    await seed(["egg"], quantity=14, unit=None)
+    async with session_factory() as session:
+        meal = await session.scalar(select(MealPlanEntry.id))
+        recipe = await session.scalar(select(MealPlanEntry.recipe_id))
+        session.add(
+            CartSend(
+                id=str(uuid.uuid4()), start=DAY, end=DAY, modality="PICKUP", state="sent",
+                lines=[
+                    CartSentLine(
+                        key="egg", upc="x", description="Eggs", quantity=1,
+                        uses=[
+                            CartSentUse(
+                                meal_key=f"e{meal}", plan_date=DAY, recipe_id=recipe,
+                                unit=None, quantity=12,
+                            )
+                        ],
+                    )
+                ],
+            )
+        )
+        await session.commit()
+
+    body = await prices(client)
+
+    assert body["pricing"]["total"] == 2.59
+    assert body["lines"][0]["price"]["estimated"] == 2.59
+
+
+async def test_sent_and_have_lines_keep_a_price_and_add_nothing_to_the_total(client, fake):
+    await seed(["flour", "sugar", "milk"])
+    await send(client, skip=["sugar", "milk"])
+    async with session_factory() as session:
+        session.add(GroceryMarkRow(key="milk", status="have", start=DAY, end=DAY))
+        await session.commit()
+
+    body = await prices(client)
+
+    by_key = {line["key"]: line for line in body["lines"]}
+    assert all(by_key[k]["price"] is not None for k in ("flour", "sugar", "milk"))
+    assert body["pricing"]["total"] == 2.59
+    assert (body["pricing"]["priced"], body["pricing"]["total_lines"]) == (1, 1)
+
+
+# ------------------------------------------------------ where it is offered ---
+
+
+async def test_a_line_says_which_ways_of_collecting_the_store_is_known_not_to_offer(
+    client, fake
+):
+    await seed(["pasta", "flour"])
+
+    body = (await client.get(f"/api/cart/preview?{RANGE}")).json()
+
+    assert {line["key"]: line["unavailable"] for line in body["lines"]} == {
+        "pasta": ["PICKUP"],
+        "flour": [],
+    }
+    # A warning, not a refusal: the line still goes.
+    resp = await send(client)
+    assert resp.json()["added"] == 2
+
+
+async def test_a_pasted_line_says_which_ways_of_collecting_are_not_offered(client, fake):
+    await seed([])
+
+    body = (await preview_paste(client, "pasta\nflour")).json()
+
+    assert [line["unavailable"] for line in body["lines"]] == [["PICKUP"], []]

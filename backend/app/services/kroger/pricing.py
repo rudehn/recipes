@@ -89,8 +89,11 @@ async def ingredients_of(session: AsyncSession, keys: set[str]) -> dict[str, wei
     return {key: weights.of(key, picks) for key in keys}
 
 
-def measured(line: GroceryItem) -> bool:
-    """Whether the week's meals ask for an amount of the line at all.
+def measured(line: GroceryItem, whole: bool = True) -> bool:
+    """Whether the meals still to cover ask for an amount of the line at all.
+
+    `whole` reads all the line's uses rather than what sends left of them,
+    which is what a line that is not to be bought, or is sent again, stands for.
 
     A line asked for by amount whose amount cannot be related to the package
     is "unsized": the count sent to the cart is then one by default rather
@@ -98,7 +101,8 @@ def measured(line: GroceryItem) -> bool:
     with no amount at all is not this problem - it is the recipe's, and is
     named there.
     """
-    return any(use.quantity for use in line.uses)
+    held = line.uses if whole or line.remaining_uses is None else line.remaining_uses
+    return any(use.quantity for use in held)
 
 
 def to_buy(grocery_list: GroceryList) -> list[GroceryItem]:
@@ -144,7 +148,7 @@ async def choices(
     """
     ingredients = await ingredients_of(session, {line.key for line in lines})
     return await choices_for(
-        session, {line.key: needed(line, ingredients[line.key]) for line in lines}, location_id
+        session, {line.key: to_cover(line, ingredients[line.key]) for line in lines}, location_id
     )
 
 
@@ -225,10 +229,18 @@ async def attach_prices(session: AsyncSession, grocery_list: GroceryList) -> Gro
                 line.issue = "no_match"
             continue
         ingredient = ingredients[line.key]
-        fitted = fit(product, needed(line, ingredient), line.key, ingredient)
+        # A line to buy is priced for what is left of it; one that is sent
+        # or at home keeps the price of its whole need, as a reference.
+        buying = line.status == "to_buy"
+        fitted = fit(
+            product,
+            to_cover(line, ingredient) if buying else needed(line, ingredient),
+            line.key,
+            ingredient,
+        )
         if line.issue is None:
             # The product side of the arithmetic, most serious first.
-            if measured(line) and not fitted.sized:
+            if measured(line, whole=not buying) and not fitted.sized:
                 line.issue = "unsized"
             elif not product.in_stock:
                 line.issue = "out_of_stock"
@@ -237,7 +249,7 @@ async def attach_prices(session: AsyncSession, grocery_list: GroceryList) -> Gro
         cost = fitted.cost(product.price)
         line.price = as_item_price(product)
         line.price.estimated = to_cents(cost)
-        if line.status == "have":
+        if not buying:
             continue
         total += cost
         priced += 1
