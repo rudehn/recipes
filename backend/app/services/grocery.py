@@ -51,7 +51,7 @@ def scale_factor(meal: Scaled) -> float:
 
 
 def _format_amounts(per_unit: dict[str | None, float], unitless_uses: int) -> list[str]:
-    amounts = [amount.written(total, unit) for unit, total in per_unit.items()]
+    amounts = amount.written_all(per_unit)
     if not amounts and unitless_uses:
         amounts.append("as needed")
     return amounts

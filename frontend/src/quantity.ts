@@ -110,7 +110,7 @@ const UNIT_NOUNS = new Set([
 ]);
 
 /** Abbreviations, which are written alike for one and for many, but may have been typed with an "s". */
-const UNIT_ABBREVIATIONS = new Set(["tsp", "tbsp", "lb", "oz", "pt", "qt", "gal", "pkg", "pc", "kg"]);
+const UNIT_ABBREVIATIONS = new Set(["tsp", "tbsp", "tbs", "tbl", "smidgen", "lb", "oz", "pt", "qt", "gal", "pkg", "pc", "kg"]);
 
 const plural = (noun: string) => (/(ch|sh|x)$/.test(noun) ? `${noun}es` : `${noun}s`);
 
@@ -140,7 +140,7 @@ function agreeing(q: number, unit: string): string {
  * a spoon to measure it with, so it is written in a smaller unit instead.
  */
 const SMALLEST = 1 / 8 - SNAP_TOLERANCE;
-const TSP_IN: Record<string, number> = { cup: 48, c: 48, tablespoon: 3, tbsp: 3, teaspoon: 1, tsp: 1 };
+const TSP_IN: Record<string, number> = { cup: 48, c: 48, tablespoon: 3, tbsp: 3, tbs: 3, tbl: 3, teaspoon: 1, tsp: 1 };
 const SMALLER: Record<string, [string, number]> = {
   pound: ["ounce", 16],
   lb: ["oz", 16],
@@ -152,16 +152,17 @@ const SMALLER: Record<string, [string, number]> = {
 };
 const PINCHES = new Set(["pinch", "dash", "smidgen"]);
 
-const isMeasured = (q: number) => !formatAmount(q).includes(".");
+/** Whether a whole number of spoons and a common fraction of one make `q`. */
+const isSpoonful = (q: number) => /^\d*[¼⅓½⅔¾]?$/.test(formatAmount(q));
 
 /** A small volume in the spoons that measure it, or a pinch where none does. */
 function spoons(tsp: number, inWords: boolean): string {
   if (tsp < SMALLEST) return "a pinch";
-  const tbsp = tsp / 3;
-  if (tbsp >= 1 - SNAP_TOLERANCE && isMeasured(tbsp)) {
+  const spoon = isSpoonful(tsp) ? tsp : tsp < 3 / 16 ? 1 / 8 : Math.floor(tsp * 4 + 0.5) / 4;
+  const tbsp = spoon / 3;
+  if (tbsp >= 1 - SNAP_TOLERANCE && isSpoonful(tbsp)) {
     return `${formatAmount(tbsp)} ${agreeing(tbsp, inWords ? "tablespoon" : "tbsp")}`;
   }
-  const spoon = isMeasured(tsp) ? tsp : tsp < 3 / 16 ? 1 / 8 : Math.floor(tsp * 4 + 0.5) / 4;
   return `${formatAmount(spoon)} ${agreeing(spoon, inWords ? "teaspoon" : "tsp")}`;
 }
 
@@ -177,7 +178,8 @@ export function formatQuantity(q: number | null, unit: string | null): string {
   if (q === null) return "";
   if (!unit) return formatAmount(q);
   if (q > 0 && q < SMALLEST) {
-    const small = (singularIn(UNIT_NOUNS, unit) ?? singularIn(UNIT_ABBREVIATIONS, unit) ?? unit).toLowerCase();
+    const plain = unit.replaceAll(".", "").trim().toLowerCase();
+    const small = singularIn(UNIT_NOUNS, plain) ?? singularIn(UNIT_ABBREVIATIONS, plain) ?? plain;
     if (PINCHES.has(small)) return "a pinch";
     if (Object.hasOwn(TSP_IN, small)) return spoons(q * TSP_IN[small], small.endsWith("spoon"));
     if (Object.hasOwn(SMALLER, small)) {

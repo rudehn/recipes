@@ -106,6 +106,11 @@ describe("formatQuantity", () => {
     expect(formatQuantity(0.05, "pound")).toBe("0.8 ounce");
   });
 
+  it("reads the backend's other spellings of a small unit", () => {
+    for (const unit of ["tbs", "tbl", "Tbsp.", "tbsps"]) expect(formatQuantity(0.1, unit)).toBe("¼ tsp");
+    expect(formatQuantity(0.1, "smidgens")).toBe("a pinch");
+  });
+
   it("leaves a unit it does not know as the recipe wrote it", () => {
     expect(formatQuantity(2, "large")).toBe("2 large");
     expect(formatQuantity(1, "handfuls")).toBe("1 handfuls");

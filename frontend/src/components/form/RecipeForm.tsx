@@ -222,7 +222,8 @@ export function RecipeForm({ id, stored }: { id: string | undefined; stored: Rec
       } else if (importedImageUrl && !removeImage) {
         // Best effort: a recipe without its photo is still worth saving.
         await api.imageFromUrl(saved.id, importedImageUrl).catch(() => undefined);
-      } else if (removeImage && existingImage) {
+      } else if (removeImage && saved.image_filename) {
+        // Asked of the server's copy: an upload whose reply was lost still landed.
         await api.deleteImage(saved.id);
       }
       navigate(`/recipes/${saved.id}`);

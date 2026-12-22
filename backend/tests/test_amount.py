@@ -16,6 +16,7 @@ from app.services.amount import (
     is_unit,
     unit,
     written,
+    written_all,
 )
 from app.services.lint import ingredient_issue
 from app.services.recipe_import import parse_ingredient_line
@@ -162,6 +163,21 @@ AMOUNTS = json.loads((Path(__file__).parent / "fixtures" / "amounts.json").read_
 @pytest.mark.parametrize(("total", "canonical", "text"), AMOUNTS)
 def test_an_amount_is_written_as_the_frontend_writes_it(total, canonical, text):
     assert written(total, canonical) == text
+
+
+@pytest.mark.parametrize(
+    ("per_unit", "texts"),
+    [
+        ({"cup": 1 / 24, "tsp": 2}, ["1⅓ tbsp"]),
+        ({"cup": 1 / 24, "tbsp": 1, "tsp": 2}, ["1 tbsp", "4 tsp"]),
+        ({"tbsp": 0.1, "cup": 0.01}, ["¾ tsp"]),
+        ({"pinch": 0.05, "dash": 0.05}, ["a pinch"]),
+        ({"lb": 0.05, "oz": 2}, ["2.8 oz"]),
+        ({"cup": 2, "tbsp": 2, None: 3}, ["2 cups", "2 tbsp", "3"]),
+    ],
+)
+def test_one_ingredients_amounts_never_repeat(per_unit, texts):
+    assert sorted(written_all(per_unit)) == sorted(texts)
 
 
 @pytest.mark.parametrize(

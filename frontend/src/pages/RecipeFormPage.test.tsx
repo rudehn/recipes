@@ -1192,6 +1192,26 @@ describe("RecipeFormPage: reading a pasted recipe", () => {
     expect(backend.requestsTo("POST /api/recipes/:id/image")).toHaveLength(2);
   });
 
+  it("takes off a photo that landed though its reply was lost", async () => {
+    const created = recipe({ id: 42, title: "Soup" });
+    const backend = formBackend({
+      "POST /api/recipes": created,
+      "PUT /api/recipes/:id": { ...created, image_filename: "landed.jpg" },
+      "POST /api/recipes/:id/image": new HttpError(502, "Bad gateway."),
+      "DELETE /api/recipes/:id/image": created,
+      "GET /api/recipes/:id": created,
+    });
+    const { user } = renderApp("/recipes/new");
+    await user.type(screen.getByLabelText("Title"), "Soup");
+    await user.upload(photoInput(), new File(["x"], "soup.jpg", { type: "image/jpeg" }));
+    await user.click(screen.getByRole("button", { name: "Create recipe" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Remove photo" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("heading", { name: "Soup" });
+    expect(backend.requestsTo("DELETE /api/recipes/:id/image")).toHaveLength(1);
+  });
+
   it("drops a linked page's photo when text is read in its place", async () => {
     const created = recipe({ id: 42, title: "Black bean soup" });
     const backend = formBackend({

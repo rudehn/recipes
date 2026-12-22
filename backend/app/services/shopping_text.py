@@ -99,7 +99,7 @@ def _read_line(text: str) -> _Line:
 
 
 def _format_amount(per_unit: dict[str, float]) -> str:
-    return " + ".join(amount.written(total, unit) for unit, total in per_unit.items())
+    return " + ".join(amount.written_all(per_unit))
 
 
 def _items(text: str) -> list[str]:

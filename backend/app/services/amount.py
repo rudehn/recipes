@@ -234,14 +234,49 @@ def written(total: float, canonical: str | None) -> str:
     return f"{format_quantity(total)} {display(canonical, total)}"
 
 
-def _spoons(tsp: float) -> str:
-    """A small volume in the spoons that measure it."""
+def written_all(per_unit: dict[str | None, float]) -> list[str]:
+    """One ingredient's totals as printed, each unit's its own amount.
+
+    Totals too small for their unit are added up in the smaller one before
+    they are written, with any total already in it: 0.04 cup beside 2 tsp is
+    one amount of about 4 tsp, not "2 tsp + 2 tsp".
+    """
+    totals: dict[str | None, float] = {}
+    folded = set()
+    for unit_name, total in per_unit.items():
+        smaller, times = unit_name, 1.0
+        if 0 < total < _SMALLEST and unit_name in ("cup", "tbsp"):
+            smaller, times = "tsp", _TSP_IN[unit_name]
+        elif 0 < total < _SMALLEST and unit_name in _SMALLER:
+            smaller, times = _SMALLER[unit_name]
+        if smaller != unit_name:
+            folded.add(smaller)
+        totals[smaller] = totals.get(smaller, 0) + total * times
+    texts = [
+        # Not in tablespoons where the line has some of its own.
+        _spoons(total, tbsp_too="tbsp" not in totals)
+        if unit_name == "tsp" and "tsp" in folded
+        else written(total, unit_name)
+        for unit_name, total in totals.items()
+    ]
+    # A pinch and a dash are each "a pinch", which is said once.
+    return list(dict.fromkeys(texts))
+
+
+def _is_spoonful(q: float) -> bool:
+    """Whether a whole number of spoons and a common fraction of one make `q`."""
+    text = format_quantity(q)
+    return text.isdecimal() or text[-1] in "¼⅓½⅔¾"
+
+
+def _spoons(tsp: float, *, tbsp_too: bool = True) -> str:
+    """A small volume in the spoons that measure it, or a pinch where none does."""
     if tsp < _SMALLEST:
         return "a pinch"
-    tbsp = tsp / 3
-    if tbsp >= 1 - SNAP_TOLERANCE and "." not in format_quantity(tbsp):
-        return f"{format_quantity(tbsp)} tbsp"
-    if "." in format_quantity(tsp):
+    if not _is_spoonful(tsp):
         # Halves round up, as they do in the frontend.
         tsp = 1 / 8 if tsp < 3 / 16 else math.floor(tsp * 4 + 0.5) / 4
+    tbsp = tsp / 3
+    if tbsp_too and tbsp >= 1 - SNAP_TOLERANCE and _is_spoonful(tbsp):
+        return f"{format_quantity(tbsp)} tbsp"
     return f"{format_quantity(tsp)} tsp"
