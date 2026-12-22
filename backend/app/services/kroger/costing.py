@@ -266,7 +266,7 @@ async def recipe_uses(
             key = identity.key(ing.name)
             product = found[key]
             price = product.price
-            share = 1.0 if line.whole else line.cost / price
+            share = 1.0 if line.whole or not price else line.cost / price
             uses.append(Use(key, share, price, product.regular, product.sold_by == "WEIGHT"))
         result[recipe.id] = RecipeUses(tuple(uses), priced, len(recipe.ingredients))
     return result

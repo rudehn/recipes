@@ -144,16 +144,16 @@ async def _sent_lines(
     high: date,
     start: date,
     end: date,
-) -> tuple[dict[str, list[coverage.SentLine]], set[str]]:
+) -> tuple[dict[str, list[coverage.SentLine]], set[str], tuple[date, date] | None]:
     """The received sent lines of these ingredients that can cover the list,
-    by key, and the one-off meals that moved out of sight.
+    by key, the meal keys their uses name, and the days those uses reach.
 
-    A line is wanted for the meals it names that fall on `low` to `high` or
-    are on the plan there; the lines that name no meal at all, from before
-    sends knew theirs, are those whose send shares a day with the list. A
-    sent use for a one-off meal that is not on the plan there but still
-    exists has moved further than the window, so it is that meal's and
-    nobody else's: its key comes back as `moved`.
+    A line is wanted when any meal it names falls on `low` to `high` or is on
+    the plan there, and then *all* its uses are read, wherever they fall: the
+    spare of its packages is spent over the weeks it was bought for, so the
+    caller reads the plan for those weeks too. The lines that name no meal at
+    all, from before sends knew theirs, are those whose send shares a day with
+    the list.
     """
     base = select(*_SENT).join(CartSend, CartSend.id == CartSentLine.send_id)
     found: dict[int, coverage.SentLine] = {}
@@ -170,16 +170,23 @@ async def _sent_lines(
         .where(
             CartSentLine.key.in_(keys),
             CartSentLine.received.is_(True),
-            CartSentUse.plan_date.between(low, high) | CartSentUse.meal_key.in_(meal_keys),
+            CartSentLine.id.in_(
+                select(CartSentUse.line_id).where(
+                    CartSentUse.plan_date.between(low, high)
+                    | CartSentUse.meal_key.in_(meal_keys)
+                )
+            ),
         )
     )
     seen: set[str] = set()
+    days: list[date] = []
     for row in (await session.execute(named)).all():
         found.setdefault(row.id, _as_sent(row))
         uses[row.id].append(
             coverage.SentUse(row.meal_key, row.plan_date, row.recipe_id, row.unit, row.amount)
         )
         seen.add(row.meal_key)
+        days.append(row.plan_date)
     bare = base.where(
         CartSentLine.key.in_(keys),
         CartSentLine.received.is_(True),
@@ -194,12 +201,18 @@ async def _sent_lines(
     for line_id, line in found.items():
         by_key[line.key].append(replace(line, uses=tuple(uses[line_id])))
 
+    return by_key, seen, (min(days), max(days)) if days else None
+
+
+async def _moved(session: AsyncSession, seen: set[str], meal_keys: set[str]) -> set[str]:
+    """The one-off meals a sent use names that are not on the plan within the
+    window but still exist: they moved further than it, so a sent use for one
+    is that meal's and nobody else's."""
     ids = {int(k[1:]) for k in seen - meal_keys if k[0] == "e" and k[1:].isdigit()}
-    moved: set[str] = set()
-    if ids:
-        existing = await session.scalars(select(MealPlanEntry.id).where(MealPlanEntry.id.in_(ids)))
-        moved = {f"e{i}" for i in existing}
-    return by_key, moved
+    if not ids:
+        return set()
+    existing = await session.scalars(select(MealPlanEntry.id).where(MealPlanEntry.id.in_(ids)))
+    return {f"e{i}" for i in existing}
 
 
 def _sent_info(lines: list[coverage.SentLine]) -> SentInfo | None:
@@ -254,35 +267,38 @@ async def build_grocery_list(
     # several recipes' rows, and one bad row is enough to doubt the total.
     issues: dict[str, LineIssue] = {}
 
-    for meal in around:
-        on_list = start <= meal.plan_date <= end
-        factor = scale_factor(meal)
-        for ing in meal.recipe.ingredients:
-            key = identity.key(ing.name)
-            if not key:
-                continue
-            unit = amount.unit(ing.unit)
-            scaled = ing.quantity * factor if ing.quantity is not None else None
-            use = GroceryRecipeUse(
-                recipe_id=meal.recipe.id,
-                recipe_title=meal.recipe.title,
-                ingredient_id=ing.id,
-                quantity=round(scaled, 2) if scaled is not None else None,
-                unit=unit,
-                plan_date=meal.plan_date,
-                meal_key=meal.cover_key,
-            )
-            around_uses[key].append(use)
-            if not on_list:
-                continue
-            name_variants[key].append(ing.name.strip())
-            if key not in issues and (issue := ing.issue) is not None:
-                issues[key] = issue
-            if scaled is not None:
-                quantities[key][unit] += scaled
-            else:
-                no_quantity_uses[key] += 1
-            uses[key].append(use)
+    def read(meals) -> None:
+        for meal in meals:
+            on_list = start <= meal.plan_date <= end
+            factor = scale_factor(meal)
+            for ing in meal.recipe.ingredients:
+                key = identity.key(ing.name)
+                if not key:
+                    continue
+                unit = amount.unit(ing.unit)
+                scaled = ing.quantity * factor if ing.quantity is not None else None
+                use = GroceryRecipeUse(
+                    recipe_id=meal.recipe.id,
+                    recipe_title=meal.recipe.title,
+                    ingredient_id=ing.id,
+                    quantity=round(scaled, 2) if scaled is not None else None,
+                    unit=unit,
+                    plan_date=meal.plan_date,
+                    meal_key=meal.cover_key,
+                )
+                around_uses[key].append(use)
+                if not on_list:
+                    continue
+                name_variants[key].append(ing.name.strip())
+                if key not in issues and (issue := ing.issue) is not None:
+                    issues[key] = issue
+                if scaled is not None:
+                    quantities[key][unit] += scaled
+                else:
+                    no_quantity_uses[key] += 1
+                uses[key].append(use)
+
+    read(around)
 
     # Out of stock staples are always to buy: what was sent for them is
     # in the pantry's own fact, which sending puts right.
@@ -291,9 +307,29 @@ async def build_grocery_list(
         for key in {*name_variants, *(identity.key(p.name) for p in pantry_items)}
         if (pantry := pantry_by_key.get(key)) is None or pantry.in_stock
     }
-    sent_by_key, moved = await _sent_lines(
+    sent_by_key, seen, reach = await _sent_lines(
         session, sendable, {meal.cover_key for meal in around}, low, high, start, end
     )
+    # The weeks the matched lines were bought for, read in full. A line spends
+    # its spare only in weeks it has a use in, so once every such week is on
+    # the plan the demands on its spare are all in view; a list that left one
+    # out would promise the spare again, and a list for a week and a list for
+    # the range around it would disagree. One round is the bound: a line that
+    # only these extra weeks would match is not chased in turn, as that would
+    # need its own weeks read and so on, and it shares weeks with a matched
+    # line only through sends overlapping in a staggered chain.
+    if reach is not None:
+        wider_low = min(low, reach[0] - timedelta(days=reach[0].weekday()))
+        wider_high = max(high, reach[1] + timedelta(days=6 - reach[1].weekday()))
+        if wider_low < low:
+            more = await planned_meals(session, wider_low, low - timedelta(days=1))
+            around = [*more, *around]
+            read(more)
+        if wider_high > high:
+            more = await planned_meals(session, high + timedelta(days=1), wider_high)
+            around = [*around, *more]
+            read(more)
+    moved = await _moved(session, seen, {meal.cover_key for meal in around})
     wanted = {*around_uses, *sent_by_key}
     picks = await weights.hand_picks(session, wanted)
     ingredients = {key: weights.of(key, picks) for key in wanted}

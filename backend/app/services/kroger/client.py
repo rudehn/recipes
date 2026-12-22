@@ -323,7 +323,8 @@ async def put(path: str, payload: dict[str, Any], token: str) -> None:
     A failure is `KrogerUncertain` when the write may have landed anyway - a
     read or write timeout, a connection that dropped, a 5xx - and a plain
     `KrogerError` when it cannot have: a refused connection, a connect
-    timeout, or Kroger saying no with a 4xx.
+    timeout, or Kroger saying no with a 4xx or anything else that is not a
+    2xx (a redirect included).
     """
     if not enabled():
         raise KrogerDisabled("no Kroger credentials configured")
@@ -343,7 +344,10 @@ async def put(path: str, payload: dict[str, Any], token: str) -> None:
             raise KrogerUnauthorized(f"PUT {path} was refused for its token")
         if resp.is_server_error:
             raise KrogerUncertain(f"PUT {path} answered {resp.status_code}")
-        if resp.is_error:
+        if not resp.is_success:
+            # A 4xx, but also a redirect or anything else that is not a 2xx:
+            # none of it is a write that went through, and none can be
+            # followed here, so it is a definite no rather than a doubt.
             raise KrogerError(f"PUT {path} answered {resp.status_code}")
 
 

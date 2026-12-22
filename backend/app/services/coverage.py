@@ -9,11 +9,15 @@ needed. A planned use is covered when a sent use names its meal, so what was
 sent follows the meal when the meal moves. The rules, for one ingredient:
 
 1. A sent use covers the planned use with its meal key, up to the amount sent
-   in the same unit. An unmeasured sent use covers it whole, and so does a
-   unit the recipe has since changed.
+   in the same unit. An unmeasured sent use covers it whole. A planned unit
+   no sent use has covers only when the recipe's unit changed, which is when
+   some sent unit is no longer planned for the meal; otherwise it is a second
+   row or a merged name, and still to buy.
 2. A sent use whose meal no longer exists covers the nearest uncovered
-   planned use of the same recipe within seven days, once. That is a meal
-   taken off the plan and put back a day later.
+   meal of the same recipe within seven days, once, and is taken off all that
+   meal's rows of the recipe for the ingredient (a recipe may list it twice),
+   any surplus ignored. That is a meal taken off the plan and put back a day
+   later.
 3. What remains is less the spare of the sent lines that have a use in the
    same Monday to Sunday week: the packages bought for a meal usually hold
    more than it needed. Spare is spent on the remaining uses of the week in
@@ -168,12 +172,8 @@ def cover(
         if target is None:
             leftover.append((line, orphan))
             continue
-        key, at = target
-        left = _after_orphan(remaining[key][at], orphan)
-        if left is None:
-            del remaining[key][at]
-        else:
-            remaining[key][at] = left
+        key = target
+        remaining[key] = _after_orphan(remaining[key], orphan)
         covering[key][line.id] = line
         weeks[line.id].add(monday(day_of[key]))
     for line, orphan in leftover:
@@ -243,6 +243,7 @@ def _after_sent(
     """A meal's uses less what was sent for it (rule 1)."""
     if any(use.quantity is None for use in given):
         return []
+    planned_units = {use.unit for use in planned}
     sent_by_unit: dict[str | None, float] = {}
     for use in given:
         sent_by_unit[use.unit] = sent_by_unit.get(use.unit, 0.0) + (use.quantity or 0.0)
@@ -250,10 +251,15 @@ def _after_sent(
     for use in planned:
         if use.quantity is not None:
             measured.setdefault(use.unit, []).append(use)
+    changed = any(unit not in planned_units for unit in sent_by_unit)
     left: list[GroceryRecipeUse] = []
     for unit, group in measured.items():
         if unit not in sent_by_unit:
-            # A unit the recipe has changed since: the meal was sent for.
+            if changed:
+                # The recipe's unit changed since: the meal was sent for.
+                continue
+            # Another row or a merged name nothing was sent for.
+            left.extend(group)
             continue
         short = sum(u.quantity or 0.0 for u in group) - sent_by_unit[unit]
         if short > _EPS:
@@ -265,27 +271,44 @@ def _nearest(
     orphan: SentUse,
     remaining: dict[str, list[GroceryRecipeUse]],
     day_of: dict[str, date],
-) -> tuple[str, int] | None:
-    """The remaining use of the orphan's recipe nearest its day, if one is
-    within a week. The earlier day wins a tie, and so does the earlier use."""
-    best: tuple[int, date, str, int] | None = None
+) -> str | None:
+    """The meal of the orphan's recipe nearest its day that still has a use to
+    cover, if one is within a week. The earlier day wins a tie."""
+    best: tuple[int, date, str] | None = None
     for key, group in remaining.items():
         away = abs((day_of[key] - orphan.plan_date).days)
         if away > REPLAN_DAYS:
             continue
-        for at, use in enumerate(group):
-            if use.recipe_id != orphan.recipe_id:
-                continue
-            found = (away, day_of[key], key, at)
-            if best is None or found < best:
-                best = found
-    return None if best is None else (best[2], best[3])
+        if not any(use.recipe_id == orphan.recipe_id for use in group):
+            continue
+        found = (away, day_of[key], key)
+        if best is None or found < best:
+            best = found
+    return None if best is None else best[2]
 
 
-def _after_orphan(use: GroceryRecipeUse, orphan: SentUse) -> GroceryRecipeUse | None:
-    """A planned use less what a sent use left without a meal covers of it,
-    or None when it covers the use whole."""
-    if orphan.quantity is None or use.quantity is None or orphan.unit != use.unit:
-        return None
-    short = use.quantity - orphan.quantity
-    return _cut(use, short) if short > _EPS else None
+def _after_orphan(
+    group: list[GroceryRecipeUse], orphan: SentUse
+) -> list[GroceryRecipeUse]:
+    """A meal's uses less what a sent use left without a meal covers of them.
+
+    It comes off every row of its recipe in the meal, in order, since the
+    recipe may list the ingredient twice; what is more than they need is
+    ignored. Unmeasured, it covers those rows whole, and so does a row in
+    another unit.
+    """
+    left = orphan.quantity
+    out: list[GroceryRecipeUse] = []
+    for use in group:
+        if use.recipe_id != orphan.recipe_id:
+            out.append(use)
+        elif orphan.quantity is None or use.quantity is None or orphan.unit != use.unit:
+            continue
+        elif left is not None and left > _EPS:
+            short = use.quantity - left
+            left = max(0.0, -short)
+            if short > _EPS:
+                out.append(_cut(use, short))
+        else:
+            out.append(use)
+    return out

@@ -1226,7 +1226,7 @@ async def test_a_server_error_is_an_uncertain_send(client, fake, status):
 
 @pytest.mark.parametrize(
     "failure",
-    [httpx.ConnectError("refused"), httpx.ConnectTimeout("no route"), 400, 403, 404],
+    [httpx.ConnectError("refused"), httpx.ConnectTimeout("no route"), 400, 403, 404, 302, 304],
 )
 async def test_a_write_that_cannot_have_landed_is_a_failure_and_is_forgotten(
     client, fake, failure
@@ -1329,8 +1329,10 @@ async def test_not_arrived_takes_a_staple_that_looks_as_the_send_left_it_out_of_
     with "out", which the next test holds."""
     await staple(in_stock=False)
     await seed(["flour"])
+    fake.put_error = httpx.ReadTimeout("slow")
     send_id = str(uuid.uuid4())
     await send(client, send_id=send_id)
+    fake.put_error = None
     async with session_factory() as session:
         pantry = await session.scalar(select(PantryItem))
         pantry.in_stock = False
@@ -1347,8 +1349,10 @@ async def test_not_arrived_takes_a_staple_that_looks_as_the_send_left_it_out_of_
 async def test_not_arrived_does_not_override_an_owner_who_marked_it_out(client, fake):
     await staple(in_stock=False)
     await seed(["flour"])
+    fake.put_error = httpx.ReadTimeout("slow")
     send_id = str(uuid.uuid4())
     await send(client, send_id=send_id)
+    fake.put_error = None
     async with session_factory() as session:
         pantry = await session.scalar(select(PantryItem))
         pantry.in_stock = False
@@ -1362,8 +1366,10 @@ async def test_not_arrived_does_not_override_an_owner_who_marked_it_out(client, 
 async def test_not_arrived_leaves_a_staple_another_line_still_vouches_for(client, fake):
     await staple(in_stock=False)
     await seed(["flour"])
+    fake.put_error = httpx.ReadTimeout("slow")
     send_id = str(uuid.uuid4())
     await send(client, send_id=send_id)
+    fake.put_error = None
     async with session_factory() as session:
         session.add(
             CartSend(
@@ -1812,3 +1818,92 @@ async def test_a_pasted_line_says_which_ways_of_collecting_are_not_offered(clien
     body = (await preview_paste(client, "pasta\nflour")).json()
 
     assert [line["unavailable"] for line in body["lines"]] == [["PICKUP"], []]
+
+
+async def old_staple_line(key="flour") -> None:
+    """A line some earlier send left, from before the one under test."""
+    async with session_factory() as session:
+        session.add(
+            CartSend(
+                id=str(uuid.uuid4()), start=DAY, end=DAY, modality="PICKUP", state="sent",
+                lines=[CartSentLine(key=key, upc="x", description="Flour", quantity=1)],
+            )
+        )
+        await session.commit()
+
+
+async def test_an_older_send_of_the_staple_does_not_vouch_for_a_newer_one(client, fake):
+    """It was out of stock when the newer line was sent, so the older line
+    proves nothing about the stock after taking the newer one back."""
+    await staple(in_stock=False)
+    await old_staple_line()
+    await seed(["flour"])
+    send_id = str(uuid.uuid4())
+    await send(client, send_id=send_id)
+    assert await staple_in_stock() is True
+
+    (this_send,) = [s for s in await stored_sends() if s.id == send_id]
+    async with session_factory() as session:
+        ids = list(await session.scalars(
+            select(CartSentLine.id).where(CartSentLine.send_id == this_send.id)))
+    await client.post("/api/cart/lines/received", json={"ids": ids, "received": False})
+
+    assert await staple_in_stock() is False
+
+
+async def test_a_stale_answer_changes_nothing_once_the_send_is_settled(client, fake):
+    """One device confirms, another answers late with "no": the send stays."""
+    await seed(["flour"])
+    fake.put_error = httpx.ReadTimeout("slow")
+    send_id = str(uuid.uuid4())
+    await send(client, send_id=send_id)
+    fake.put_error = None
+    await client.post(f"/api/cart/sends/{send_id}/arrived", json={"arrived": True})
+
+    resp = await client.post(f"/api/cart/sends/{send_id}/arrived", json={"arrived": False})
+
+    assert resp.json() == {"id": send_id, "state": "sent"}
+    assert len(await stored_sends()) == 1
+    assert (await the_list(client))["status"] == "sent"
+
+
+async def test_a_send_whose_put_is_in_progress_is_not_asked_about(client, fake):
+    await seed(["flour"])
+    fake.put_gate = asyncio.Event()
+    send_id = str(uuid.uuid4())
+    task = asyncio.create_task(send(client, send_id=send_id))
+    await asyncio.wait_for(fake.put_entered.wait(), 5)
+
+    assert (await client.get("/api/cart/status")).json()["uncertain"] == []
+
+    # An answer meanwhile waits for the PUT, and finds the send settled.
+    answer = asyncio.create_task(
+        client.post(f"/api/cart/sends/{send_id}/arrived", json={"arrived": False})
+    )
+    await asyncio.sleep(0.05)
+    fake.put_gate.set()
+    assert (await task).json()["outcome"] == "sent"
+    assert (await answer).json() == {"id": send_id, "state": "sent"}
+    assert (await the_list(client))["status"] == "sent"
+
+
+async def test_a_partly_covered_line_shows_the_amount_still_needed(client, fake):
+    await two_meals((8, "cup"), (1, "cup"))
+    still = (await the_list(client))["still"]
+    assert still
+
+    body = (await client.get(f"/api/cart/preview?{RANGE}")).json()
+
+    assert body["lines"][0]["amounts"] == still
+
+
+async def test_a_partly_covered_line_left_out_names_what_is_still_needed(
+    client, fake, monkeypatch
+):
+    monkeypatch.setitem(CATALOG, "flour", {**CATALOG["flour"], "upc": ""})
+    await two_meals((8, "cup"), (1, "cup"))
+    still = (await the_list(client))["still"]
+
+    body = (await client.get(f"/api/cart/preview?{RANGE}")).json()
+
+    assert body["left_out"][0]["amounts"] == still

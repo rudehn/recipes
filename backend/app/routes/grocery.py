@@ -78,7 +78,8 @@ async def mark_item(data: GroceryMark, session: AsyncSession = Depends(get_sessi
     "have" is stored against the days it was said for, unless a mark already
     covers all of them. "to_buy" removes every mark that shares a day with
     them, so unmarking from any list that shows a mark clears it, and a line
-    with nothing to say about it has no row.
+    with nothing to say about it has no row. For a staple, "to_buy" puts it
+    out of stock and removes every mark it has, whatever days they are for.
     """
     if data.status == "to_buy":
         await session.execute(
@@ -113,4 +114,11 @@ async def mark_item(data: GroceryMark, session: AsyncSession = Depends(get_sessi
     for pantry in result.scalars().all():
         if identity.key(pantry.name) == data.key:
             pantry.in_stock = data.status != "to_buy"
+            if data.status == "to_buy":
+                # Out of stock is always to buy, so a "have it" for any other
+                # days would keep it off the list it is now on: all of them
+                # go, as when the pantry says it is out (`_forget_mark`).
+                await session.execute(
+                    delete(GroceryMarkRow).where(GroceryMarkRow.key == data.key)
+                )
     await session.commit()

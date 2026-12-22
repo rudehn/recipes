@@ -354,3 +354,44 @@ def test_a_line_with_no_uses_covers_a_key_the_list_has_no_meal_for():
 
     assert covered.remaining == []
     assert covered.lines == [old]
+
+
+# -------------------------------------- a second row, a merged name, a unit ---
+
+
+def test_a_unit_nobody_sent_for_while_the_sent_one_is_still_planned_is_still_to_buy():
+    """Two names merged, or a second row added: nothing was sent for the cups."""
+    covered = ask(
+        [planned(1, quantity=1, unit="lb"), planned(1, quantity=6, unit="cup")],
+        [line(used(1, quantity=1, unit="lb"))],
+    )
+
+    assert left(covered) == [(1, 6)]
+
+
+def test_an_orphan_comes_off_every_row_of_its_recipe_in_the_meal():
+    """The recipe lists the ingredient twice: 2 lb sent covers both 1 lb rows."""
+    covered = ask(
+        [planned(1, meal="e9"), planned(1, meal="e9")],
+        [line(used(1, quantity=2, meal="e8"))],
+    )
+
+    assert left(covered) == []
+
+
+def test_an_orphan_larger_than_the_meal_is_ignored_beyond_it():
+    covered = ask(
+        [planned(1, meal="e9"), planned(1, meal="e9")],
+        [line(used(1, quantity=5, meal="e8"))],
+    )
+
+    assert left(covered) == []
+
+
+def test_an_orphan_smaller_than_the_rows_leaves_the_rest_of_them():
+    covered = ask(
+        [planned(1, meal="e9"), planned(1, meal="e9")],
+        [line(used(1, quantity=1.5, meal="e8"))],
+    )
+
+    assert left(covered) == [(1, 0.5)]

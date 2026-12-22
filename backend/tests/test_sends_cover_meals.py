@@ -486,3 +486,43 @@ async def test_a_line_from_before_sends_knew_their_meals_covers_the_lists_it_sha
 
     assert await status(client, 0, 6) == "sent"
     assert await status(client, 7, 13) == "to_buy"
+
+
+async def test_unmarking_a_staple_forgets_its_marks_on_other_days_too(client):
+    async with session_factory() as session:
+        session.add(PantryItem(name="Chicken", in_stock=True))
+        await session.commit()
+    recipe = await chicken(client)
+    await plan(client, day(1), "dinner", recipe)
+    await plan(client, day(8), "dinner", recipe)
+    for status_, first in (("have", 0), ("have", 7), ("to_buy", 7)):
+        resp = await client.post(
+            "/api/grocery-list/mark",
+            json={"key": "chicken", "status": status_, "start": day(first), "end": day(first + 6)},
+        )
+        assert resp.status_code == 204
+
+    assert await status(client, 0, 6) == "to_buy"
+    assert await status(client, 7, 13) == "to_buy"
+
+
+async def test_spare_is_not_promised_twice_on_a_long_range(client):
+    """One send for three weeks, whose spare week 0 uses up. A list for the
+    last week alone must see that, though week 0 is two weeks away from it."""
+    one = await chicken(client, 1)
+    extra = await chicken(client, 3)
+    meals = [(await plan(client, day(d), "dinner", one))["entry_id"] for d in (1, 8, 15)]
+    for d in (2, 16):
+        await plan(client, day(d), "dinner", extra)
+    await sent(
+        [(f"e{e}", d, one, 1, "lb") for e, d in zip(meals, (1, 8, 15), strict=True)],
+        start=0, end=20, spare_lb=3,
+    )
+
+    whole = await line_of(client, start=day(0), end=day(20))
+    last = await line_of(client, start=day(14), end=day(20))
+    first = await line_of(client, start=day(0), end=day(6))
+
+    assert first["status"] == "sent"
+    assert whole["still"] == ["3 lb"]
+    assert (last["status"], last["still"]) == (whole["status"], whole["still"])

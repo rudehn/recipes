@@ -482,3 +482,26 @@ def test_a_stalk_against_one_count_stays_unsized():
     rhubarb = fit(shelf("1 ct", produce=True), measure_of(2, "stalk"), "rhubarb")
 
     assert rhubarb.sized is False
+
+
+# --------------------------------------------- a price of nothing (Kroger) ---
+
+
+def _raw_product(**price):
+    return {"productId": "1", "upc": "1", "items": [{"price": price}]}
+
+
+def test_a_promo_of_zero_or_less_is_no_promo():
+    from app.services.kroger.products import _product
+
+    for promo in (0, 0.0, -1.5):
+        product = _product(_raw_product(regular=4.0, promo=promo))
+        assert product.promo is None
+        assert product.price == 4.0
+
+
+def test_a_price_of_zero_is_no_price():
+    from app.services.kroger.products import _product
+
+    product = _product(_raw_product(regular=0, promo=0))
+    assert product.price is None

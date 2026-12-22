@@ -330,6 +330,20 @@ async def test_marks_from_before_the_last_send_are_dropped_and_the_rest_get_next
     ]
 
 
+async def test_marks_from_the_first_send_of_the_shopped_week_are_kept(db_url):
+    """A Sunday 20 Dec send and a Tuesday 22 Dec top-up both shop for 21-27."""
+    kept = await migrate_marks(
+        db_url,
+        sends=["2026-12-20 18:30:00.000000", "2026-12-22 10:00:00.000000"],
+        marks={
+            "before": "2026-12-19 12:00:00.000000",
+            "after-sunday": "2026-12-21 08:00:00.000000",
+        },
+    )
+
+    assert kept == [("after-sunday", "2026-12-21", "2026-12-27")]
+
+
 async def test_marks_after_a_midweek_send_get_that_week(db_url):
     """A send on Wednesday 16 Dec shopped for Monday 14 to Sunday 20."""
     kept = await migrate_marks(
@@ -450,6 +464,60 @@ async def test_only_the_newest_days_lines_are_kept_as_one_send_of_the_shopped_we
     assert uses == 0
     # What was sent is in stock, and nothing else moved.
     assert staples == {"Rice": 1, "Salt": 0}
+
+
+async def test_a_top_up_for_the_same_week_is_kept_beside_the_first_send(db_url):
+    """Sunday 20 Dec and Tuesday 22 Dec both shop for 21-27: both survive,
+    as one send a day."""
+    sends, lines, _, _ = await migrate_sends(
+        db_url,
+        sends={
+            "old": "2026-12-14 09:00:00.000000",
+            "chicken": "2026-12-20 18:30:00.000000",
+            "milk": "2026-12-22 10:00:00.000000",
+        },
+        staples={},
+    )
+
+    assert sends == [
+        ("2026-12-21", "2026-12-27", "sent", "PICKUP"),
+        ("2026-12-21", "2026-12-27", "sent", "PICKUP"),
+    ]
+    assert [line[0] for line in lines] == ["chicken", "milk"]
+
+
+async def test_staples_are_matched_to_sent_lines_by_ingredient_key_and_merges(db_url):
+    await run(db_url, upgrade_to(MARKS_AFTER))
+
+    def merge(conn: Connection) -> None:
+        conn.execute(
+            text(
+                "INSERT INTO ingredient_merges (from_key, to_key, merged_at)"
+                " VALUES ('ground-cumin', 'cumin', '2026-12-01 00:00:00')"
+            )
+        )
+
+    await run(db_url, merge)
+    await run(
+        db_url,
+        seed_old_sends(
+            dict.fromkeys(("olive-oil", "egg", "2-milk", "cumin"), "2026-12-16 12:00:00.000000"),
+            {
+                "Olive oil": False,
+                "Eggs": False,
+                "2% Milk": False,
+                "Ground cumin": False,
+                "Salt": False,
+            },
+        ),
+    )
+    await run(db_url, upgrade_to("head"))
+
+    _, _, _, staples = await run(db_url, sends_now)
+
+    assert staples == {
+        "Olive oil": 1, "Eggs": 1, "2% Milk": 1, "Ground cumin": 1, "Salt": 0
+    }
 
 
 async def test_a_wednesday_send_covers_its_own_week(db_url):

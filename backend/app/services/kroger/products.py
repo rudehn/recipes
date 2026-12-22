@@ -126,6 +126,13 @@ def _number(value: Any) -> float | None:
     return None
 
 
+def _price(value: Any) -> float | None:
+    """A price, or None for one that is not: zero or less is Kroger saying it
+    has none, not a free product, and it would divide a cost by nothing."""
+    number = _number(value)
+    return number if number is not None and number > 0 else None
+
+
 def _flag(value: Any) -> bool | None:
     return value if isinstance(value, bool) else None
 
@@ -179,8 +186,8 @@ def _product(raw: dict[str, Any]) -> Product | None:
         brand=raw.get("brand", ""),
         size=item.get("size", ""),
         sold_by=item.get("soldBy", ""),
-        regular=_number(price.get("regular")),
-        promo=_number(price.get("promo")),
+        regular=_price(price.get("regular")),
+        promo=_price(price.get("promo")),
         aisle=aisle,
         categories=categories,
         stock_level=stock_level if isinstance(stock_level, str) else "",

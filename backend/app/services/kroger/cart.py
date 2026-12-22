@@ -275,8 +275,17 @@ def send_lock() -> asyncio.Lock:
     return lock
 
 
+# The sends whose PUT is under way in this process. They are `pending` too,
+# but Kroger has not failed to answer yet, so nobody is asked about them.
+_in_flight: set[str] = set()
+
+
 async def uncertain_sends(session: AsyncSession) -> list[UncertainSend]:
-    """The sends Kroger has not answered, oldest first."""
+    """The sends Kroger has not answered, oldest first.
+
+    One whose PUT is still in progress here is left out: it is not in doubt
+    yet, and asking would invite an answer that races the send itself.
+    """
     pending = await session.scalars(
         select(CartSend).where(CartSend.state == "pending").order_by(CartSend.sent_at, CartSend.id)
     )
@@ -285,6 +294,7 @@ async def uncertain_sends(session: AsyncSession) -> list[UncertainSend]:
             id=send.id, sent_at=send.sent_at, names=[row.description for row in send.lines]
         )
         for send in pending
+        if send.id not in _in_flight
     ]
 
 
@@ -367,7 +377,8 @@ async def _take_out_of_stock(session: AsyncSession, row: CartSentLine) -> None:
     it can still tell. It is taken out of stock again only while it is in
     stock: out of stock it has been told so since, by the owner, and that
     stands. And only while no other line that arrived vouches for it, since
-    another send of the same staple is a second reason it is in stock. What
+    a *newer* send of the same staple is a second reason it is in stock - an
+    older one proves nothing, the staple was out when this line was sent. What
     cannot be told apart is the owner marking it out and then in again, which
     is then taken for the send's doing.
     """
@@ -380,7 +391,7 @@ async def _take_out_of_stock(session: AsyncSession, row: CartSentLine) -> None:
         select(CartSentLine.id)
         .where(
             CartSentLine.key == row.key,
-            CartSentLine.id != row.id,
+            CartSentLine.id > row.id,
             CartSentLine.received.is_(True),
         )
         .limit(1)
@@ -503,6 +514,7 @@ async def submit(session: AsyncSession, request: CartRequest) -> CartResult:
         stored = await begin_send(
             session, grocery_list, planned, send_id, request.modality, request.resend, result
         )
+        _in_flight.add(send_id)
         try:
             await send(session, plan.lines, request.modality)
         except KrogerUncertain as exc:
@@ -512,6 +524,8 @@ async def submit(session: AsyncSession, request: CartRequest) -> CartResult:
         except KrogerError:
             await take_back(session, stored)
             raise
+        finally:
+            _in_flight.discard(send_id)
         stored.state = "sent"
         await session.commit()
         await settings_service.record_cart_send(session)
@@ -523,11 +537,17 @@ async def resolve(session: AsyncSession, send_id: str, arrived: bool) -> str | N
 
     Yes makes it `sent`. No takes it back: its lines are to buy again and a
     staple it restocked is out of stock again. None when there is no such send.
+    Only a `pending` send is acted on, and that is checked after the lock is
+    taken: another device may have answered, or the send itself may have
+    finished, while this waited, and a stale answer must not undo it. Then
+    nothing changes and the send's current state is returned.
     """
     async with send_lock():
         found = await session.get(CartSend, send_id, populate_existing=True)
         if found is None:
             return None
+        if found.state != "pending":
+            return found.state
         if arrived:
             found.state = "sent"
             await session.commit()
@@ -723,7 +743,9 @@ def _wanted(line: GroceryItem, ingredient: Weights, whole: bool = False) -> Want
         need=pricing.needed(line, ingredient) if whole else pricing.to_cover(line, ingredient),
         ingredient=ingredient,
         measured=pricing.measured(line, whole=whole),
-        amounts=tuple(line.amounts),
+        # What the shopper reads is what is still to get, not the whole need
+        # of a line partly covered - unless it is being sent again whole.
+        amounts=tuple(line.amounts if whole or not line.still else line.still),
         issue=line.issue,
     )
 
