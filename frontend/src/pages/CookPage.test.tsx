@@ -162,7 +162,7 @@ describe("CookPage", () => {
     await cook("/recipes/11/cook?servings=12");
 
     const list = screen.getByRole("region", { name: /Ingredients/ });
-    expect(within(list).getByText("for 12 servings")).toBeVisible();
+    expect(within(list).getByText("0 of 3 ready · serves 12")).toBeVisible();
     expect(within(list).getByText("½ cup")).toBeInTheDocument();
     expect(within(list).getByText("12")).toBeInTheDocument();
   });
@@ -170,6 +170,34 @@ describe("CookPage", () => {
   describe("timers", () => {
     beforeEach(() => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    it("can be set by hand on a step that gives no time, and ring the same", async () => {
+      backend();
+      const { user } = await cook();
+      expect(screen.queryByRole("button", { name: /^Start a .* timer$/ })).toBeNull();
+      expect(screen.getByText(/This step gives no time/)).toBeVisible();
+
+      await user.click(screen.getByRole("button", { name: "Set a timer" }));
+      await user.click(screen.getByRole("button", { name: "A minute more" }));
+      await user.click(screen.getByRole("button", { name: "Start" }));
+      const tray = screen.getByRole("region", { name: "Timers" });
+      expect(within(tray).getByText("Step 1 · 6 min")).toBeVisible();
+      expect(within(tray).getByText("6:00")).toBeVisible();
+
+      await act(async () => {
+        vi.advanceTimersByTime(6 * 60_000);
+      });
+      expect(within(tray).getByRole("alert")).toHaveTextContent("Done");
+      expect(ringAlarm).toHaveBeenCalled();
+    });
+
+    it("are not offered by hand on a step that gives a time", async () => {
+      backend();
+      const { user } = await cook();
+      await user.click(screen.getByRole("button", { name: /Next step/ }));
+      expect(screen.getByRole("button", { name: "Start a 12 minutes timer" })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Set a timer" })).toBeNull();
     });
 
     it("start from the time written in the step, and ring when done", async () => {
@@ -306,12 +334,27 @@ describe("CookPage", () => {
       expect(screen.queryByRole("heading", { name: /^Step/ })).toBeNull();
 
       await user.click(screen.getByRole("checkbox", { name: /large eggs/ }));
-      expect(screen.getByRole("tab", { name: /Ingredients/ })).toHaveTextContent("1/3");
+      expect(screen.getByRole("tab", { name: /Ingredients/ })).toHaveTextContent("1 of 3 ready");
 
       // Next is still under the thumb, and goes back to the steps.
       await user.click(screen.getByRole("button", { name: /Next step/ }));
       expect(stepHeading()).toHaveTextContent("Step 2 of 3");
     });
+  });
+
+  it("names the ingredients a step uses, with their amounts for the servings cooked", async () => {
+    backend(
+      recipe({
+        ...eggs,
+        ingredients: eggs.ingredients.map((i) => ({ ...i, key: i.name.replace("large ", "").replace(/s$/, "") })),
+      }),
+    );
+    const { user } = await cook("/recipes/11/cook?servings=12");
+    const named = () => within(screen.getByRole("region", { name: "In this step" })).getAllByRole("listitem");
+    expect(named().map((li) => li.textContent)).toEqual(["12large eggs"]);
+
+    await user.click(screen.getByRole("button", { name: /Next step/ }));
+    expect(screen.queryByRole("region", { name: "In this step" })).toBeNull();
   });
 
   it("reads at the comfortable density on every device", async () => {

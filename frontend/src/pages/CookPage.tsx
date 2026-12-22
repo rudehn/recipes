@@ -1,11 +1,15 @@
-import { Button, EmptyState } from "@rudehn/ui";
-import { ArrowLeft, ArrowRight, CircleAlert, X } from "lucide-react";
+import { Button, EmptyState, cn } from "@rudehn/ui";
+import { ArrowLeft, ArrowRight, CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { primeAlarm, ringAlarm } from "../alarm";
 import { api, type Recipe } from "../api";
-import { NoteMark } from "../components/NoteMark";
+import { Checklist } from "../components/cook/Checklist";
+import { readyLine } from "../components/cook/readyLine";
+import { CookHeader } from "../components/cook/CookHeader";
+import { StepView } from "../components/cook/StepView";
+import { TimerTray } from "../components/cook/TimerTray";
 import {
   clearProgress,
   freshProgress,
@@ -15,9 +19,8 @@ import {
   type CookProgress,
   type CookTimer,
 } from "../cookProgress";
-import { formatClock, splitStep, type Duration } from "../durations";
-import { PHONE, below } from "../layout";
-import { formatQuantity } from "../quantity";
+import { type Duration } from "../durations";
+import { COOK_COLUMNS, PHONE, below } from "../layout";
 import { recipeSteps } from "../steps";
 import { useLoad } from "../useLoad";
 import { useMediaQuery } from "../useMediaQuery";
@@ -84,7 +87,10 @@ function Cooking({ recipeId }: { recipeId: number }) {
 
   if (error && !recipe) {
     return (
-      <div className="cook cook-failed" data-density="comfortable">
+      <div
+        className="flex min-h-dvh items-center justify-center bg-background p-6 font-sans tracking-normal"
+        data-density="comfortable"
+      >
         <EmptyState
           icon={<CircleAlert aria-hidden="true" />}
           title={error}
@@ -112,12 +118,13 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
   const [params] = useSearchParams();
   const wake = useWakeLock();
   const phone = useMediaQuery(below(PHONE));
+  const narrow = useMediaQuery(below(COOK_COLUMNS));
 
   const [progress, setProgress] = useState<CookProgress>(() => loadProgress(recipe.id));
   const [resumed, setResumed] = useState(() => hasProgress(progress));
   const [view, setView] = useState<"steps" | "ingredients">("steps");
   const [now, refreshNow] = useNow(progress.timers.length > 0);
-  const main = useRef<HTMLElement | null>(null);
+  const main = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => saveProgress(recipe.id, progress), [recipe.id, progress]);
 
@@ -192,6 +199,22 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
     }));
   }
 
+  /** A timer for a step that gives no time, set by hand. */
+  function setTimer(minutes: number) {
+    primeAlarm();
+    refreshNow();
+    const now = Date.now();
+    const timer: CookTimer = {
+      id: `${now}-${step}-hand`,
+      step,
+      // Before the step's first word, so it is never taken for a time in it.
+      at: -1,
+      text: `${minutes} min`,
+      endsAt: now + minutes * 60_000,
+    };
+    setProgress((p) => ({ ...p, timers: [...p.timers, timer] }));
+  }
+
   function removeTimer(timer: CookTimer) {
     setProgress((p) => ({ ...p, timers: p.timers.filter((t) => t.id !== timer.id) }));
   }
@@ -213,41 +236,40 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
   }
 
   const checkedCount = recipe.ingredients.filter((i) => progress.checked.includes(i.id!)).length;
-  const showIngredients = !phone || view === "ingredients";
-  const showSteps = !phone || view === "steps";
+  const total = recipe.ingredients.length;
+  const showIngredients = !narrow || view === "ingredients";
+  const showSteps = !narrow || view === "steps";
+  const shownServings = servings ?? recipe.servings;
+
+  const tab = (selected: boolean) =>
+    cn(
+      "flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-md border-0 px-1 font-sans text-base font-semibold",
+      "outline-ring focus-visible:outline-2",
+      selected ? "bg-card text-foreground shadow-sm" : "bg-transparent text-muted-foreground",
+    );
 
   return (
-    <div className="cook" data-density="comfortable">
-      <header className="cook-bar">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={confirmLeave}
-          render={<Link to={`/recipes/${recipe.id}`} />}
-        >
-          <X aria-hidden="true" /> Exit
-        </Button>
-        <h1 className="cook-title">{recipe.title}</h1>
-        <span
-          className={wake === "on" ? "cook-wake on" : "cook-wake"}
-          title={
-            wake === "on"
-              ? "Cook mode is keeping your screen from locking"
-              : "This browser did not let cook mode keep the screen on"
-          }
-        >
-          {wake === "on" ? "Screen stays on" : "Screen may sleep"}
-        </span>
-      </header>
+    <div
+      className="flex h-dvh flex-col bg-background font-sans tracking-normal text-foreground"
+      data-density="comfortable"
+    >
+      <CookHeader
+        title={recipe.title}
+        recipeId={recipe.id}
+        wake={wake}
+        compact={phone}
+        onExit={confirmLeave}
+      />
 
-      {phone && (
-        <div className="cook-tabs" role="tablist" aria-label="Show">
+      {narrow && (
+        <div className="mx-3 mt-3 grid grid-cols-2 min-[721px]:mx-6 gap-1 rounded-lg bg-muted p-1" role="tablist" aria-label="Show">
           <button
             type="button"
             role="tab"
             id="cook-tab-steps"
             aria-selected={view === "steps"}
             aria-controls="cook-steps"
+            className={tab(view === "steps")}
             onClick={() => setView("steps")}
           >
             Steps
@@ -258,193 +280,109 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
             id="cook-tab-ingredients"
             aria-selected={view === "ingredients"}
             aria-controls="cook-ingredients"
+            className={tab(view === "ingredients")}
             onClick={() => setView("ingredients")}
           >
             Ingredients
-            {recipe.ingredients.length > 0 && (
-              <span className="count">
-                {checkedCount}/{recipe.ingredients.length}
+            {total > 0 && (
+              <span className="text-[0.8125rem] font-normal whitespace-nowrap text-muted-foreground">
+                {checkedCount} of {total} ready
               </span>
             )}
           </button>
         </div>
       )}
 
-      <div className="cook-body">
+      <div
+        ref={main}
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto",
+          !narrow &&
+            "grid grid-cols-[minmax(17rem,min(30rem,40%))_minmax(0,1fr)] content-start items-start gap-x-10 px-10 py-6 max-lg:gap-x-6 max-lg:px-6",
+          narrow && "px-4 py-4 min-[721px]:px-6",
+        )}
+      >
         {showIngredients && (
           <section
-            className="cook-ingredients"
             id="cook-ingredients"
-            aria-labelledby={phone ? "cook-tab-ingredients" : "cook-ingredients-title"}
-            role={phone ? "tabpanel" : undefined}
+            aria-labelledby={narrow ? "cook-tab-ingredients" : "cook-ingredients-title"}
+            role={narrow ? "tabpanel" : undefined}
+            className={cn(!narrow && "rounded-xl border border-solid border-border bg-card px-6 pt-5 pb-3")}
           >
-            <h2 id="cook-ingredients-title">
-              Ingredients
-              {servings !== null && servings !== recipe.servings && (
-                <span className="cook-scaled">for {servings} servings</span>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pb-2">
+              <h2
+                id="cook-ingredients-title"
+                className={cn(
+                  "m-0 font-sans text-xl font-semibold tracking-normal",
+                  narrow && "sr-only",
+                )}
+              >
+                Ingredients
+              </h2>
+              {/* The tab already says how many are ready. */}
+              {(narrow ? shownServings : total > 0 || shownServings) && (
+                <p className="m-0 text-sm text-muted-foreground">
+                  {total > 0 && !narrow
+                    ? readyLine(checkedCount, total, shownServings)
+                    : `Serves ${shownServings}`}
+                </p>
               )}
-            </h2>
-            <ul className="cook-checklist">
-              {recipe.ingredients.map((ing, i) => {
-                const checked = progress.checked.includes(ing.id!);
-                const quantity = ing.quantity != null ? ing.quantity * factor : null;
-                return (
-                  <li key={ing.id ?? i}>
-                    <label className={checked ? "checked" : undefined}>
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleIngredient(ing.id!)}
-                      />
-                      <span className="qty">{formatQuantity(quantity, ing.unit)}</span>
-                      <span className="name">{ing.name}</span>
-                    </label>
-                    {/* Beside the label, not in it: reading the note is not
-                        ticking the ingredient off. */}
-                    {ing.note && (
-                      <NoteMark note={ing.note} name={ing.name} ingredientKey={ing.key} />
-                    )}
-                  </li>
-                );
-              })}
-              {recipe.ingredients.length === 0 && (
-                <li className="empty-note">No ingredients listed.</li>
-              )}
-            </ul>
+            </div>
+            <Checklist
+              ingredients={recipe.ingredients}
+              checked={progress.checked}
+              factor={factor}
+              onToggle={toggleIngredient}
+            />
           </section>
         )}
 
         {showSteps && (
           <section
-            className="cook-main"
             id="cook-steps"
-            ref={main}
-            aria-labelledby={phone ? "cook-tab-steps" : "cook-step-title"}
-            role={phone ? "tabpanel" : undefined}
+            aria-labelledby={narrow ? "cook-tab-steps" : "cook-step-title"}
+            role={narrow ? "tabpanel" : undefined}
           >
             {steps.length === 0 ? (
-              <p className="cook-empty">
+              <p className="m-0 text-xl text-muted-foreground">
                 This recipe has no steps yet.{" "}
-                <Link className="cook-link" to={`/recipes/${recipe.id}/edit`}>
+                <Link className="font-medium text-primary-text" to={`/recipes/${recipe.id}/edit`}>
                   Add them
                 </Link>
               </p>
             ) : (
-              <div className="cook-step">
-                <div className="cook-step-head">
-                  <h2 className="cook-count" id="cook-step-title">
-                    Step {step + 1} <span>of {steps.length}</span>
-                  </h2>
-                  {resumed && (
-                    <p className="cook-resumed">
-                      Picked up where you left off ·{" "}
-                      <button type="button" className="cook-link" onClick={startOver}>
-                        Start over
-                      </button>
-                    </p>
-                  )}
-                </div>
-                <ol className="cook-progress">
-                  {steps.map((_, i) => (
-                    <li key={i}>
-                      <button
-                        type="button"
-                        className={i < step ? "done" : i === step ? "current" : undefined}
-                        aria-label={`Go to step ${i + 1}`}
-                        aria-current={i === step ? "step" : undefined}
-                        onClick={() => goTo(i)}
-                      />
-                    </li>
-                  ))}
-                </ol>
-                <p className="cook-text" aria-live="polite">
-                  {splitStep(steps[step]).map((part, i) => {
-                    if (typeof part === "string") return part;
-                    const timer = progress.timers.find((t) => t.step === step && t.at === part.start);
-                    if (!timer) {
-                      return (
-                        <button
-                          key={i}
-                          type="button"
-                          className="cook-duration"
-                          aria-label={`Start a ${part.text} timer`}
-                          onClick={() => startTimer(part)}
-                        >
-                          <span className="glyph" aria-hidden>
-                            ⏱
-                          </span>
-                          {part.text}
-                        </button>
-                      );
-                    }
-                    const done = now >= timer.endsAt;
-                    return (
-                      <span key={i} className={done ? "cook-duration done" : "cook-duration running"}>
-                        <span className="glyph" aria-hidden>
-                          ⏱
-                        </span>
-                        {part.text}
-                        <span className="left">
-                          {done ? "done" : formatClock((timer.endsAt - now) / 1000)}
-                        </span>
-                      </span>
-                    );
-                  })}
-                </p>
-              </div>
+              <StepView
+                steps={steps}
+                step={step}
+                ingredients={recipe.ingredients}
+                factor={factor}
+                timers={progress.timers}
+                now={now}
+                resumed={resumed}
+                onGoTo={goTo}
+                onStartOver={startOver}
+                onStartTimer={startTimer}
+                onSetTimer={setTimer}
+              />
             )}
           </section>
         )}
       </div>
 
       {timers.length > 0 && (
-        <section className="cook-timers" aria-label="Timers">
-          <ul>
-            {timers.map((timer) => {
-              const done = now >= timer.endsAt;
-              return (
-                <li key={timer.id} className={done ? "cook-timer done" : "cook-timer"}>
-                  <button
-                    type="button"
-                    className="cook-timer-step"
-                    aria-label={`Step ${timer.step + 1}, ${timer.text}. Go to step ${timer.step + 1}`}
-                    onClick={() => goTo(timer.step)}
-                  >
-                    Step {timer.step + 1} · {timer.text}
-                  </button>
-                  {/* Remounted rather than updated when it finishes: an alert is
-                      announced when it appears, and a countdown that was one all
-                      along would be read out every second. */}
-                  {done ? (
-                    <span key="done" className="cook-timer-left" role="alert">
-                      Done
-                    </span>
-                  ) : (
-                    <span key="left" className="cook-timer-left">
-                      {formatClock((timer.endsAt - now) / 1000)}
-                    </span>
-                  )}
-                  <Button variant="outline" size="sm" onClick={() => addMinute(timer)}>
-                    +1 min
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    aria-label={done ? `Dismiss the ${timer.text} timer` : `Cancel the ${timer.text} timer`}
-                    onClick={() => removeTimer(timer)}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        <TimerTray
+          timers={timers}
+          now={now}
+          onGoTo={goTo}
+          onAddMinute={addMinute}
+          onRemove={removeTimer}
+        />
       )}
 
-      <footer className="cook-controls">
+      <footer className="flex justify-between gap-3 border-0 border-t border-solid border-border bg-card px-10 py-4 max-lg:px-6 phone:px-4 phone:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <Button
           variant="outline"
+          className={cn("h-14 px-6 text-base", phone && "flex-1")}
           onClick={() => goTo(step - 1)}
           disabled={step === 0 || steps.length === 0}
         >
@@ -452,12 +390,20 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
           Back
         </Button>
         {step < last ? (
-          <Button variant="primary" onClick={() => goTo(step + 1)}>
+          <Button
+            variant="primary"
+            className={cn("h-14 px-8 text-base", phone && "flex-[2]")}
+            onClick={() => goTo(step + 1)}
+          >
             Next step
             <ArrowRight aria-hidden="true" />
           </Button>
         ) : (
-          <Button variant="primary" onClick={finish}>
+          <Button
+            variant="primary"
+            className={cn("h-14 px-8 text-base", phone && "flex-[2]")}
+            onClick={finish}
+          >
             Finish
           </Button>
         )}

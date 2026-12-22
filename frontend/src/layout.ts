@@ -21,5 +21,12 @@ export const PHONE = 720;
 /** Below this a week no longer fits across beside another column. */
 export const WEEK_GRID = 1140;
 
+/**
+ * Below this cook mode shows the steps or the ingredients, one at a time:
+ * beside each other they leave the names a word to a line. A tablet on its
+ * side has both; held upright, it has the phone's tabs.
+ */
+export const COOK_COLUMNS = 960;
+
 /** As a media query string, for useMediaQuery. */
 export const below = (width: number) => `(max-width: ${width}px)`;
