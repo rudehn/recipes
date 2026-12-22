@@ -57,11 +57,11 @@ export function StepView({
           Step {step + 1} <span className="font-normal text-muted-foreground">of {steps.length}</span>
         </h2>
         {resumed && (
-          <p className="m-0 text-sm text-muted-foreground">
+          <p className="m-0 text-sm text-muted-foreground pointer-coarse:text-base">
             Picked up where you left off ·{" "}
             <button
               type="button"
-              className="cursor-pointer rounded-sm border-0 bg-transparent p-0 font-sans text-sm font-medium text-primary-text underline outline-ring focus-visible:outline-2"
+              className="cursor-pointer rounded-sm border-0 bg-transparent p-0 font-sans text-[length:inherit] font-medium text-primary-text underline outline-ring focus-visible:outline-2 pointer-coarse:min-h-11"
               onClick={onStartOver}
             >
               Start over

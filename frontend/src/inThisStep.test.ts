@@ -51,4 +51,39 @@ describe("inThisStep", () => {
       "Brown sugar",
     ]);
   });
+
+  it("gives a word to the line that names it whole, not to lines sharing a word", () => {
+    const lemon = line("lemon juice", "lemon-juice");
+    const lime = line("lime juice", "lime-juice");
+    expect(names(inThisStep("Squeeze in the lemon juice.", [lime, lemon]))).toEqual(["lemon juice"]);
+
+    const powder = line("garlic powder", "garlic-powder");
+    const chili = line("chili powder", "chili-powder");
+    expect(names(inThisStep("Add the garlic powder.", [GARLIC, powder, chili]))).toEqual([
+      "garlic powder",
+    ]);
+
+    const white = line("granulated sugar", "granulated-sugar");
+    expect(names(inThisStep("Stir in the brown sugar.", [white, SUGAR]))).toEqual([SUGAR.name]);
+
+    const salt = line("salt", "salt");
+    const black = line("black pepper", "black-pepper");
+    const bell = line("red bell pepper, diced", "red-bell-pepper");
+    expect(names(inThisStep("Season with salt and black pepper.", [salt, black, bell]))).toEqual([
+      "salt",
+      "black pepper",
+    ]);
+  });
+
+  it("lets a leftover last word stand for every line that ends in it", () => {
+    const fish = line("fish sauce", "fish-sauce");
+    expect(names(inThisStep("Pour in the sauce.", [SOY, fish]))).toEqual([SOY.name, "fish sauce"]);
+  });
+
+  it("finds a whole key written as an irregular plural", () => {
+    const sage = line("fresh sage leaves", "fresh-sage-leaf");
+    expect(names(inThisStep("Fry the sage leaves until crisp.", [sage]))).toEqual([sage.name]);
+    const berries = line("blueberries", "blueberry");
+    expect(names(inThisStep("Fold in the blueberries.", [berries]))).toEqual(["blueberries"]);
+  });
 });

@@ -81,4 +81,18 @@
   :where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active {
     opacity: 0.72;
   }
+
+  /* Safari on a phone draws a date field as its own native control, sized to
+     the date it shows, and until its appearance is reset it ignores any width
+     given to it: the field stands wider than the page and takes the whole
+     document sideways with it. Only on the device - a desktop WebKit, and
+     Playwright's, draw the desktop control - so scoped to a coarse pointer,
+     where a mouse-driven browser keeps its calendar glyph. */
+  @media (pointer: coarse) {
+    input[type="date"] {
+      -webkit-appearance: none;
+      appearance: none;
+      min-width: 0;
+    }
+  }
 }

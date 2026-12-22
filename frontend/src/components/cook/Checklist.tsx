@@ -29,37 +29,42 @@ export function Checklist({
       {ingredients.map((ing, i) => {
         const ticked = checked.includes(ing.id!);
         const quantity = ing.quantity != null ? ing.quantity * factor : null;
+        const amount = formatQuantity(quantity, ing.unit);
+        const box = `cook-line-${ing.id ?? i}`;
         return (
           <li
             key={ing.id ?? i}
-            className="col-span-3 grid grid-cols-subgrid items-start border-0 border-t border-solid border-border first:border-t-0"
+            className={cn(
+              "col-span-3 grid grid-cols-subgrid items-start gap-x-3 border-0 border-t border-solid border-border py-3 text-base leading-snug first:border-t-0",
+              ticked ? "text-muted-foreground" : "text-foreground",
+            )}
           >
-            <label
-              className={cn(
-                "col-span-3 grid cursor-pointer grid-cols-subgrid items-start gap-x-3 py-3 text-base leading-snug",
-                ticked ? "text-muted-foreground" : "text-foreground",
-              )}
-            >
+            <label className="col-span-2 grid cursor-pointer grid-cols-subgrid items-start">
               <input
+                id={box}
                 type="checkbox"
                 className="m-0 mt-0.5 size-5 cursor-pointer accent-primary checked:opacity-60"
                 checked={ticked}
                 onChange={() => onToggle(ing.id!)}
               />
               <span className="pr-3 font-semibold whitespace-nowrap">
-                {formatQuantity(quantity, ing.unit) || "-"}
-              </span>
-              <span className="min-w-0 break-words">
-                {ing.name}
-                {/* Beside the name, not in the label: reading the note is not
-                    ticking the ingredient off. */}
-                {ing.note && (
-                  <span className="ml-1 inline-block align-middle" onClick={(e) => e.preventDefault()}>
-                    <NoteMark note={ing.note} name={ing.name} ingredientKey={ing.key} />
-                  </span>
-                )}
+                {amount || <span aria-hidden="true">-</span>}
               </span>
             </label>
+            <span className="min-w-0 break-words">
+              {/* A second label for the same box, so the name ticks it too,
+                  while the note's mark stays outside both: reading the note
+                  is not ticking the ingredient off, and the box's name is
+                  the line, not the line and its note. */}
+              <label htmlFor={box} className="cursor-pointer">
+                {ing.name}
+              </label>
+              {ing.note && (
+                <span className="ml-1 inline-block align-middle">
+                  <NoteMark note={ing.note} name={ing.name} ingredientKey={ing.key} />
+                </span>
+              )}
+            </span>
           </li>
         );
       })}

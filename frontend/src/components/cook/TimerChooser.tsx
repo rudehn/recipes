@@ -12,7 +12,7 @@ const MOST = 180;
  */
 export function TimerChooser({ onStart }: { onStart: (minutes: number) => void }) {
   const [open, setOpen] = useState(false);
-  const [minutes, setMinutes] = useState(FIRST);
+  const [minutes, setMinutes] = useState<number | null>(FIRST);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <Popover
@@ -36,14 +36,16 @@ export function TimerChooser({ onStart }: { onStart: (minutes: number) => void }
             max={MOST}
             decrementLabel="A minute less"
             incrementLabel="A minute more"
-            onValueChange={(next) => next !== null && setMinutes(next)}
+            onValueChange={setMinutes}
           />
           <span className="text-base text-muted-foreground">min</span>
         </div>
         <Button
           variant="primary"
           className="mt-3 w-full"
+          disabled={minutes === null}
           onClick={() => {
+            if (minutes === null) return;
             setOpen(false);
             onStart(minutes);
           }}

@@ -125,6 +125,12 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
   const [view, setView] = useState<"steps" | "ingredients">("steps");
   const [now, refreshNow] = useNow(progress.timers.length > 0);
   const main = useRef<HTMLDivElement | null>(null);
+  const stepsScroller = useRef<HTMLElement | null>(null);
+  /** Back to the top of the step, whichever of the two scrolls holds it. */
+  const toTop = useCallback(() => {
+    main.current?.scrollTo?.({ top: 0 });
+    stepsScroller.current?.scrollTo?.({ top: 0 });
+  }, []);
 
   useEffect(() => saveProgress(recipe.id, progress), [recipe.id, progress]);
 
@@ -153,9 +159,9 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
       setResumed(false);
       setView("steps");
       setProgress((p) => ({ ...p, step: Math.max(0, Math.min(to, last)) }));
-      main.current?.scrollTo?.({ top: 0 });
+      toTop();
     },
-    [last],
+    [last, toTop],
   );
 
   // Arrow keys for a laptop on the counter. Not while typing, and a ticked
@@ -222,7 +228,7 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
   function startOver() {
     setResumed(false);
     setProgress(freshProgress());
-    main.current?.scrollTo?.({ top: 0 });
+    toTop();
   }
 
   function confirmLeave(event: MouseEvent) {
@@ -296,10 +302,12 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
       <div
         ref={main}
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto",
+          "min-h-0 flex-1",
+          // Side by side, each column scrolls on its own: ticking the last
+          // ingredient must not carry the step out of sight.
           !narrow &&
-            "grid grid-cols-[minmax(17rem,min(30rem,40%))_minmax(0,1fr)] content-start items-start gap-x-10 px-10 py-6 max-lg:gap-x-6 max-lg:px-6",
-          narrow && "px-4 py-4 min-[721px]:px-6",
+            "grid grid-cols-[minmax(17rem,min(30rem,40%))_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-10 px-10 max-lg:gap-x-6 max-lg:px-6",
+          narrow && "overflow-y-auto px-4 py-4 min-[721px]:px-6",
         )}
       >
         {showIngredients && (
@@ -307,7 +315,10 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
             id="cook-ingredients"
             aria-labelledby={narrow ? "cook-tab-ingredients" : "cook-ingredients-title"}
             role={narrow ? "tabpanel" : undefined}
-            className={cn(!narrow && "rounded-xl border border-solid border-border bg-card px-6 pt-5 pb-3")}
+            className={cn(
+              !narrow &&
+                "my-6 max-h-[calc(100%-3rem)] self-start overflow-y-auto rounded-xl border border-solid border-border bg-card px-6 pt-5 pb-3",
+            )}
           >
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pb-2">
               <h2
@@ -340,8 +351,11 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
         {showSteps && (
           <section
             id="cook-steps"
+            ref={stepsScroller}
             aria-labelledby={narrow ? "cook-tab-steps" : "cook-step-title"}
             role={narrow ? "tabpanel" : undefined}
+            // Room inside the scroller for the focus rings at its edges.
+            className={cn(!narrow && "-mx-1 h-full overflow-y-auto px-1 py-6")}
           >
             {steps.length === 0 ? (
               <p className="m-0 text-xl text-muted-foreground">
@@ -379,7 +393,7 @@ function Kitchen({ recipe }: { recipe: Recipe }) {
         />
       )}
 
-      <footer className="flex justify-between gap-3 border-0 border-t border-solid border-border bg-card px-10 py-4 max-lg:px-6 phone:px-4 phone:pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <footer className="flex justify-between gap-3 border-0 border-t border-solid border-border bg-card px-10 py-4 pb-[max(1rem,env(safe-area-inset-bottom))] max-lg:px-6 phone:px-4">
         <Button
           variant="outline"
           className={cn("h-14 px-6 text-base", phone && "flex-1")}

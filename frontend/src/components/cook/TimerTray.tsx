@@ -24,7 +24,7 @@ export function TimerTray({
 }) {
   return (
     <section aria-label="Timers" className="px-6 pb-3 phone:px-3">
-      <ul className="m-0 flex list-none flex-wrap justify-end gap-2 p-0 phone:flex-col phone:items-stretch">
+      <ul className="m-0 flex list-none flex-wrap justify-end gap-2 p-0 phone:flex-col phone:flex-nowrap phone:items-stretch">
         {timers.map((timer) => {
           const done = now >= timer.endsAt;
           return (
@@ -37,18 +37,27 @@ export function TimerTray({
                   : "border-primary bg-card text-foreground",
               )}
             >
-              <Timer aria-hidden="true" className={cn("size-4 shrink-0", !done && "text-primary-text")} />
+              {/* A phone gives its room to the label instead. */}
+              <Timer
+                aria-hidden="true"
+                className={cn("size-4 shrink-0 phone:hidden", !done && "text-primary-text")}
+              />
               <button
                 type="button"
                 className={cn(
                   "min-w-0 cursor-pointer truncate rounded-sm border-0 bg-transparent p-0 text-left font-sans text-sm hover:underline",
+                  "pointer-coarse:min-h-11 pointer-coarse:text-base",
+                  // On a phone the step over what the timer is for, so neither is cut short.
+                  "phone:flex phone:flex-col phone:justify-center phone:leading-tight",
                   "outline-ring focus-visible:outline-2",
                   done ? "text-primary-foreground" : "text-muted-foreground",
                 )}
                 aria-label={`Step ${timer.step + 1}, ${timer.text}. Go to step ${timer.step + 1}`}
                 onClick={() => onGoTo(timer.step)}
               >
-                Step {timer.step + 1} · {timer.text}
+                <span className="truncate">Step {timer.step + 1}</span>
+                <span className="phone:hidden"> · </span>
+                <span className="truncate">{timer.text}</span>
               </button>
               {/* Remounted rather than updated when it finishes: an alert is
                   announced when it appears, and a countdown that was one all

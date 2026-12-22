@@ -38,7 +38,7 @@ export const PICKER_ROW = cn(
 export const PICKER_CHOSEN = "font-semibold shadow-[inset_3px_0_0_var(--color-primary)]";
 
 /** Not a food or product at all: the way to say none applies, or to go elsewhere. */
-export const PICKER_SKIP = cn(PICKER_ROW, "text-sm text-muted-foreground");
+export const PICKER_SKIP = cn(PICKER_ROW, "text-sm text-muted-foreground pointer-coarse:text-base");
 
 /** The row's description, which takes the room and wraps anywhere. */
 export const PICKER_DESCRIPTION = "min-w-0 flex-1 wrap-anywhere";

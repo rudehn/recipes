@@ -86,6 +86,30 @@ describe("CookPage", () => {
 
     expect(screen.getByRole("note")).toHaveTextContent("Light mayo works.");
     expect(screen.getByRole("checkbox")).not.toBeChecked();
+
+    // Reading the open note is not ticking the line either.
+    await user.click(screen.getByText("Light mayo works."));
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+  });
+
+  it("names each box by its amount and line, and ticks it from either", async () => {
+    backend({
+      ...eggs,
+      ingredients: [
+        { id: 2, name: "mayonnaise", quantity: 0.25, unit: "cup", key: "mayonnaise", note: "Light mayo works." },
+        { id: 3, name: "salt, to taste", quantity: null, unit: null, key: "salt" },
+      ],
+    });
+    const { user } = await cook();
+
+    const mayo = screen.getByRole("checkbox", { name: "¼ cup mayonnaise" });
+    // No amount is shown as a dash, which is not read out.
+    const salt = screen.getByRole("checkbox", { name: "salt, to taste" });
+    await user.click(screen.getByText("mayonnaise"));
+    expect(mayo).toBeChecked();
+    await user.click(screen.getByText("¼ cup"));
+    expect(mayo).not.toBeChecked();
+    expect(salt).not.toBeChecked();
   });
 
   it("moves through the steps and finishes back on the recipe", async () => {
@@ -182,7 +206,7 @@ describe("CookPage", () => {
       await user.click(screen.getByRole("button", { name: "A minute more" }));
       await user.click(screen.getByRole("button", { name: "Start" }));
       const tray = screen.getByRole("region", { name: "Timers" });
-      expect(within(tray).getByText("Step 1 · 6 min")).toBeVisible();
+      expect(within(tray).getByRole("button", { name: /^Step 1, 6 min\./ })).toHaveTextContent("Step 1 · 6 min");
       expect(within(tray).getByText("6:00")).toBeVisible();
 
       await act(async () => {
@@ -190,6 +214,14 @@ describe("CookPage", () => {
       });
       expect(within(tray).getByRole("alert")).toHaveTextContent("Done");
       expect(ringAlarm).toHaveBeenCalled();
+    });
+
+    it("are not started by hand from an empty minutes field", async () => {
+      backend();
+      const { user } = await cook();
+      await user.click(screen.getByRole("button", { name: "Set a timer" }));
+      await user.clear(screen.getByRole("textbox", { name: "Minutes" }));
+      expect(screen.getByRole("button", { name: "Start" })).toBeDisabled();
     });
 
     it("are not offered by hand on a step that gives a time", async () => {
@@ -207,7 +239,7 @@ describe("CookPage", () => {
 
       await user.click(screen.getByRole("button", { name: "Start a 12 minutes timer" }));
       const tray = screen.getByRole("region", { name: "Timers" });
-      expect(within(tray).getByText("Step 2 · 12 minutes")).toBeVisible();
+      expect(within(tray).getByRole("button", { name: /^Step 2, 12 minutes\./ })).toHaveTextContent("Step 2 · 12 minutes");
       expect(within(tray).getByText("12:00")).toBeVisible();
 
       await act(async () => {
