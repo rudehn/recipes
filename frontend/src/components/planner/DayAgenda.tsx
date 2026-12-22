@@ -12,7 +12,7 @@ import { NightSuggestion, type NightOffer } from "./NightSuggestion";
 import { PlanCell } from "./PlanCell";
 import { PlanFigure } from "./PlanFigure";
 import { MEAL_LABELS, cellKey, priced, type LayoutProps } from "./plan";
-import { cellDrop, cellTarget, type CellRef } from "./placing";
+import type { CellRef } from "./placing";
 import { KEY, PLAIN_LIST } from "./styles";
 import { foldedLine } from "./week";
 
@@ -45,13 +45,8 @@ export function DayAgenda({
   costs,
   dimmed,
   actions,
-  onStartPlacing,
-  onDrag,
   onAdd,
-  placing,
-  onPlace,
-  dragging,
-  onDrop,
+  placement,
   onOpen,
   nights,
   reveal = null,
@@ -93,7 +88,6 @@ export function DayAgenda({
       if (!next.delete(iso)) next.add(iso);
       return next;
     });
-  const forOpenNights = placing?.kind === "recipe" && placing.suggestion;
   const firstOpen = days.map(toISODate).find((iso) => open.has(iso));
 
   /** What a slot with nothing in it shows. */
@@ -248,9 +242,9 @@ export function DayAgenda({
                         {...ref}
                         // Out to the left, so a target stands clear of the words in it.
                         className="-ml-2 min-h-11 pl-2"
-                        marked={Boolean(forOpenNights) && meal === "dinner" && open.has(iso)}
-                        target={cellTarget(placing, ref, onPlace)}
-                        drop={cellDrop(dragging, ref, onDrop)}
+                        marked={placement.suggesting && meal === "dinner" && open.has(iso)}
+                        target={placement.targetFor(ref)}
+                        drop={placement.dropFor(ref)}
                       >
                         {!loaded && <div className="h-14 rounded-md bg-muted" />}
                         {entries.map((e) => (
@@ -260,7 +254,7 @@ export function DayAgenda({
                             dimmed={dimmed.has(e.key)}
                             past={past}
                             cost={costs.entries.get(e.key)}
-                            onDrag={onOpen ? undefined : onDrag}
+                            onDrag={onOpen ? undefined : placement.drag}
                             menu={
                               onOpen ? (
                                 <MealMenuButton
@@ -273,7 +267,7 @@ export function DayAgenda({
                                   {...actions}
                                   meal={e}
                                   cost={costs.entries.get(e.key)}
-                                  onStartPlacing={onStartPlacing}
+                                  onStartPlacing={(meal, copy) => placement.start({ kind: "meal", meal, copy })}
                                 />
                               )
                             }

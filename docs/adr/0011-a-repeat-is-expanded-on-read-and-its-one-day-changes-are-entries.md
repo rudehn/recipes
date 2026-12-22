@@ -14,6 +14,7 @@ A repeat must also never change the past: days before the owner's today keep wha
 
 A repeat is one row (`meal_repeats`), and `services.plan` works out its days for whatever range is read.
 It is the one place that answers "what is planned between these dates", and every reader goes through it.
+The writes are in the same place: a one-off meal's and a deleted recipe's in `services.plan`, a repeat's own in `services.repeats`.
 
 A "Just this day" change is a skip for that day (`meal_repeat_skips`) plus, while the day still has a meal, an ordinary entry linked back to the repeat (`from_repeat_id`) that stands in for it.
 Removing the day is the skip alone.

@@ -4,7 +4,7 @@ Ingredients are merged across recipes by normalized name. Quantities are
 summed per normalized unit, so "2 cups flour" + "1 cup flour" becomes
 "3 cups", while mixed units are listed side by side ("1 cup + 2 tbsp").
 Totals are rendered as cooking fractions rather than decimals by
-services.quantity, so a scaled half-batch reads "1½ cups", not "1.5 cups".
+services.amount, so a scaled half-batch reads "1½ cups", not "1.5 cups".
 Ingredients already in the pantry are set aside rather than bought, and
 out-of-stock pantry items are added, so a single list covers the whole
 shopping trip.
@@ -29,7 +29,6 @@ from . import amount, notes
 from .canonical import best_display
 from .identity import Identity
 from .plan import planned_meals
-from .quantity import format_quantity
 
 
 def normalize_name(name: str) -> str:
@@ -52,14 +51,7 @@ def scale_factor(meal: Scaled) -> float:
 
 
 def _format_amounts(per_unit: dict[str | None, float], unitless_uses: int) -> list[str]:
-    amounts = []
-    for unit, total in per_unit.items():
-        if unit is None:
-            amounts.append(format_quantity(total))
-        else:
-            # Amounts of one or less stay singular the way recipes write them:
-            # "¼ cup", "1 cup", but "3 cups".
-            amounts.append(f"{format_quantity(total)} {amount.display(unit, total)}")
+    amounts = amount.written_all(per_unit)
     if not amounts and unitless_uses:
         amounts.append("as needed")
     return amounts

@@ -37,10 +37,7 @@ SNAP_TOLERANCE = 0.01
 
 
 def _format_decimal(q: float) -> str:
-    q = round(q, 2)
-    if q == int(q):
-        return str(int(q))
-    return f"{q:g}"
+    return f"{q:.2f}".rstrip("0").rstrip(".")
 
 
 def _nearest_glyph(remainder: float) -> str | None:

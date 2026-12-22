@@ -7,7 +7,7 @@ from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
-from sqlalchemy import Select, case, delete, func, or_, select
+from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload
 
@@ -15,14 +15,9 @@ from ..config import ALLOWED_IMAGE_TYPES, IMAGES_DIR, MAX_IMAGE_BYTES
 from ..db import get_session
 from ..models import (
     Ingredient,
-    MealPlanEntry,
-    MealRepeat,
-    MealRepeatSkip,
-    PlanPick,
     Recipe,
     RecipeMeal,
     RecipeTag,
-    SuggestionShown,
 )
 from ..schemas import (
     MAX_TAG_FILTERS,
@@ -46,7 +41,7 @@ from ..schemas import (
     TagCount,
     TagName,
 )
-from ..services import notes, search_history
+from ..services import notes, plan, search_history
 from ..services.attention import recipes_needing_a_look
 from ..services.identity import Identity
 from ..services.images import (
@@ -56,7 +51,6 @@ from ..services.images import (
     upload_chunks,
 )
 from ..services.kroger import costing
-from ..services.labels import unlabel_entries, unlabel_repeats
 from ..services.nutrition import facts as nutrition
 from ..services.plan import last_planned
 from ..services.recipe_filters import ingredient_names, intersect, recipes_using
@@ -666,21 +660,7 @@ async def update_recipe(
 async def delete_recipe(recipe_id: int, session: AsyncSession = Depends(get_session)):
     recipe = await _get_recipe(session, recipe_id)
     _delete_image_file(recipe.image_filename)
-    # SQLite does not enforce foreign keys, so what hangs off the recipe goes
-    # explicitly: its one-off meals, its repeats and what hangs off them.
-    repeat_ids = select(MealRepeat.id).where(MealRepeat.recipe_id == recipe_id)
-    meals = or_(
-        MealPlanEntry.recipe_id == recipe_id, MealPlanEntry.from_repeat_id.in_(repeat_ids)
-    )
-    await unlabel_entries(session, meals)
-    await unlabel_repeats(session, MealRepeat.recipe_id == recipe_id)
-    await session.execute(delete(MealPlanEntry).where(meals))
-    await session.execute(
-        delete(MealRepeatSkip).where(MealRepeatSkip.repeat_id.in_(repeat_ids))
-    )
-    await session.execute(delete(MealRepeat).where(MealRepeat.recipe_id == recipe_id))
-    await session.execute(delete(PlanPick).where(PlanPick.recipe_id == recipe_id))
-    await session.execute(delete(SuggestionShown).where(SuggestionShown.recipe_id == recipe_id))
+    await plan.forget_recipe(session, recipe_id)
     await session.delete(recipe)
     await session.commit()
 

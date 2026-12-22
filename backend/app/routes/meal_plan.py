@@ -153,16 +153,11 @@ async def create_entry(
 ):
     if await session.get(Recipe, data.recipe_id) is None:
         raise HTTPException(status_code=404, detail="Recipe not found")
-    with _repeat_errors():
+    with _plan_errors():
         chosen = await labels.get_labels(session, data.label_ids)
-    entry = MealPlanEntry(
-        plan_date=data.plan_date,
-        meal=data.meal,
-        recipe_id=data.recipe_id,
-        servings=data.servings,
-        labels=chosen,
+    entry = await plan.add_meal(
+        session, data.plan_date, data.meal, data.recipe_id, servings=data.servings, labels=chosen
     )
-    session.add(entry)
     await session.commit()
     await session.refresh(entry)
     return plan.from_entry(entry)
@@ -178,21 +173,12 @@ async def update_entry(
     if entry is None:
         raise HTTPException(status_code=404, detail="Meal plan entry not found")
     given = data.model_fields_set
-    if entry.from_repeat_id is not None and given & {"plan_date", "meal"}:
-        raise HTTPException(
-            status_code=422, detail="A repeated meal moves through its repeat."
-        )
-    with _repeat_errors():
-        chosen = await labels.get_labels(session, data.label_ids) if "label_ids" in given else None
     # Only what was sent changes; null servings are the recipe's own count.
-    if "servings" in given:
-        entry.servings = data.servings
-    if chosen is not None:
-        entry.labels = chosen
-    if data.plan_date is not None:
-        entry.plan_date = data.plan_date
-    if data.meal is not None:
-        entry.meal = data.meal
+    changes = {name: getattr(data, name) for name in given & {"plan_date", "meal", "servings"}}
+    with _plan_errors():
+        if "label_ids" in given:
+            changes["labels"] = await labels.get_labels(session, data.label_ids)
+        await plan.change_meal(session, entry, **changes)
     await session.commit()
     await session.refresh(entry)
     return plan.from_entry(entry)
@@ -206,7 +192,7 @@ async def start_repeat(
     entry = await session.get(MealPlanEntry, entry_id)
     if entry is None:
         raise HTTPException(status_code=404, detail="Meal plan entry not found")
-    with _repeat_errors():
+    with _plan_errors():
         repeat = await repeats.start_repeat(session, entry, data.weekdays, data.today)
     await session.commit()
     await session.refresh(repeat)
@@ -224,7 +210,7 @@ async def change_repeat_day(
         raise HTTPException(status_code=422, detail="Nothing to change.")
     servings = data.servings if "servings" in given else repeats.UNSET
     weekdays = data.weekdays if "weekdays" in given else repeats.UNSET
-    with _repeat_errors():
+    with _plan_errors():
         chosen = (
             await labels.get_labels(session, data.label_ids)
             if "label_ids" in given
@@ -252,7 +238,7 @@ async def remove_repeat_day(
 ):
     """Remove a repeated meal on just this day, or from this day on."""
     repeat = await _get_repeat(session, repeat_id)
-    with _repeat_errors():
+    with _plan_errors():
         if scope == "day":
             await repeats.remove_day(session, repeat, day)
         else:
@@ -266,7 +252,7 @@ async def stop_repeat(
 ):
     """Stop repeating after this day, which keeps its meal as a one-off."""
     repeat = await _get_repeat(session, repeat_id)
-    with _repeat_errors():
+    with _plan_errors():
         entry = await repeats.stop_after(session, repeat, day, data.today)
     await session.commit()
     await session.refresh(entry)
@@ -279,7 +265,7 @@ async def move_repeat_day(
 ):
     """Move a repeated meal's day to another cell, where it is a one-off."""
     repeat = await _get_repeat(session, repeat_id)
-    with _repeat_errors():
+    with _plan_errors():
         entry = await repeats.move_day(session, repeat, day, data.plan_date, data.meal)
     await session.commit()
     await session.refresh(entry)
@@ -294,8 +280,8 @@ async def _get_repeat(session: AsyncSession, repeat_id: int) -> MealRepeat:
 
 
 @contextmanager
-def _repeat_errors() -> Iterator[None]:
-    """The repeat service's refusals, as the responses a client acts on."""
+def _plan_errors() -> Iterator[None]:
+    """The plan and repeat services' refusals, as the responses a client acts on."""
     try:
         yield
     except repeats.NoMeal as error:
@@ -311,5 +297,5 @@ async def delete_entry(entry_id: int, session: AsyncSession = Depends(get_sessio
     entry = await session.get(MealPlanEntry, entry_id)
     if entry is None:
         raise HTTPException(status_code=404, detail="Meal plan entry not found")
-    await session.delete(entry)
+    await plan.remove_meal(session, entry)
     await session.commit()

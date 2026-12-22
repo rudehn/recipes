@@ -6,7 +6,8 @@ import type {
 } from "../../api";
 import { formatDate, formatDay, fromISODate, toISODate } from "../../dates";
 import type { MealActions } from "./MealControls";
-import type { CellRef, Placing } from "./placing";
+import type { CellRef } from "./placing";
+import type { Placement } from "./usePlacement";
 
 export const MEALS: Meal[] = ["breakfast", "lunch", "dinner", "snack"];
 
@@ -198,20 +199,10 @@ export interface LayoutProps {
   dimmed: Set<string>;
   /** What can be done to a meal from its controls. */
   actions: MealActions;
-  /** Starts placing a meal (moving or copying it) by a press on a cell. */
-  onStartPlacing: (meal: PlannedMeal, copy: boolean) => void;
-  /** Starts dragging a meal off the plan, or ends a drag with null. */
-  onDrag: (placing: Placing | null) => void;
   /** Opens the picker on the day and meal that asked for it. */
   onAdd: (cell: CellRef) => void;
-  /** What is being placed, while the cells are its targets; null otherwise. */
-  placing: Placing | null;
-  /** Puts what is being placed on the cell that was chosen. */
-  onPlace: (cell: CellRef) => void;
-  /** What is being dragged over the plan, while it is; null otherwise. */
-  dragging: Placing | null;
-  /** Puts what is being dragged on the cell it was let go on; Alt held copies a meal. */
-  onDrop: (cell: CellRef, altKey: boolean) => void;
+  /** What is being put on the plan, which the cells are the targets of. */
+  placement: Placement;
 }
 
 /** What a meal serves as planned: its own count, or its recipe's; null for neither. */

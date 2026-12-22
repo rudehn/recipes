@@ -43,20 +43,6 @@ export const isOwnCell = (p: Placing, { date, meal }: CellRef) =>
   p.kind === "meal" && p.meal.plan_date === date && p.meal.meal === meal;
 
 /**
- * The target each cell is while `p` is being placed, or null when nothing
- * is, or when the cell is the placed meal's own: that is no place to put it,
- * and the meal and its menu stay in reach there.
- */
-export function cellTarget(
-  p: Placing | null,
-  cell: CellRef,
-  onPlace: (cell: CellRef) => void,
-): CellTarget | null {
-  if (!p || isOwnCell(p, cell)) return null;
-  return { name: placeName(p, cell), onPlace: () => onPlace(cell) };
-}
-
-/**
  * Whether placing `p` makes a new meal: a recipe always does, and a meal
  * does when it is copied, by its own choice or by Alt (Option) held as it
  * is dropped. Otherwise the meal moves.
@@ -69,23 +55,6 @@ export interface CellDrop {
   /** The drop a browser shows for the pointer: a copy, or a move. */
   effect: (altKey: boolean) => "copy" | "move";
   onDrop: (altKey: boolean) => void;
-}
-
-/**
- * The drop each cell is while `p` is dragged, or null when nothing is, or
- * when the cell is the dragged meal's own: a meal let go where it started
- * stays as it was, so that cell does not take the drop at all.
- */
-export function cellDrop(
-  p: Placing | null,
-  cell: CellRef,
-  onDrop: (cell: CellRef, altKey: boolean) => void,
-): CellDrop | null {
-  if (!p || isOwnCell(p, cell)) return null;
-  return {
-    effect: (altKey) => (copies(p, altKey) ? "copy" : "move"),
-    onDrop: (altKey) => onDrop(cell, altKey),
-  };
 }
 
 /**

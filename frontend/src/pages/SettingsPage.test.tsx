@@ -9,12 +9,39 @@
  */
 
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { THEME_STORAGE_KEY } from "@rudehn/ui/theme-script";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HttpError, mockBackend, type MockRequest } from "../test/backend";
 import { beavercreek, cartStatus, labelUsages as labels, riverside } from "../test/fixtures";
 import { renderApp } from "../test/render";
 import { setViewportWidth } from "../test/viewport";
+
+describe("the theme", () => {
+  const theme = () => document.documentElement.dataset.theme;
+  afterEach(() => delete document.documentElement.dataset.theme);
+
+  it("starts as the device's own, and can be light, dark or that again", async () => {
+    mockBackend({ "GET /api/pricing/status": { enabled: false, store: null } });
+    const { user } = renderApp("/settings");
+    const choices = within(screen.getByRole("group", { name: "Theme" }));
+    const pressed = () => choices.getAllByRole("button", { pressed: true }).map((b) => b.textContent);
+    expect(pressed()).toEqual(["System"]);
+    expect(theme()).toBeUndefined();
+
+    await user.click(choices.getByRole("button", { name: "Dark" }));
+    expect(pressed()).toEqual(["Dark"]);
+    expect(theme()).toBe("dark");
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+
+    await user.click(choices.getByRole("button", { name: "Light" }));
+    expect(theme()).toBe("light");
+
+    await user.click(choices.getByRole("button", { name: "System" }));
+    expect(theme()).toBeUndefined();
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+  });
+});
 
 describe("SettingsPage", () => {
   it("explains itself when pricing has no credentials", async () => {

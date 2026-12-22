@@ -1162,6 +1162,56 @@ describe("RecipeFormPage: reading a pasted recipe", () => {
     await waitFor(() => expect(backend.requestsTo("POST /api/recipes/:id/image")).toHaveLength(1));
   });
 
+  it("finishes the same recipe when its photo failed, rather than making a second", async () => {
+    const created = recipe({ id: 42, title: "Soup" });
+    let fails = true;
+    const backend = formBackend({
+      "POST /api/recipes": created,
+      "PUT /api/recipes/:id": created,
+      "POST /api/recipes/:id/image": () =>
+        fails ? new HttpError(415, "Image must be JPEG, PNG, or WebP") : created,
+      "GET /api/recipes/:id": created,
+    });
+    const { user } = renderApp("/recipes/new");
+    await user.type(screen.getByLabelText("Title"), "Soup");
+    await user.upload(photoInput(), new File(["x"], "soup.jpg", { type: "image/jpeg" }));
+    await user.click(screen.getByRole("button", { name: "Create recipe" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The recipe is saved, but its photo is not: Image must be JPEG, PNG, or WebP",
+    );
+    // Another recipe read in now would be saved over this one.
+    expect(screen.queryByPlaceholderText(/paste a recipe url/i)).toBeNull();
+    expect(screen.getByRole("link", { name: "Go to recipe" })).toHaveAttribute("href", "/recipes/42");
+
+    fails = false;
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("heading", { name: "Soup" });
+    expect(backend.requestsTo("POST /api/recipes")).toHaveLength(1);
+    expect(backend.requestsTo("PUT /api/recipes/:id")).toHaveLength(1);
+    expect(backend.requestsTo("POST /api/recipes/:id/image")).toHaveLength(2);
+  });
+
+  it("takes off a photo that landed though its reply was lost", async () => {
+    const created = recipe({ id: 42, title: "Soup" });
+    const backend = formBackend({
+      "POST /api/recipes": created,
+      "PUT /api/recipes/:id": { ...created, image_filename: "landed.jpg" },
+      "POST /api/recipes/:id/image": new HttpError(502, "Bad gateway."),
+      "DELETE /api/recipes/:id/image": created,
+      "GET /api/recipes/:id": created,
+    });
+    const { user } = renderApp("/recipes/new");
+    await user.type(screen.getByLabelText("Title"), "Soup");
+    await user.upload(photoInput(), new File(["x"], "soup.jpg", { type: "image/jpeg" }));
+    await user.click(screen.getByRole("button", { name: "Create recipe" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Remove photo" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByRole("heading", { name: "Soup" });
+    expect(backend.requestsTo("DELETE /api/recipes/:id/image")).toHaveLength(1);
+  });
+
   it("drops a linked page's photo when text is read in its place", async () => {
     const created = recipe({ id: 42, title: "Black bean soup" });
     const backend = formBackend({

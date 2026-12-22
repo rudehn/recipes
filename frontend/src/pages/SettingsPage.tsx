@@ -1,4 +1,4 @@
-import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, TextLink } from "@rudehn/ui";
+import { Alert, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, TextLink, ThemeToggle } from "@rudehn/ui";
 import { Pencil, ShoppingCart, Tag, Trash2 } from "lucide-react";
 import { Fragment, useCallback, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -15,9 +15,9 @@ import { errorMessage, useLoad } from "../useLoad";
 import { PAGE_HEADER } from "../components/shell/styles";
 
 /**
- * Where the Kroger store is chosen.
+ * Where the theme, the Kroger store and the labels are set.
  *
- * Choosing one is not really a preference. Kroger returns no price at all
+ * Choosing a store is not really a preference. Kroger returns no price at all
  * without a store, so until this is set there is nothing for the rest of the
  * pricing features to show - which is why the page says so plainly rather
  * than leaving an empty field to be discovered.
@@ -198,6 +198,18 @@ export default function SettingsPage() {
       <PageHeader className={PAGE_HEADER} title="Settings" />
 
       <div className="flex flex-col gap-4">
+        {/* First, since it needs nothing loaded and so never moves. */}
+        <Card as="section">
+          <CardHeader title="Appearance" />
+          <div className={CARD_COLUMN}>
+            <ThemeToggle className="self-start" />
+            <p className="m-0 text-sm text-muted-foreground">
+              System follows your device&rsquo;s light or dark setting. The choice is kept on this
+              device.
+            </p>
+          </div>
+        </Card>
+
         {loadError && (
           <LoadFailure
             what="your settings"

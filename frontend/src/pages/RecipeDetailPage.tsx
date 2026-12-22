@@ -18,6 +18,7 @@ import { toISODate } from "../dates";
 import { below, PHONE } from "../layout";
 import { dayName, planMark, planWindow } from "../recipeDetail";
 import { highlightedIngredients, highlightedNutritionLine } from "../recipeLink";
+import { smoothly } from "../smoothly";
 import { recipeSteps } from "../steps";
 import { useAction } from "../useAction";
 import { useDialogData } from "../useDialogData";
@@ -261,7 +262,7 @@ export default function RecipeDetailPage() {
   /** Open the breakdown and bring it into view, from the per-serving card. */
   function explainNutrition() {
     setExplaining(true);
-    nutritionSection.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    nutritionSection.current?.scrollIntoView({ behavior: smoothly(), block: "start" });
   }
 
   async function chooseFood(food: FoodChoice | null) {

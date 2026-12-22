@@ -7,11 +7,13 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { runInThisContext } from "node:vm";
 import { resolveColor, type Tokens } from "@rudehn/tokens";
 import tokens from "@rudehn/tokens/tokens.json" with { type: "json" };
-import { describe, expect, it } from "vitest";
+import { THEME_STORAGE_KEY, themeScript } from "@rudehn/ui/theme-script";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { themeManifest, themePage } from "../themeColors";
+import { themeColorScript, themeManifest, themePage } from "../themeColors";
 
 const read = (path: string) => readFileSync(resolve(process.cwd(), path), "utf8");
 const background = (theme: "light" | "dark") =>
@@ -44,5 +46,45 @@ describe("the colours around the app", () => {
 
   it("fail the build when the page has lost a tag to write one into", () => {
     expect(() => themePage("<head></head>")).toThrow(/theme-color/);
+  });
+});
+
+describe("the theme picked in Settings", () => {
+  const root = document.documentElement;
+  const run = (script: string) => runInThisContext(script);
+
+  afterEach(() => {
+    root.removeAttribute("data-theme");
+    document.head.innerHTML = "";
+  });
+
+  it("is on the page before the app, and before any stylesheet", () => {
+    const page = new DOMParser().parseFromString(themePage(read("index.html")), "text/html");
+    const script = page.head.querySelector("script");
+    expect(script?.textContent).toBe(themeScript + themeColorScript);
+    expect(script?.getAttribute("type")).toBeNull();
+    expect(script?.previousElementSibling?.getAttribute("name")).toBe("theme-color");
+  });
+
+  it("takes the colours around the app with it, and System gives them back", async () => {
+    const page = new DOMParser().parseFromString(themePage(read("index.html")), "text/html");
+    const metas = [...page.querySelectorAll<HTMLMetaElement>("meta[name='theme-color']")].map(
+      (meta) => document.head.appendChild(document.adoptNode(meta)),
+    );
+    const colours = () => metas.map((meta) => meta.content);
+    const [dark, light] = [background("dark"), background("light")];
+
+    localStorage.setItem(THEME_STORAGE_KEY, "dark");
+    run(themeScript + themeColorScript);
+    expect(root.dataset.theme).toBe("dark");
+    expect(colours()).toEqual([dark, dark]);
+
+    root.dataset.theme = "light";
+    await Promise.resolve();
+    expect(colours()).toEqual([light, light]);
+
+    delete root.dataset.theme;
+    await Promise.resolve();
+    expect(colours()).toEqual([dark, light]);
   });
 });
