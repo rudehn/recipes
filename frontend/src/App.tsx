@@ -6,6 +6,7 @@ import GroceryPage from "./pages/GroceryPage";
 import HomePage from "./pages/HomePage";
 import IngredientPage from "./pages/IngredientPage";
 import IngredientsPage from "./pages/IngredientsPage";
+import NotFoundPage from "./pages/NotFoundPage";
 import PlannerPage from "./pages/PlannerPage";
 import RecipeDetailPage from "./pages/RecipeDetailPage";
 import RecipeFormPage from "./pages/RecipeFormPage";
@@ -42,6 +43,7 @@ export default function App() {
         {/* Registered whether or not pricing is on, so the page can explain
             itself to anyone who follows a link to it. */}
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );
