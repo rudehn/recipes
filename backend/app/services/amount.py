@@ -19,8 +19,11 @@ Two answers are offered:
   the unit is not a measure ("1 bunch", "2 cans").
 """
 
+import math
 import re
 from dataclasses import dataclass
+
+from .quantity import SNAP_TOLERANCE, format_quantity
 
 WEIGHT = "weight"
 VOLUME = "volume"
@@ -195,7 +198,50 @@ _WORDS = (CONTAINERS | _OTHER_UNITS | {"cup"}) - {"smidgen"}
 
 def display(canonical: str, total: float) -> str:
     """How a canonical unit is printed after `total` of it: "3 cups",
-    "2 pinches", "1 cup", "2 tbsp"."""
-    if canonical not in _WORDS or total <= 1:
+    "2 pinches", "1 cup", "2 tbsp". It agrees with the number as printed, so
+    a total that prints as 1 takes the singular."""
+    if canonical not in _WORDS or total <= 1 + SNAP_TOLERANCE:
         return canonical
     return _plural(canonical)
+
+
+# Below an eighth of its unit an amount has no fraction to print, nor a cup or
+# a spoon to measure it with, so it is written in a smaller unit instead.
+_SMALLEST = 1 / 8 - SNAP_TOLERANCE
+_TSP_IN = {"cup": 48, "tbsp": 3, "tsp": 1}
+_SMALLER = {"lb": ("oz", 16), "kg": ("g", 1000), "l": ("ml", 1000)}
+_PINCHES = frozenset({"pinch", "dash", "smidgen"})
+
+
+def written(total: float, canonical: str | None) -> str:
+    """An amount as the app prints it: "1½ cups", "3", "2 tbsp".
+
+    One too small to measure in its own unit is written in a smaller one, to
+    the nearest spoon: 0.04 cup is "2 tsp", and less than any spoon holds is
+    "a pinch". Kept in step with formatQuantity in frontend/src/quantity.ts;
+    tests/fixtures/amounts.json holds the cases both must agree on.
+    """
+    if canonical is None:
+        return format_quantity(total)
+    if 0 < total < _SMALLEST:
+        if canonical in _PINCHES:
+            return "a pinch"
+        if canonical in _TSP_IN:
+            return _spoons(total * _TSP_IN[canonical])
+        if canonical in _SMALLER:
+            smaller, times = _SMALLER[canonical]
+            return written(total * times, smaller)
+    return f"{format_quantity(total)} {display(canonical, total)}"
+
+
+def _spoons(tsp: float) -> str:
+    """A small volume in the spoons that measure it."""
+    if tsp < _SMALLEST:
+        return "a pinch"
+    tbsp = tsp / 3
+    if tbsp >= 1 - SNAP_TOLERANCE and "." not in format_quantity(tbsp):
+        return f"{format_quantity(tbsp)} tbsp"
+    if "." in format_quantity(tsp):
+        # Halves round up, as they do in the frontend.
+        tsp = 1 / 8 if tsp < 3 / 16 else math.floor(tsp * 4 + 0.5) / 4
+    return f"{format_quantity(tsp)} tsp"

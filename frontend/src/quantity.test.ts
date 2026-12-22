@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { formatAmount, formatQuantity, parseQuantity } from "./quantity";
@@ -73,6 +75,41 @@ describe("formatQuantity", () => {
     // "salt, to taste" has neither amount nor unit.
     expect(formatQuantity(null, null)).toBe("");
     expect(formatQuantity(null, "tsp")).toBe("");
+  });
+
+  // The backend's test_amount.py reads the same file, so the recipe page and
+  // the grocery list cannot come to write one amount two ways.
+  const shared: [number, string | null, string][] = JSON.parse(
+    readFileSync(resolve(process.cwd(), "../backend/tests/fixtures/amounts.json"), "utf8"),
+  );
+  it.each(shared)("writes %s %s as the backend does: %s", (q, unit, text) => {
+    expect(formatQuantity(q, unit)).toBe(text);
+  });
+
+  it.each([
+    [2, "teaspoon", "2 teaspoons"],
+    [1, "tablespoons", "1 tablespoon"],
+    [1 / 3, "cloves", "⅓ clove"],
+    [3, "Cup", "3 Cups"],
+    [1, "pinches", "1 pinch"],
+    [1, "boxes", "1 box"],
+    [12, "ounce", "12 ounces"],
+    [1, "lbs", "1 lb"],
+    [2, "lbs", "2 lbs"],
+    [2, "fluid ounce", "2 fluid ounces"],
+  ])("makes the unit agree with the number: %s %s is %s", (q, unit, text) => {
+    expect(formatQuantity(q, unit)).toBe(text);
+  });
+
+  it("keeps a spelled-out spoon spelled out when it goes smaller", () => {
+    expect(formatQuantity(0.1, "tablespoons")).toBe("¼ teaspoon");
+    expect(formatQuantity(0.05, "pound")).toBe("0.8 ounce");
+  });
+
+  it("leaves a unit it does not know as the recipe wrote it", () => {
+    expect(formatQuantity(2, "large")).toBe("2 large");
+    expect(formatQuantity(1, "handfuls")).toBe("1 handfuls");
+    expect(formatQuantity(2, "14 oz can")).toBe("2 14 oz can");
   });
 });
 

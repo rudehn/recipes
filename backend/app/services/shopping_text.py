@@ -29,7 +29,6 @@ from . import amount
 from .amount import Measure
 from .identity import Identity
 from .list_marks import read_list_marks
-from .quantity import format_quantity
 from .recipe_import import parse_ingredient_line
 
 # More lines than any one trip, so a paste of something that is not a list -
@@ -100,10 +99,7 @@ def _read_line(text: str) -> _Line:
 
 
 def _format_amount(per_unit: dict[str, float]) -> str:
-    parts = []
-    for unit, total in per_unit.items():
-        parts.append(f"{format_quantity(total)} {amount.display(unit, total)}")
-    return " + ".join(parts)
+    return " + ".join(amount.written(total, unit) for unit, total in per_unit.items())
 
 
 def _items(text: str) -> list[str]:

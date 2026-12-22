@@ -1,5 +1,8 @@
 """The one vocabulary of units: how an amount is read, wherever it is read."""
 
+import json
+from pathlib import Path
+
 import pytest
 
 from app.services.amount import (
@@ -12,6 +15,7 @@ from app.services.amount import (
     is_container,
     is_unit,
     unit,
+    written,
 )
 from app.services.lint import ingredient_issue
 from app.services.recipe_import import parse_ingredient_line
@@ -148,6 +152,16 @@ def test_unit_words_hold_every_single_word_spelling():
 )
 def test_a_unit_prints_with_its_plural(canonical, total, printed):
     assert display(canonical, total) == printed
+
+
+# The frontend's quantity.test.ts reads the same file, so the recipe page and
+# the grocery list cannot come to write one amount two ways.
+AMOUNTS = json.loads((Path(__file__).parent / "fixtures" / "amounts.json").read_text())
+
+
+@pytest.mark.parametrize(("total", "canonical", "text"), AMOUNTS)
+def test_an_amount_is_written_as_the_frontend_writes_it(total, canonical, text):
+    assert written(total, canonical) == text
 
 
 @pytest.mark.parametrize(

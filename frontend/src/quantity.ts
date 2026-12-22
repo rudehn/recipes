@@ -7,9 +7,10 @@
  * actually measure; `parseQuantity` accepts those same fractions back when
  * someone types one into the recipe form.
  *
- * Kept in step with backend/app/services/quantity.py, which does the same job
- * for the grocery list. The two must agree or the same amount would read
- * differently on the recipe page and the shopping list.
+ * Kept in step with backend/app/services/quantity.py and `written` in
+ * amount.py, which do the same job for the grocery list. The two must agree or
+ * the same amount would read differently on the recipe page and the shopping
+ * list; backend/tests/fixtures/amounts.json holds the cases both are tested on.
  */
 
 /**
@@ -98,11 +99,93 @@ export function formatAmount(q: number): string {
   return whole ? `${whole}${glyph}` : glyph;
 }
 
-/** Render a quantity with its unit: "1½ cups", "3", or "" when unquantified. */
+/** Units written as words, which take a plural. "large" and the like are not here, so they stay. */
+const UNIT_NOUNS = new Set([
+  "cup", "teaspoon", "tablespoon", "fluid ounce", "ounce", "pound", "gram", "kilogram",
+  "milliliter", "millilitre", "liter", "litre", "pint", "quart", "gallon",
+  "can", "jar", "bottle", "package", "packet", "envelope", "bag", "box", "carton",
+  "container", "pouch", "tub", "tin",
+  "clove", "strip", "bunch", "piece", "slice", "pinch", "dash", "stick", "head", "sprig",
+  "stalk", "ear",
+]);
+
+/** Abbreviations, which are written alike for one and for many, but may have been typed with an "s". */
+const UNIT_ABBREVIATIONS = new Set(["tsp", "tbsp", "lb", "oz", "pt", "qt", "gal", "pkg", "pc", "kg"]);
+
+const plural = (noun: string) => (/(ch|sh|x)$/.test(noun) ? `${noun}es` : `${noun}s`);
+
+/** A unit's singular as a set of known ones has it, or null if it is not one of them. */
+function singularIn(units: Set<string>, unit: string): string | null {
+  for (const ending of ["", "s", "es"]) {
+    const word = unit.slice(0, unit.length - ending.length);
+    if (unit.toLowerCase().endsWith(ending) && units.has(word.toLowerCase())) return word;
+  }
+  return null;
+}
+
+/**
+ * The unit as it is said after `q` of it: "1 clove", "2 teaspoons". It agrees
+ * with the number as printed, so 1.005 takes the singular. A unit the app does
+ * not know stays as the recipe wrote it.
+ */
+function agreeing(q: number, unit: string): string {
+  const one = q <= 1 + SNAP_TOLERANCE;
+  const noun = singularIn(UNIT_NOUNS, unit);
+  if (noun !== null) return one ? noun : plural(noun);
+  return (one && singularIn(UNIT_ABBREVIATIONS, unit)) || unit;
+}
+
+/**
+ * Below an eighth of its unit an amount has no fraction to show, nor a cup or
+ * a spoon to measure it with, so it is written in a smaller unit instead.
+ */
+const SMALLEST = 1 / 8 - SNAP_TOLERANCE;
+const TSP_IN: Record<string, number> = { cup: 48, c: 48, tablespoon: 3, tbsp: 3, teaspoon: 1, tsp: 1 };
+const SMALLER: Record<string, [string, number]> = {
+  pound: ["ounce", 16],
+  lb: ["oz", 16],
+  kilogram: ["gram", 1000],
+  kg: ["g", 1000],
+  liter: ["milliliter", 1000],
+  litre: ["millilitre", 1000],
+  l: ["ml", 1000],
+};
+const PINCHES = new Set(["pinch", "dash", "smidgen"]);
+
+const isMeasured = (q: number) => !formatAmount(q).includes(".");
+
+/** A small volume in the spoons that measure it, or a pinch where none does. */
+function spoons(tsp: number, inWords: boolean): string {
+  if (tsp < SMALLEST) return "a pinch";
+  const tbsp = tsp / 3;
+  if (tbsp >= 1 - SNAP_TOLERANCE && isMeasured(tbsp)) {
+    return `${formatAmount(tbsp)} ${agreeing(tbsp, inWords ? "tablespoon" : "tbsp")}`;
+  }
+  const spoon = isMeasured(tsp) ? tsp : tsp < 3 / 16 ? 1 / 8 : Math.floor(tsp * 4 + 0.5) / 4;
+  return `${formatAmount(spoon)} ${agreeing(spoon, inWords ? "teaspoon" : "tsp")}`;
+}
+
+/**
+ * Render a quantity with its unit: "1½ cups", "3", or "" when unquantified.
+ *
+ * The unit agrees with the number, whatever number the recipe wrote it for:
+ * one teaspoon doubled is "2 teaspoons". An amount too small to measure in its
+ * own unit is written in a smaller one, to the nearest spoon: 0.04 cup is
+ * "2 tsp", and less than any spoon holds is "a pinch".
+ */
 export function formatQuantity(q: number | null, unit: string | null): string {
   if (q === null) return "";
-  const amount = formatAmount(q);
-  return unit ? `${amount} ${unit}` : amount;
+  if (!unit) return formatAmount(q);
+  if (q > 0 && q < SMALLEST) {
+    const small = (singularIn(UNIT_NOUNS, unit) ?? singularIn(UNIT_ABBREVIATIONS, unit) ?? unit).toLowerCase();
+    if (PINCHES.has(small)) return "a pinch";
+    if (Object.hasOwn(TSP_IN, small)) return spoons(q * TSP_IN[small], small.endsWith("spoon"));
+    if (Object.hasOwn(SMALLER, small)) {
+      const [smaller, times] = SMALLER[small];
+      return formatQuantity(q * times, smaller);
+    }
+  }
+  return `${formatAmount(q)} ${agreeing(q, unit)}`;
 }
 
 /**
