@@ -178,7 +178,7 @@ describe("sending the grocery list to a Kroger cart", () => {
     await openReview(user);
 
     const line = (await screen.findByText("for 2 cups")).closest("li")!;
-    expect(line.querySelector("img.product-image")).toHaveAttribute(
+    expect(line.querySelector("img")).toHaveAttribute(
       "src",
       "https://img.test/flour",
     );

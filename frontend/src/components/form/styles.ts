@@ -6,4 +6,4 @@
  * with one 16px step more.
  */
 export const FORM_ABOVE_TAB_BAR =
-  "phone:scroll-mb-[calc(var(--legacy-tabbar)+--spacing(4)+env(safe-area-inset-bottom))]";
+  "phone:scroll-mb-[calc(var(--tab-bar-height)+--spacing(4)+env(safe-area-inset-bottom))]";

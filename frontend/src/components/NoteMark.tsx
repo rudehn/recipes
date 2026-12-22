@@ -1,3 +1,4 @@
+import { cn } from "@rudehn/ui";
 import {
   useEffect,
   useId,
@@ -9,11 +10,29 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 
+import { NOTE_ACTION } from "./noteStyles";
+
 /** The least gap kept between an open note and the side of the screen, in px. */
 const EDGE = 12;
 
 /** Between the mark and the note under it, in px. */
 const GAP = 6;
+
+/**
+ * The round mark itself, a button or a badge. Sized in em so it rides the line
+ * it sits in, and yellow for something to know, with its ring and glyph
+ * carrying the contrast the fill alone lacks against the page.
+ */
+const MARK = cn(
+  "inline-grid size-[1.15em] flex-none place-items-center rounded-full border-[1.5px] border-solid p-0",
+  "align-text-bottom font-sans text-[0.8rem] leading-none font-bold",
+);
+const TONES = {
+  note: "border-warning-text bg-warning text-warning-foreground",
+  // Green, the colour of money saved elsewhere in the list.
+  saving: "border-success bg-success-subtle text-success-text",
+};
+
 
 /**
  * Where the visible window ends: the top of the phone's tab bar when it is
@@ -45,9 +64,9 @@ export function NoteMark({
 }) {
   return (
     <InfoMark label={`Note about ${name}`}>
-      <span className="note-text">{note}</span>
+      <span className="whitespace-pre-line wrap-anywhere">{note}</span>
       {ingredientKey && (
-        <Link className="note-edit" to={`/ingredients/${ingredientKey}`}>
+        <Link className={NOTE_ACTION} to={`/ingredients/${ingredientKey}`}>
           Edit note
         </Link>
       )}
@@ -153,11 +172,21 @@ export function InfoMark({
   }
 
   return (
-    <span className="note-mark-wrap" ref={wrapper} onClick={(event) => event.stopPropagation()}>
+    <span
+      className="relative ms-1.5 inline-flex align-text-bottom whitespace-normal"
+      ref={wrapper}
+      onClick={(event) => event.stopPropagation()}
+    >
       <button
         ref={mark}
         type="button"
-        className={`note-mark${tone === "saving" ? " saving" : ""}`}
+        className={cn(
+          MARK,
+          TONES[tone],
+          "cursor-pointer outline-ring focus-visible:outline-2 focus-visible:outline-offset-2",
+          // A tap target the size of a fingertip, without growing the mark itself.
+          "after:absolute after:-inset-2.5 after:content-['']",
+        )}
         aria-label={label}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -167,7 +196,13 @@ export function InfoMark({
       </button>
       {open && (
         <span
-          className="note-popover"
+          className={cn(
+            // Over the phone's tab bar, which would otherwise hide the end of a
+            // note opened near the bottom of the screen.
+            "fixed z-30 grid w-max max-w-[min(20rem,calc(100vw-2rem))] gap-2 px-3 py-2.5",
+            "rounded-lg border border-solid border-border bg-popover text-popover-foreground shadow-lg",
+            "text-left font-sans text-sm/[1.45] font-normal tracking-normal whitespace-normal no-underline",
+          )}
           id={id}
           role="note"
           ref={popover}
@@ -188,7 +223,7 @@ export function InfoMark({
  */
 export function NoteBadge({ id, className }: { id?: string; className?: string }) {
   return (
-    <span id={id} className={className ? `note-mark ${className}` : "note-mark"} role="img" aria-label="Has a note">
+    <span id={id} className={cn(MARK, TONES.note, className)} role="img" aria-label="Has a note">
       !
     </span>
   );

@@ -1,9 +1,7 @@
 /**
  * The recipe search page drawn in Tailwind and the design system.
  *
- * Every state renders no class the old stylesheet still draws, except the header's: every
- * page with a design-system header still takes its gap from `page-header`.
- * Every paragraph and list sets its own box, since preflight is off.
+ * Every state renders no class the old stylesheet drew.
  * jsdom lays nothing out, so the classes that give the page its sizes stand in for a
  * browser's measurements here; the page was checked by eye in one too.
  */
@@ -14,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { HttpError, mockBackend } from "../test/backend";
 import { recipeDraft } from "../test/fixtures";
 import { renderApp } from "../test/render";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 
 const banana = recipeDraft({
   title: "One bowl banana bread",
@@ -54,13 +52,12 @@ describe("the recipe search page", () => {
       () => search(new HttpError(503, "Search is unavailable.")),
       () => screen.findByText("Search is unavailable."),
     ],
-  ])("draws %s with only the header's old class and no browser margins", async (_n, start, reach) => {
+  ])("draws %s with only the header's old class", async (_n, start, reach) => {
     await start();
     await reach();
 
     const main = screen.getByRole("main");
-    expect(oldClassesIn(main)).toEqual(["page-header"]);
-    expectNoBrowserMargins(main);
+    expect(oldClassesIn(main)).toEqual([]);
   });
 
   it("keeps a long strip of tabs scrolling sideways rather than wrapping", async () => {

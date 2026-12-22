@@ -83,7 +83,7 @@ export function AddToPlan({
       // the page's padding on each side, safe-area insets and all.
       className={cn(
         "w-96 max-w-none",
-        "phone:w-[calc(100vw-var(--legacy-page-gutter-left)-var(--legacy-page-gutter-right))]",
+        "phone:w-[calc(100vw-var(--page-gutter-left)-var(--page-gutter-right))]",
       )}
       open={open}
       onOpenChange={openChange}

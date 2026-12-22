@@ -22,7 +22,7 @@ export const TEXT_BUTTON = cn(
 );
 
 /** A phone's band runs edge to edge, with the page's gutters inside it. */
-export const BAND = "pr-(--legacy-page-gutter-right) pl-(--legacy-page-gutter-left)";
+export const BAND = "pr-(--page-gutter-right) pl-(--page-gutter-left)";
 
 /** The id of a line's Have it button, for the focus to come back to after an undo. */
 export const haveItId = (key: string) => `have-it-${key}`;

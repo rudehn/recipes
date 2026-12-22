@@ -186,9 +186,9 @@ export function DayAgenda({
             }}
             className={cn(
               "relative border-0 border-t border-solid border-border outline-none first:border-t-0",
-              "pr-2 pl-4 phone:pl-(--legacy-page-gutter-left)",
-              "scroll-mt-(--legacy-topbar-clearance)",
-              "phone:scroll-mb-[calc(var(--legacy-tabbar)+env(safe-area-inset-bottom)+1rem)]",
+              "pr-2 pl-4 phone:pl-(--page-gutter-left)",
+              "scroll-mt-(--topbar-clearance)",
+              "phone:scroll-mb-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom)+1rem)]",
               isToday &&
                 "bg-accent before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-primary",
             )}

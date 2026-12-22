@@ -143,7 +143,7 @@ describe("the recipe page", () => {
     await user.click(await screen.findByRole("button", { name: "Add to plan" }));
     const chooser = await screen.findByRole("dialog", { name: "Add to plan" });
     expect(chooser).toHaveClass(
-      "phone:w-[calc(100vw-var(--legacy-page-gutter-left)-var(--legacy-page-gutter-right))]",
+      "phone:w-[calc(100vw-var(--page-gutter-left)-var(--page-gutter-right))]",
     );
   });
 
@@ -259,9 +259,9 @@ describe("the ingredients and steps", () => {
     renderApp("/recipes/1?ingredient=10");
 
     const row = (await screen.findByText("chicken thighs")).closest("li")!;
-    expect(row).toHaveClass("bg-accent", "scroll-mt-(--legacy-topbar-clearance)");
+    expect(row).toHaveClass("bg-accent", "scroll-mt-(--topbar-clearance)");
     expect(row).toHaveClass(
-      "phone:scroll-mb-[calc(var(--legacy-tabbar)+env(safe-area-inset-bottom))]",
+      "phone:scroll-mb-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))]",
     );
   });
 
@@ -375,10 +375,10 @@ describe("the ingredients and steps", () => {
     expect(card).toHaveClass("phone:rounded-none", "phone:border-x-0");
     // The page's own gutters given back and kept inside, inset and all.
     expect(card).toHaveClass(
-      "phone:-ml-(--legacy-page-gutter-left)",
-      "phone:-mr-(--legacy-page-gutter-right)",
-      "phone:pl-(--legacy-page-gutter-left)",
-      "phone:pr-(--legacy-page-gutter-right)",
+      "phone:-ml-(--page-gutter-left)",
+      "phone:-mr-(--page-gutter-right)",
+      "phone:pl-(--page-gutter-left)",
+      "phone:pr-(--page-gutter-right)",
     );
   });
 
@@ -389,8 +389,8 @@ describe("the ingredients and steps", () => {
 
     const photo = await screen.findByRole("img", { name: curry.title });
     expect(photo.parentElement).toHaveClass(
-      "phone:-ml-(--legacy-page-gutter-left)",
-      "phone:-mr-(--legacy-page-gutter-right)",
+      "phone:-ml-(--page-gutter-left)",
+      "phone:-mr-(--page-gutter-right)",
     );
   });
 });

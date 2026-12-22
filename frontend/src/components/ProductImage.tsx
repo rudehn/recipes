@@ -14,7 +14,8 @@ export function ProductImage({ src }: { src?: string | null }) {
   if (!src || failed) return null;
   return (
     <img
-      className="product-image"
+      // Square and fixed, whatever Kroger sends, so a row of them is a tidy column.
+      className="size-10 flex-none rounded-lg border border-solid border-border/70 bg-card object-contain"
       src={src}
       alt=""
       width={40}

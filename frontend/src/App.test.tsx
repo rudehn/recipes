@@ -242,3 +242,23 @@ describe("the planner's old address", () => {
     expect(await screen.findByRole("button", { name: "Labels: Dad" })).toBeVisible();
   });
 });
+
+describe("an address that matches no page", () => {
+  it.each(["/no-such-page", "/styleguide", "/recipes/1/nope"])(
+    "says so inside the shell at %s, with a way Home",
+    async (path) => {
+      shellBackend();
+      const { user } = renderApp(path);
+
+      expect(screen.getByRole("heading", { level: 1, name: "Nothing here" })).toBeInTheDocument();
+      expect(
+        screen.getByText(`The address ${path} does not match a page in Rude Food.`),
+      ).toBeInTheDocument();
+      // Inside the shell: the sections are still there to go on from.
+      expect(nav()).toBeInTheDocument();
+
+      await user.click(screen.getByRole("link", { name: "Go to Home" }));
+      expect(await screen.findByRole("heading", { name: /This week/ })).toBeInTheDocument();
+    },
+  );
+});

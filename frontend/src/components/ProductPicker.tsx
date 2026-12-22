@@ -1,4 +1,4 @@
-import { Badge, Button, Dialog, Input } from "@rudehn/ui";
+import { Badge, Button, Dialog, Input, cn } from "@rudehn/ui";
 import { useCallback, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { Link } from "react-router-dom";
@@ -11,6 +11,16 @@ import { useLoad } from "../useLoad";
 import { InlineResults } from "./InlineResults";
 import { Price } from "./Price";
 import { ProductImage } from "./ProductImage";
+import {
+  PICKER_CHOSEN,
+  PICKER_DESCRIPTION,
+  PICKER_FIGURE,
+  PICKER_LIST,
+  PICKER_NOTE,
+  PICKER_ROW,
+  PICKER_SEARCH,
+  PICKER_SKIP,
+} from "./pickerStyles";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
 
@@ -66,17 +76,17 @@ export function ProductPickerModal({
       {intro}
       <ProductSearch line={line} onPick={onPick} layout="dialog" inputRef={searchBox}>
         {offerNone && (
-          <button type="button" className="modal-food skip" onClick={() => onPick(null)}>
+          <button type="button" className={PICKER_SKIP} onClick={() => onPick(null)}>
             Don&rsquo;t price this
           </button>
         )}
         {line.hand_picked && (
-          <button type="button" className="modal-food skip" onClick={onForget}>
+          <button type="button" className={PICKER_SKIP} onClick={onForget}>
             Back to the automatic pick
           </button>
         )}
         {ingredientKey && (
-          <Link className="modal-food skip" to={`/ingredients/${ingredientKey}`}>
+          <Link className={PICKER_SKIP} to={`/ingredients/${ingredientKey}`}>
             Open {line.name}&rsquo;s page
           </Link>
         )}
@@ -201,7 +211,7 @@ export function ProductSearch({
 
   return (
     <>
-      <div className="modal-search bg-popover">
+      <div className={PICKER_SEARCH}>
         <Input
           ref={inputRef}
           aria-label="Search products"
@@ -210,27 +220,27 @@ export function ProductSearch({
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
-      <div className="modal-list">
+      <div className={PICKER_LIST}>
         {options.map((option) => {
           const chosen = option.product_id === line.product?.product_id;
           return (
             <button
               key={option.product_id}
               type="button"
-              className={`modal-food${chosen ? " chosen" : ""}`}
+              className={cn(PICKER_ROW, chosen && PICKER_CHOSEN)}
               aria-pressed={chosen}
               onClick={() => onPick(option.product_id)}
             >
               <ProductImage src={option.image} />
-              <span className="description">
+              <span className={PICKER_DESCRIPTION}>
                 {option.description}
                 {option.size && ` · ${option.size}`}
               </span>
-              <span className="per">{money(offerPrice(option) ?? option.regular)}</span>
+              <span className={PICKER_FIGURE}>{money(offerPrice(option) ?? option.regular)}</span>
             </button>
           );
         })}
-        {options.length === 0 && <p className="modal-note">{empty}</p>}
+        {options.length === 0 && <p className={PICKER_NOTE}>{empty}</p>}
         {children}
       </div>
     </>

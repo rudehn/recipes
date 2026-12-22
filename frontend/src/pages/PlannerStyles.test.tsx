@@ -1,8 +1,8 @@
 /**
  * The Plan page drawn in Tailwind and the design system, part by part.
  *
- * jsdom lays nothing out, so this holds only that nothing is drawn by the old
- * sheet or the browser's own margins; the page was checked by eye as well.
+ * jsdom lays nothing out, so this holds only that no class of the old sheet
+ * is left; the page was checked by eye as well.
  */
 
 import { screen, within } from "@testing-library/react";
@@ -12,7 +12,7 @@ import { HttpError, type Routes, mockBackend } from "../test/backend";
 import { page, plannedMeal, planCost, recipeSummary } from "../test/fixtures";
 import { onWednesday } from "../test/planner";
 import { renderApp } from "../test/render";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 import { setViewportWidth } from "../test/viewport";
 
 onWednesday();
@@ -21,11 +21,6 @@ const dad = { id: 1, name: "Dad" };
 const curry = recipeSummary({ id: 5, title: "Weeknight chicken curry", servings: 4 });
 const salmon = recipeSummary({ id: 7, title: "Miso salmon" });
 const tacos = recipeSummary({ id: 8, title: "Fish tacos" });
-
-/** Shared with the dialogs of screens still to move. */
-const SHARED = ["modal-list", "modal-note", "modal-search", "recipe-picker-dialog"];
-/** What widens the page, and draws nothing. */
-const HOOKS = ["planner-page"];
 
 const backend = (routes: Routes = {}) =>
   mockBackend({
@@ -59,8 +54,7 @@ const backend = (routes: Routes = {}) =>
   });
 
 function expectDrawnAnew(element: HTMLElement) {
-  expect(oldClassesIn(element).filter((n) => ![...SHARED, ...HOOKS].includes(n))).toEqual([]);
-  expectNoBrowserMargins(element);
+  expect(oldClassesIn(element)).toEqual([]);
 }
 
 describe("the Plan page", () => {
@@ -68,7 +62,7 @@ describe("the Plan page", () => {
     ["the week", 1280],
     ["a tablet's days", 800],
     ["a phone's days", 390],
-  ])("draws %s with no old class and no browser margins", async (_, width) => {
+  ])("draws %s with no old class", async (_, width) => {
     setViewportWidth(width);
     backend();
     renderApp("/plan");

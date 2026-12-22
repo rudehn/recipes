@@ -6,9 +6,6 @@
  */
 
 import { screen, within } from "@testing-library/react";
-import { compile } from "@tailwindcss/node";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { PHONE } from "../../layout";
@@ -38,7 +35,7 @@ describe("the header", () => {
     expect(header()).toHaveClass(
       "sticky",
       "top-0",
-      "z-(--legacy-z-topbar)",
+      "z-20",
       "bg-card",
       "border-border",
     );
@@ -47,28 +44,18 @@ describe("the header", () => {
   it("keeps to the page's measure and gutters, insets and all", () => {
     renderApp("/recipes");
     expect(inner()).toHaveClass(
-      "max-w-(--legacy-width-page)",
+      "max-w-page",
       "px-6",
-      "phone:pl-(--legacy-page-gutter-left)",
-      "phone:pr-(--legacy-page-gutter-right)",
+      "phone:pl-(--page-gutter-left)",
+      "phone:pr-(--page-gutter-right)",
     );
   });
 
-  it("widens with the Plan page, whose rule outranks the usual measure", async () => {
-    renderApp("/recipes");
-    const wide = "in-[.shell:has(.planner-page)]:max-w-(--legacy-width-planner)";
-    expect(inner()).toHaveClass(wide);
-
-    const compiler = await compile(readFileSync(resolve(process.cwd(), "src/app.css"), "utf8"), {
-      base: resolve(process.cwd(), "src"),
-      onDependency: () => {},
-    });
-    const out = compiler.build(["max-w-(--legacy-width-page)", wide]);
-    // The same weight as the usual measure, so what puts it on top is coming after it.
-    const usual = out.indexOf(".max-w-\\(--legacy-width-page\\) {");
-    const plan = out.search(/\.planner-page[^{]*\{\s*max-width: var\(--legacy-width-planner\)/);
-    expect(usual).toBeGreaterThanOrEqual(0);
-    expect(plan).toBeGreaterThan(usual);
+  it("widens with the Plan page, and the page under it", () => {
+    renderApp("/plan");
+    expect(inner()).toHaveClass("max-w-planner");
+    expect(inner()).not.toHaveClass("max-w-page");
+    expect(screen.getByRole("main")).toHaveClass("max-w-planner");
   });
 
   it("sets the brand in the board's type", () => {
@@ -92,6 +79,29 @@ describe("the header", () => {
   });
 });
 
+describe("the page", () => {
+  it("keeps to the page's measure and gutters, and clears the tab bar on a phone", () => {
+    renderApp("/recipes");
+    expect(screen.getByRole("main")).toHaveClass(
+      "max-w-page",
+      "pt-8",
+      "pb-16",
+      "pl-(--page-gutter-left)",
+      "pr-(--page-gutter-right)",
+      "phone:pb-[calc(--spacing(16)+var(--tab-bar-height))]",
+    );
+  });
+
+  it("makes room at its end while the install card floats over it", () => {
+    renderApp("/recipes");
+    expect(screen.getByRole("main")).toHaveClass(
+      "group-has-data-[slot=install-hint]/shell:pb-24",
+      "phone:group-has-data-[slot=install-hint]/shell:pb-[calc(--spacing(32)+var(--tab-bar-height))]",
+    );
+    expect(screen.getByRole("main").parentElement).toHaveClass("group/shell");
+  });
+});
+
 describe("the tab bar", () => {
   beforeEach(() => setViewportWidth(PHONE));
 
@@ -102,7 +112,7 @@ describe("the tab bar", () => {
       "inset-x-0",
       "bottom-0",
       "pb-[env(safe-area-inset-bottom)]",
-      "z-(--legacy-z-topbar)",
+      "z-20",
       "bg-card",
       "border-border",
     );
@@ -112,7 +122,7 @@ describe("the tab bar", () => {
     renderApp("/recipes");
     expect(nav().children).toHaveLength(5);
     for (const tab of nav().children) {
-      expect(tab).toHaveClass("flex-1", "min-w-0", "min-h-(--legacy-tabbar)");
+      expect(tab).toHaveClass("flex-1", "min-w-0", "min-h-(--tab-bar-height)");
     }
   });
 

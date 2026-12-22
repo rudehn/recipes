@@ -1,13 +1,9 @@
 /**
- * The classes the design-system components always render, which the
- * stylesheet's "Design-system markup beside the old element rules" section
- * keys on, and the design-system behaviour that replaced rules of our own.
+ * The design-system markup the app's own CSS and layout lean on, and the
+ * design-system behaviour that replaced rules of our own.
  *
- * Preflight is off, so the old element rules still reach design-system markup;
- * each rule in that section steps around a component by one of these classes.
- * A design-system upgrade that renamed one would quietly let the old rule back
- * in, so the class is pinned here, where the upgrade fails a test instead of a
- * screen.
+ * A design-system upgrade that renamed one of these would quietly change a
+ * screen, so each is pinned here, where the upgrade fails a test instead.
  */
 
 import { readFileSync } from "node:fs";
@@ -16,15 +12,9 @@ import { resolve } from "node:path";
 
 import {
   Button,
-  Card,
   CardHeader,
   Dialog,
-  EmptyState,
-  Fieldset,
-  Input,
   PageHeader,
-  Popover,
-  Textarea,
 } from "@rudehn/ui";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -50,7 +40,7 @@ function tokensTouchBlock(): string {
 }
 
 describe("a design-system Button", () => {
-  it("carries the pressed state the old tap dimming steps around", () => {
+  it("carries the pressed state app.css's tap dimming steps around", () => {
     render(<Button>Save</Button>);
     expect(screen.getByRole("button", { name: "Save" })).toHaveClass("active:translate-y-px");
   });
@@ -61,17 +51,6 @@ describe("a design-system Button", () => {
   });
 });
 
-describe("a design-system title", () => {
-  it("carries the class the old heading rule steps around", () => {
-    render(
-      <Card as="section">
-        <CardHeader title="Pantry" />
-      </Card>,
-    );
-    expect(screen.getByRole("heading", { name: "Pantry" })).toHaveClass("tracking-tight");
-  });
-});
-
 describe("a card's header", () => {
   // The recipe page sets Ingredients (a Stepper beside its title) next to
   // Instructions (a title alone); both headers must be one control tall.
@@ -79,50 +58,6 @@ describe("a card's header", () => {
     render(<CardHeader title="Instructions" />);
     const header = screen.getByRole("heading", { name: "Instructions" }).parentElement?.parentElement;
     expect(header).toHaveClass("min-h-(--control-height)", "items-center");
-  });
-});
-
-describe("a popover", () => {
-  it("titles itself with the classes the old heading rule steps around", async () => {
-    render(
-      <Popover open title="Tags" trigger={<button type="button">Tags</button>}>
-        Words
-      </Popover>,
-    );
-    const title = await screen.findByRole("heading", { name: "Tags" });
-    expect(title).toHaveClass("text-sm", "font-semibold");
-  });
-});
-
-/**
- * A page's header keeps the old page head's phone placing: its actions on a
- * line of their own, the buttons sharing it.
- */
-describe("a design-system PageHeader", () => {
-  it("holds its actions in one wrapper, a child of the header, which the phone rule stretches", () => {
-    render(
-      <PageHeader
-        className="page-header"
-        title="Recipes"
-        actions={<div className="page-actions"><Button>New recipe</Button></div>}
-      />,
-    );
-    const header = screen.getByRole("heading", { name: "Recipes" }).closest("header");
-    expect(header).toHaveClass("page-header");
-    const actions = header!.querySelector(".page-actions")!;
-    expect(actions.parentElement!.parentElement).toBe(header);
-  });
-
-  it("wraps its actions under the title, and a long title inside the page", () => {
-    render(<PageHeader title="Recipes" actions={<Button>New recipe</Button>} />);
-    const title = screen.getByRole("heading", { name: "Recipes" });
-    expect(title.closest("header")).toHaveClass("flex-wrap");
-    expect(title).toHaveClass("wrap-anywhere");
-  });
-
-  it("titles the page with the class the old heading rule steps around", () => {
-    render(<PageHeader title="Recipes" />);
-    expect(screen.getByRole("heading", { level: 1, name: "Recipes" })).toHaveClass("tracking-tight");
   });
 });
 
@@ -146,65 +81,19 @@ describe("a dialog", () => {
   });
 
   it("pads its body 4px top and bottom, which a picker's held search takes in", async () => {
-    // .modal-search reaches up by --legacy-space-4 to sit flush with this.
+    // PICKER_SEARCH reaches up by 4px (-top-1) to sit flush with this.
     render(<Dialog open title="Merge">Words</Dialog>);
     const body = (await screen.findByText("Words")).closest('[data-slot="dialog-body"]');
     expect(body).toHaveClass("py-1");
   });
-
-  it("titles itself with the class the old heading rule steps around", async () => {
-    render(<Dialog open title="Merge">Words</Dialog>);
-    expect(await screen.findByRole("heading", { name: "Merge" })).toHaveClass("tracking-tight");
-  });
 });
 
-describe("design-system text controls", () => {
-  it("carry the class the old input rules step around", () => {
-    render(
-      <>
-        <Input aria-label="One" />
-        <Textarea aria-label="Two" />
-      </>,
-    );
-    expect(screen.getByRole("textbox", { name: "One" })).toHaveClass("text-control");
-    expect(screen.getByRole("textbox", { name: "Two" })).toHaveClass("text-control");
-  });
-});
-
-describe("a design-system fieldset", () => {
-  it("carries the class the fieldset rule keys on", () => {
-    render(
-      <Fieldset legend="Photo">
-        <span />
-      </Fieldset>,
-    );
-    const group = screen.getByRole("group", { name: "Photo" });
-    expect(group.tagName).toBe("FIELDSET");
-    expect(group).toHaveClass("min-w-0");
-  });
-
-  it("writes its error in a paragraph with the class the paragraph rule keys on", () => {
-    render(
-      <Fieldset legend="Photo" error="Choose a smaller photo.">
-        <span />
-      </Fieldset>,
-    );
-    const error = screen.getByText("Choose a smaller photo.");
-    expect(error.tagName).toBe("P");
-    expect(error).toHaveClass("text-destructive-text");
-  });
-});
-
-describe("an empty state", () => {
-  it("writes its description in a paragraph with the class the paragraph rule keys on", () => {
-    render(<EmptyState title="Nothing to buy" description="Plan some meals." />);
-    expect(screen.getByText("Plan some meals.").tagName).toBe("P");
-    expect(screen.getByText("Plan some meals.")).toHaveClass("text-muted-foreground");
-  });
-
-  it("titles itself with the class the old heading rule steps around", () => {
-    render(<EmptyState title="Nothing to buy" />);
-    expect(screen.getByRole("heading", { name: "Nothing to buy" })).toHaveClass("tracking-tight");
+describe("a design-system PageHeader", () => {
+  it("wraps its actions under the title, and a long title inside the page", () => {
+    render(<PageHeader title="Recipes" actions={<Button>New recipe</Button>} />);
+    const title = screen.getByRole("heading", { name: "Recipes" });
+    expect(title.closest("header")).toHaveClass("flex-wrap");
+    expect(title).toHaveClass("wrap-anywhere");
   });
 });
 
@@ -262,8 +151,7 @@ describe("controls on a touch screen", () => {
   });
 
   it("write their text at 16px at least, so iOS does not zoom the page into a focused field", () => {
-    // The old 16px touch rule loses to a design-system control's text-control
-    // utility; the 16px comes from the tokens' own touch block instead.
+    // The 16px comes from the tokens' own touch block.
     const touch = tokensTouchBlock();
     const size = touch.match(/--control-font-size:\s*([\d.]+)rem/);
     expect(size).not.toBeNull();

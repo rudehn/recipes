@@ -1,4 +1,3 @@
-import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 
 import { Shell } from "./components/shell/Shell";
@@ -7,21 +6,13 @@ import GroceryPage from "./pages/GroceryPage";
 import HomePage from "./pages/HomePage";
 import IngredientPage from "./pages/IngredientPage";
 import IngredientsPage from "./pages/IngredientsPage";
+import NotFoundPage from "./pages/NotFoundPage";
 import PlannerPage from "./pages/PlannerPage";
 import RecipeDetailPage from "./pages/RecipeDetailPage";
 import RecipeFormPage from "./pages/RecipeFormPage";
 import RecipeSearchPage from "./pages/RecipeSearchPage";
 import RecipesPage from "./pages/RecipesPage";
 import SettingsPage from "./pages/SettingsPage";
-
-/**
- * A development tool that still ships, so the system can be checked on the
- * phone it has to look right on rather than only on a laptop. Split into its
- * own chunk, since it costs the cook nothing until someone asks for it, and
- * deliberately absent from the nav: it is a workbench, not a section of the
- * app.
- */
-const StyleguidePage = lazy(() => import("./pages/StyleguidePage"));
 
 /**
  * The route table.
@@ -52,14 +43,7 @@ export default function App() {
         {/* Registered whether or not pricing is on, so the page can explain
             itself to anyone who follows a link to it. */}
         <Route path="/settings" element={<SettingsPage />} />
-        <Route
-          path="/styleguide"
-          element={
-            <Suspense fallback={<p className="list-status">Loading…</p>}>
-              <StyleguidePage />
-            </Suspense>
-          }
-        />
+        <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
   );

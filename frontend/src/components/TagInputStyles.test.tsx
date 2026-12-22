@@ -23,7 +23,6 @@ describe("the tag field", () => {
     await userEvent.setup({ delay: null }).click(getByRole("combobox", { name: "Tags" }));
     expect(getByRole("listbox")).toBeInTheDocument();
 
-    // The status line keeps `visually-hidden`, which other pages use too.
-    expect(oldClassesIn(baseElement).filter((name) => name !== "visually-hidden")).toEqual([]);
+    expect(oldClassesIn(baseElement)).toEqual([]);
   });
 });

@@ -83,8 +83,7 @@ export default tseslint.config(
   },
   {
     // The design system's rule: raw colours in class names are reported so
-    // components reach for tokens instead. Runs alongside check-tokens until
-    // the old stylesheet is gone.
+    // components reach for tokens instead.
     files: ["src/**/*.{ts,tsx}"],
     ...rudehn.configs.recommended,
   },

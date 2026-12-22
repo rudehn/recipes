@@ -330,7 +330,7 @@ describe("PlannerPage", () => {
         );
         const active = document.activeElement;
         expect(
-          active === document.body || document.querySelector(".planner-page")!.contains(active),
+          active === document.body || screen.getByRole("main").contains(active),
         ).toBe(true);
         expect(errors).not.toHaveBeenCalled();
       });

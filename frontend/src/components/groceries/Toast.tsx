@@ -31,9 +31,9 @@ export function Toast({ message, onDone }: { message: ToastMessage | null; onDon
     <div
       role="status"
       className={cn(
-        "pointer-events-none fixed bottom-10 left-10 z-(--legacy-z-hint) font-sans tracking-normal",
-        "phone:right-(--legacy-page-gutter-right) phone:left-(--legacy-page-gutter-left)",
-        "phone:bottom-[calc(var(--legacy-tabbar)+env(safe-area-inset-bottom)+--spacing(3))]",
+        "pointer-events-none fixed bottom-10 left-10 z-30 font-sans tracking-normal",
+        "phone:right-(--page-gutter-right) phone:left-(--page-gutter-left)",
+        "phone:bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom)+--spacing(3))]",
       )}
     >
       {message && (

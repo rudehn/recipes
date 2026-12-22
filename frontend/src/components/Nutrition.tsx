@@ -16,6 +16,16 @@ import { dialogPresence, type DialogPresence } from "../useDialogData";
 import { useLoad } from "../useLoad";
 import { MARKED_ROW } from "./detail/styles";
 import { InlineResults } from "./InlineResults";
+import {
+  PICKER_CHOSEN,
+  PICKER_DESCRIPTION,
+  PICKER_FIGURE,
+  PICKER_LIST,
+  PICKER_NOTE,
+  PICKER_ROW,
+  PICKER_SEARCH,
+  PICKER_SKIP,
+} from "./pickerStyles";
 
 /** The reasons whose fix is editing the recipe line rather than choosing a food. */
 const RECIPE_SIDE: ReadonlySet<NutritionIssue> = new Set<NutritionIssue>([
@@ -78,7 +88,7 @@ export function NutritionBreakdown({
   return (
     <details
       // Clear of the sticky header when the per-serving card scrolls to it.
-      className="group mb-8 scroll-mt-(--legacy-topbar-clearance) phone:mb-6"
+      className="group mb-8 scroll-mt-(--topbar-clearance) phone:mb-6"
       id="nutrition"
       ref={sectionRef}
       open={open}
@@ -248,7 +258,7 @@ export function FoodPickerModal({
       initialFocus={searchBox}
     >
       {uses && (
-        <p className="modal-reach">
+        <p className="pb-3 text-sm text-muted-foreground">
           {others.length === 0
             ? `No ${recipeId === undefined ? "" : "other "}recipe uses “${line.name}” yet. A choice here holds for any that do later.`
             : `${recipeId === undefined ? "Changes" : "Also changes"} ${plural(
@@ -261,11 +271,11 @@ export function FoodPickerModal({
         {/* For what does not matter to the figure - a garnish, a sprinkle -
             and for what no food list has, which a misspelling makes of
             anything. */}
-        <button type="button" className="modal-food skip" onClick={() => onPick(null)}>
+        <button type="button" className={PICKER_SKIP} onClick={() => onPick(null)}>
           Don&rsquo;t count this ingredient
         </button>
         {ingredientKey && (
-          <Link className="modal-food skip" to={`/ingredients/${ingredientKey}`}>
+          <Link className={PICKER_SKIP} to={`/ingredients/${ingredientKey}`}>
             Open {line.name}&rsquo;s page
           </Link>
         )}
@@ -377,7 +387,7 @@ export function FoodSearch({
 
   return (
     <>
-      <div className="modal-search bg-popover">
+      <div className={PICKER_SEARCH}>
         <Input
           ref={inputRef}
           aria-label="Search foods"
@@ -386,23 +396,23 @@ export function FoodSearch({
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
-      <div className="modal-list">
+      <div className={PICKER_LIST}>
         {found.map((food) => {
           const chosen = food.fdc_id === line.food?.fdc_id;
           return (
             <button
               key={food.fdc_id}
               type="button"
-              className={`modal-food${chosen ? " chosen" : ""}`}
+              className={cn(PICKER_ROW, chosen && PICKER_CHOSEN)}
               aria-pressed={chosen}
               onClick={() => onPick(food)}
             >
-              <span className="description">{food.description}</span>
-              <span className="per">{whole(food.per_100g.kcal)} kcal / 100 g</span>
+              <span className={PICKER_DESCRIPTION}>{food.description}</span>
+              <span className={PICKER_FIGURE}>{whole(food.per_100g.kcal)} kcal / 100 g</span>
             </button>
           );
         })}
-        {found.length === 0 && <p className="modal-note">{empty}</p>}
+        {found.length === 0 && <p className={PICKER_NOTE}>{empty}</p>}
         {children}
       </div>
     </>

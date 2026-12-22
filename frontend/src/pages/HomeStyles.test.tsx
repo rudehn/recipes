@@ -20,7 +20,7 @@ import {
   recipeSummary,
 } from "../test/fixtures";
 import { renderApp } from "../test/render";
-import { expectNoBrowserMargins, oldClassesIn } from "../test/screenStyles";
+import { oldClassesIn } from "../test/screenStyles";
 import { setViewportWidth } from "../test/viewport";
 
 beforeEach(() => {
@@ -71,7 +71,7 @@ describe("the Home page", () => {
       { "GET /api/meal-plan": new HttpError(500, "Down") },
       /Out at home/,
     ],
-  ])("draws %s with no old class and no browser margins", async (_, width, routes, reach) => {
+  ])("draws %s with no old class", async (_, width, routes, reach) => {
     setViewportWidth(width);
     backend(routes);
     renderApp("/");
@@ -79,7 +79,6 @@ describe("the Home page", () => {
 
     const main = screen.getByRole("main");
     expect(oldClassesIn(main)).toEqual([]);
-    expectNoBrowserMargins(main);
   });
 
   it.each([

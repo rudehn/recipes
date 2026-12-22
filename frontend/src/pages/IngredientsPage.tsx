@@ -8,6 +8,7 @@ import {
   PageHeader,
   TextLink,
   ToggleGroup,
+  cn,
 } from "@rudehn/ui";
 import { ChevronDown, ChevronUp, CircleCheck, Merge, Package } from "lucide-react";
 import { type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
@@ -38,6 +39,7 @@ import {
 import { useAction } from "../useAction";
 import { useLoad } from "../useLoad";
 import { type Target, kept, neighbour, useRefocus } from "../useRefocus";
+import { PAGE_HEADER } from "../components/shell/styles";
 
 type LookBy = "ingredient" | "recipe";
 const LOOK_BY_KEY = "ingredients-look-by";
@@ -266,7 +268,7 @@ export default function IngredientsPage() {
       {/* The search ends the title's row, and takes a row of its own under
           it on a phone. */}
       <PageHeader
-        className="page-header items-center phone:*:last:basis-full"
+        className={cn(PAGE_HEADER, "items-center phone:*:last:basis-full")}
         title="Ingredients"
         actions={
           data ? (

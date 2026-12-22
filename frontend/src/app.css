@@ -1,11 +1,11 @@
-@layer theme, base, legacy, components, utilities;
+@layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "@fontsource-variable/ibm-plex-sans";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@rudehn/tokens/theme.css";
 @import "@rudehn/ui/styles.css";
-@import "./styles.css" layer(legacy);
 
 /* Equals below(PHONE) in layout.ts, which layout.test.ts pins.
    Not a --breakpoint-phone: that compiles to an exclusive, rem-based query, so it would
@@ -17,4 +17,82 @@
      holding the title, the actions in one row and the cards in two readable halves.
      A container size, since what matters is the room the header gets, not the window. */
   --container-wide-header: 54rem;
+
+  /* A page's measure, as max-w-page: the board's 1120px of content between two 24px
+     gutters. */
+  --container-page: 73rem;
+
+  /* The planner's measure, as max-w-planner: the one page wider than the rest, by its
+     week's seven columns beside a panel. */
+  --container-planner: 86.25rem;
+}
+
+@layer base {
+  /* The frame's measurements, which several parts have to agree on. */
+  :root {
+    /* The phone's tab bar's rows. The page leaves this much room below itself, and
+       what floats near the bottom of the window (a toast, the install card) stands
+       this far up, so the three cannot be changed apart. */
+    --tab-bar-height: 3.5rem;
+
+    /* How far below the window's top something scrolled to has to land to be clear
+       of the sticky header, with room to breathe. The rows scrolled to, the sections
+       linked to and the planner's sticky panel all have to agree on it, and
+       RecipeDetailPage reads it back, through a row's scroll margin, to judge
+       whether the row is in view. */
+    --topbar-clearance: 5.5rem;
+
+    /* A page's side padding. Named, so a part that runs edge to edge (the recipe
+       page's photo and cards) gives back exactly this padding, inset and all; on the
+       root, so a popup drawn outside the page (the recipe page's Add to plan
+       chooser) can keep to it too. */
+    --page-gutter-left: --spacing(6);
+    --page-gutter-right: --spacing(6);
+  }
+
+  /* On a phone the gutters narrow, and stay clear of a notch held sideways. */
+  @media (max-width: 720px) {
+    :root {
+      --page-gutter-left: max(--spacing(4), env(safe-area-inset-left));
+      --page-gutter-right: max(--spacing(4), env(safe-area-inset-right));
+    }
+  }
+
+  body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    /* Chrome and Safari flash a translucent blue over anything tapped, in nobody's
+       colour; the pressed state below and the design system's Button say it
+       instead. */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Preflight leaves a button the browser's arrow; everything clickable here says so. */
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  /* What a tap looks like on anything with no pressed state of its own. A dimming
+     rather than a colour, so it reads on every surface in both themes, and :where()
+     so it weighs nothing against a component's own :active. It stops at the design
+     system's Button, which already presses in (active:translate-y-px); dimmed as
+     well, a primary Button went grey under the thumb. */
+  :where(button:not(.active\:translate-y-px), a:not(.active\:translate-y-px), summary):active {
+    opacity: 0.72;
+  }
+
+  /* Safari on a phone draws a date field as its own native control, sized to
+     the date it shows, and until its appearance is reset it ignores any width
+     given to it: the field stands wider than the page and takes the whole
+     document sideways with it. Only on the device - a desktop WebKit, and
+     Playwright's, draw the desktop control - so scoped to a coarse pointer,
+     where a mouse-driven browser keeps its calendar glyph. */
+  @media (pointer: coarse) {
+    input[type="date"] {
+      -webkit-appearance: none;
+      appearance: none;
+      min-width: 0;
+    }
+  }
 }
