@@ -299,6 +299,15 @@ Comfortable density on every device, as the migration says.
 - Running timers show label, total and remaining, and +1 min. Several can run; they survive a reload, as today.
 - Finish still only clears progress.
 
+Settled while building (my calls, 2026-12-21):
+- Both columns show from 961px; below that, a tablet held upright has the phone's Steps and Ingredients tabs, since beside each other the names wrapped a word to a line.
+- In this step finds a line by its whole key in the step's words, or, for a key of two words or more, by its last word when that is four letters or longer: "your turkey" finds the ground turkey, "oil" alone finds nothing.
+  A chip names the line without what is in brackets or after a comma; the checklist keeps the full line.
+- Set a timer shows only for a step whose text gives no time, and opens a minutes stepper (1 to 180, starting at 5) with Start; its timer reads "Step N · M min".
+- On a phone the wake mark is the sun alone, named for a screen reader; on a tablet it says "Screen stays on" or "Screen may sleep".
+- The board's progress segments stay buttons to each step.
+- An unknown address shows a "Nothing here" page in the shell, and the Styleguide page is gone.
+
 ## Verification
 
 Everything in the migration spec's verification section, plus:
