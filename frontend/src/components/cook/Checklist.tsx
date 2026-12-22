@@ -34,8 +34,14 @@ export function Checklist({
         return (
           <li
             key={ing.id ?? i}
+            // The whole row ticks the line, as one label around it once did:
+            // a click in its padding or beside a short name counts. The labels
+            // tick it themselves, and the note's mark keeps its clicks.
+            onClick={(e) => {
+              if (!(e.target as Element).closest("label")) onToggle(ing.id!);
+            }}
             className={cn(
-              "col-span-3 grid grid-cols-subgrid items-start gap-x-3 border-0 border-t border-solid border-border py-3 text-base leading-snug first:border-t-0",
+              "col-span-3 grid cursor-pointer grid-cols-subgrid items-start gap-x-3 border-0 border-t border-solid border-border py-3 text-base leading-snug first:border-t-0",
               ticked ? "text-muted-foreground" : "text-foreground",
             )}
           >

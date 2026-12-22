@@ -110,6 +110,9 @@ describe("CookPage", () => {
     await user.click(screen.getByText("¼ cup"));
     expect(mayo).not.toBeChecked();
     expect(salt).not.toBeChecked();
+    // Anywhere else on the row counts too, as a wide target for a hand in a hurry.
+    await user.click(screen.getByText("salt, to taste").closest("li")!);
+    expect(salt).toBeChecked();
   });
 
   it("moves through the steps and finishes back on the recipe", async () => {
