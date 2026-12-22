@@ -286,6 +286,17 @@ def test_a_bunch_of_produce_is_not_one_of_what_the_recipe_counts():
     assert fit(bunch, four, "avocado").packages == 4
 
 
+def test_a_count_of_garlic_is_of_cloves_even_when_the_name_does_not_say_so():
+    """An owner who merges "garlic clove" into "garlic" leaves a key with no
+    "clove" in it, and "3 garlic cloves" was costed and ordered as three
+    bulbs. Nutrition weighs those three as cloves, 9 g, and a bulb is 50."""
+    three = fit(shelf("1 ct", produce=True), amount(3, None), "garlic")
+    assert three.packages == 1
+    assert three.share(0.79) == pytest.approx(0.79 * 9 / 50)
+    # Enough cloves is still more than one bulb.
+    assert fit(shelf("1 ct", produce=True), amount(20, None), "garlic").packages == 2
+
+
 # --------------------------------------------------- compound package sizes ---
 
 

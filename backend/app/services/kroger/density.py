@@ -210,8 +210,11 @@ SUB_PIECE_WORDS: frozenset[str] = frozenset({
 # is a bunch of them and the recipe counts them one at a time. Kroger's green
 # onions are "1 each", meaning a bunch, so "4 green onions" bought four
 # bunches - the bulb-and-clove mistake without a word to give it away. Named
-# rather than derived: only the shop knows what it packs together.
+# rather than derived: only the shop knows what it packs together. Garlic is
+# here for a name with no "clove" in it, as an owner's merge of "garlic clove"
+# into "garlic" leaves: nutrition weighs a bare count of it as cloves too.
 SUB_PIECE_KEYS: frozenset[str] = frozenset({
+    "garlic",
     "green-onion",
     "scallion",
     "spring-onion",
