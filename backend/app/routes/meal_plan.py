@@ -42,15 +42,26 @@ async def list_entries(
 
 
 @router.get("/cost", response_model=PlanCost | None)
-async def plan_cost(start: date, end: date, session: AsyncSession = Depends(get_session)):
+async def plan_cost(
+    start: date,
+    end: date,
+    shop_start: date | None = None,
+    session: AsyncSession = Depends(get_session),
+):
     """What the meals in a date range cost to cook, meal by meal and day by day.
+
+    `shop_start` is the first day still to be shopped for, today in the current
+    week: the shop figure prices the list from there, as the list itself does,
+    and leaves out what a send covers (ADR 15). It defaults to `start`.
 
     Declared above /{entry_id} so that path does not swallow it. Null when
     pricing is off or no store is set, which is the ordinary planner.
     """
     if end < start:
         raise HTTPException(status_code=422, detail="end must be on or after start")
-    return await costing.plan_cost(session, start, end)
+    if shop_start is not None and not start <= shop_start <= end:
+        raise HTTPException(status_code=422, detail="shop_start must be within the range")
+    return await costing.plan_cost(session, start, end, shop_start)
 
 
 @router.get("/picks", response_model=list[PickOut])

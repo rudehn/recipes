@@ -43,6 +43,7 @@ import {
 } from "../components/planner/week";
 import { RecipePickerModal } from "../components/RecipeBits";
 import { addDays, formatWeekday, fromISODate, startOfWeek, toISODate } from "../dates";
+import { listRange } from "../groceryDates";
 import { PHONE, WEEK_GRID, below } from "../layout";
 import { useAction } from "../useAction";
 import { dialogPresence, useDialogData } from "../useDialogData";
@@ -89,8 +90,9 @@ export default function PlannerPage() {
   const { data: cost } = useLoadFor(
     week,
     useCallback(
-      async (start: string) => (entries ? api.planCost(start, endOf(start)) : null),
-      [entries],
+      async (start: string) =>
+        entries ? api.planCost(start, endOf(start), listRange(start, today).start) : null,
+      [entries, today],
     ),
   );
   // The labels to choose from. A failed load leaves the choices empty
@@ -320,6 +322,7 @@ export default function PlannerPage() {
   const header = {
     start: week,
     end: weekEnd,
+    listStart: listRange(week, today).start,
     thisWeek: days.some((d) => toISODate(d) === today),
     cost,
     onStep: (weeks: number) => turnTo((d) => addDays(d, 7 * weeks)),

@@ -17,6 +17,8 @@ interface HeaderProps {
   /** The week's first and last days, ISO. */
   start: string;
   end: string;
+  /** The first day of the list the link opens: today in this week, else the Monday. */
+  listStart: string;
   /** Whether the week shown is today's. */
   thisWeek: boolean;
   /** Null without pricing, or until it is known. */
@@ -36,7 +38,7 @@ function Totals({ cost, short }: { cost: PlanCost; short: boolean }) {
   const strong = "font-semibold text-foreground";
   const shop = cost.grocery_total !== null && (
     <>
-      <strong className={strong}>{money(cost.grocery_total)}</strong> to shop
+      <strong className={strong}>{money(cost.grocery_total)}</strong> left to shop
       {!short && ", in whole packages"}
     </>
   );
@@ -89,7 +91,7 @@ function Step({ weeks, onStep, variant }: {
 /** Nothing priced is no estimate at all, rather than one of $0.00. */
 const shownCost = (cost: PlanCost | null) => (cost && cost.priced > 0 ? cost : null);
 
-export function WideHeader({ start, end, cost, onStep, onToday }: HeaderProps) {
+export function WideHeader({ start, end, listStart, cost, onStep, onToday }: HeaderProps) {
   const totals = shownCost(cost);
   return (
     <header className={cn("mb-5 flex flex-wrap items-center gap-3", COMFORTABLE)}>
@@ -104,7 +106,7 @@ export function WideHeader({ start, end, cost, onStep, onToday }: HeaderProps) {
       </p>
       <div className="ml-auto flex items-center gap-4">
         {totals && <Totals cost={totals} short={false} />}
-        <GroceryLink start={start} end={end} />
+        <GroceryLink start={listStart} end={end} />
       </div>
     </header>
   );
@@ -114,6 +116,7 @@ export function WideHeader({ start, end, cost, onStep, onToday }: HeaderProps) {
 export function PhoneHeader({
   start,
   end,
+  listStart,
   thisWeek,
   cost,
   onStep,
@@ -165,7 +168,7 @@ export function PhoneHeader({
         <div className="ml-auto flex items-center gap-2">
           {labels}
           {/* With the labels' button beside it there is no room for both icons. */}
-          <GroceryLink start={start} end={end} icon={!labels} />
+          <GroceryLink start={listStart} end={end} icon={!labels} />
         </div>
       </div>
       {filteredBy && (

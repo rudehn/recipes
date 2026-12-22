@@ -174,7 +174,7 @@ describe("PlannerPage", () => {
         expect(await screen.findByText("$12.50")).toBeVisible();
         expect(screen.getByRole("link", { name: /Grocery list/, hidden: true })).toHaveAttribute(
           "href",
-          "/groceries?start=2026-07-27&end=2026-08-02",
+          "/groceries?start=2026-07-29&end=2026-08-02",
         );
       });
     });

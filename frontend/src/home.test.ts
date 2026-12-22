@@ -6,9 +6,10 @@ import {
   lookLine,
   namesLine,
   rangeLabel,
-  sentForWeek,
+  nextWeekShop,
+  sentSummary,
   staplesToBuy,
-  stillToGet,
+  tonightGroceries,
   tonightMeta,
   tonightsDinner,
   toBuyCount,
@@ -18,6 +19,8 @@ import {
   groceryItem,
   groceryList,
   ingredientSummary,
+  sentInfo,
+  sentItem,
   plannedMeal,
   recipeSummary,
 } from "./test/fixtures";
@@ -35,15 +38,19 @@ const cost = (overrides: Partial<RecipeCost> = {}): RecipeCost => ({
   ...overrides,
 });
 
-const use = (recipe_id: number) => ({
+const usage = (recipe_id: number, plan_date = TODAY) => ({
   recipe_id,
   recipe_title: "r",
   ingredient_id: 1,
   quantity: null,
   unit: null,
-  plan_date: "2026-07-29",
+  plan_date,
   meal_key: "e1",
 });
+
+/** A list for the week of TODAY, as Home asks for it: from today to Sunday. */
+const thisWeeksList = (overrides = {}) =>
+  groceryList({ start: TODAY, end: "2026-12-20", ...overrides });
 
 describe("tonightsDinner", () => {
   it("is the first dinner today, in the order given", () => {
@@ -59,17 +66,92 @@ describe("tonightsDinner", () => {
   });
 });
 
-describe("stillToGet", () => {
-  it("names the to_buy items the recipe uses, and does not read the pantry", () => {
-    const list = groceryList({
+describe("tonightGroceries", () => {
+  it("names the to_buy items tonight's meal uses, and does not read the pantry", () => {
+    const list = thisWeeksList({
       items: [
-        groceryItem({ name: "rice", uses: [use(1), use(2)] }),
-        groceryItem({ name: "kale", uses: [use(2)] }),
-        groceryItem({ name: "salt", uses: [use(1)], status: "have" }),
+        groceryItem({ name: "rice", uses: [usage(1), usage(2)] }),
+        groceryItem({ name: "kale", uses: [usage(2)] }),
+        groceryItem({ name: "salt", uses: [usage(1)], status: "have" }),
       ],
-      in_pantry: [groceryItem({ name: "oil", uses: [use(1)] })],
+      in_pantry: [groceryItem({ name: "oil", uses: [usage(1)] })],
     });
-    expect(stillToGet(list, 1)).toEqual(["rice"]);
+    expect(tonightGroceries(list, 1, TODAY)).toEqual({ names: ["rice"], sent: [] });
+  });
+
+  it("does not take a line for the same recipe on another night as tonight's", () => {
+    const list = thisWeeksList({
+      items: [groceryItem({ name: "rice", uses: [usage(1, "2026-12-19")] })],
+    });
+    expect(tonightGroceries(list, 1, TODAY)).toEqual({ names: [], sent: [] });
+  });
+
+  it("names the sent lines apart, by the day they were sent", () => {
+    const sent = (name: string, sent_at: string, uncertain = false) =>
+      sentItem({ name, uses: [usage(1)], sent: sentInfo({ sent_at, uncertain }) });
+    const list = thisWeeksList({
+      items: [
+        sent("rice", "2026-12-13T17:00:00"),
+        sent("kale", "2026-12-13T18:00:00"),
+        sent("beans", "2026-12-17T10:00:00", true),
+      ],
+    });
+    expect(tonightGroceries(list, 1, TODAY)?.sent).toEqual([
+      { day: "2026-12-13", names: ["rice", "kale"], uncertain: false },
+      { day: "2026-12-17", names: ["beans"], uncertain: true },
+    ]);
+  });
+
+  it("is null for a list that does not cover today, so no other week's list says nothing is left", () => {
+    const nextWeek = groceryList({ start: "2026-12-21", end: "2026-12-27", items: [] });
+    expect(tonightGroceries(nextWeek, 1, TODAY)).toBeNull();
+    const lastWeek = groceryList({ start: "2026-12-07", end: "2026-12-13", items: [] });
+    expect(tonightGroceries(lastWeek, 1, TODAY)).toBeNull();
+  });
+});
+
+describe("sentSummary", () => {
+  it("counts the sent lines of both sections and says when the last went", () => {
+    const list = thisWeeksList({
+      items: [sentItem({ sent: sentInfo({ sent_at: "2026-12-13T17:00:00" }) }), groceryItem()],
+      pantry_restock: [sentItem({ sent: sentInfo({ sent_at: "2026-12-16T09:00:00" }) })],
+    });
+    expect(sentSummary(list)).toEqual({ count: 2, at: "2026-12-16T09:00:00", uncertain: false });
+  });
+
+  it("is uncertain when any send was not answered", () => {
+    const list = thisWeeksList({
+      items: [sentItem(), sentItem({ sent: sentInfo({ uncertain: true }) })],
+    });
+    expect(sentSummary(list)?.uncertain).toBe(true);
+  });
+
+  it("is null when nothing was sent", () => {
+    expect(sentSummary(thisWeeksList({ items: [groceryItem()] }))).toBeNull();
+  });
+});
+
+describe("nextWeekShop", () => {
+  const meal = { uses: [usage(1, "2026-12-22")] };
+
+  it("counts what is to buy on the list, a staple that is out included", () => {
+    const list = groceryList({
+      items: [groceryItem(meal), groceryItem({ ...meal, status: "have" })],
+      pantry_restock: [groceryItem({ from_pantry: true, amounts: [] })],
+    });
+    expect(nextWeekShop(list)).toEqual({ toBuy: 2 });
+  });
+
+  it("is null for a week with no meals, though staples are out", () => {
+    const list = groceryList({
+      pantry_restock: [groceryItem({ from_pantry: true, amounts: [] })],
+    });
+    expect(nextWeekShop(list)).toBeNull();
+  });
+
+  it("has meals when a line sent for them is all that is left", () => {
+    const list = groceryList({ items: [sentItem(meal)] });
+    expect(nextWeekShop(list)).toEqual({ toBuy: 0 });
   });
 });
 
@@ -103,32 +185,6 @@ describe("staplesToBuy", () => {
       pantry_restock: [staple("eggs", { status: "have" })],
     });
     expect(staplesToBuy(list)).toEqual([]);
-  });
-});
-
-describe("sentForWeek", () => {
-  const MONDAY = "2026-12-14";
-  /** A local time, as the server would give it. */
-  const at = (...when: [number, number, number, number, number]) => new Date(...when).toISOString();
-
-  it("keeps a send from the day before the week, as the board has it", () => {
-    const sent = at(2026, 11, 13, 17, 0);
-    expect(sentForWeek(sent, MONDAY)).toBe(sent);
-  });
-
-  it("keeps a send from within the week", () => {
-    const sent = at(2026, 11, 16, 9, 0);
-    expect(sentForWeek(sent, MONDAY)).toBe(sent);
-  });
-
-  it("keeps one from seven days before its Monday, and drops one from the day before that", () => {
-    const first = at(2026, 11, 7, 0, 0);
-    expect(sentForWeek(first, MONDAY)).toBe(first);
-    expect(sentForWeek(at(2026, 11, 6, 23, 59), MONDAY)).toBeNull();
-  });
-
-  it("is null when the list was never sent", () => {
-    expect(sentForWeek(null, MONDAY)).toBeNull();
   });
 });
 

@@ -113,17 +113,20 @@ describe("PlannerPage", () => {
     await waitFor(() => expect(loadedRange(backend)).toEqual(["2026-07-27", "2026-08-02"]));
   });
 
-  it("carries the week being viewed into the grocery list", async () => {
+  it("carries the week being viewed into the grocery list, from today in this week only", async () => {
     mockBackend({ "GET /api/meal-plan": [] });
     const { user } = renderApp("/plan");
     await screen.findByText("Jul 27 - Aug 2");
+    const link = () => screen.getByRole("link", { name: /grocery list/i });
+
+    expect(link()).toHaveAttribute("href", "/groceries?start=2026-07-29&end=2026-08-02");
 
     await user.click(screen.getByRole("button", { name: "Next week" }));
+    expect(link()).toHaveAttribute("href", "/groceries?start=2026-08-03&end=2026-08-09");
 
-    expect(screen.getByRole("link", { name: /grocery list/i })).toHaveAttribute(
-      "href",
-      "/groceries?start=2026-08-03&end=2026-08-09",
-    );
+    await user.click(screen.getByRole("button", { name: "Previous week" }));
+    await user.click(screen.getByRole("button", { name: "Previous week" }));
+    expect(link()).toHaveAttribute("href", "/groceries?start=2026-07-20&end=2026-07-26");
   });
 
   it("plans a recipe into the cell whose add button was pressed", async () => {

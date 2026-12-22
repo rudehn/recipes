@@ -577,7 +577,8 @@ class PlanCost(BaseModel):
 
     The two are different numbers on purpose. `total` prices the share of a
     package each meal uses, scaled to its planned servings; `grocery_total`
-    prices the whole packages the grocery list would buy for the same days.
+    prices the whole packages the grocery list would buy for the same days,
+    from today in the current week and leaving out what a send covers.
     The gap between them is the pantry surplus the shopper is left holding,
     which is worth seeing rather than hiding.
     """

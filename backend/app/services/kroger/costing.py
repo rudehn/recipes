@@ -303,14 +303,18 @@ async def recipe_cost(session: AsyncSession, recipe: Recipe) -> RecipeCost | Non
     )
 
 
-async def plan_cost(session: AsyncSession, start: date, end: date) -> PlanCost | None:
+async def plan_cost(
+    session: AsyncSession, start: date, end: date, shop_start: date | None = None
+) -> PlanCost | None:
     """What the meals planned between two dates cost, meal by meal and day by day.
 
     Each entry is scaled to its planned servings the same way the grocery
     list scales it, and is answered on its own as well as summed into its
     day, so the planner can put a figure on each meal. The grocery total for
     the same days rides along so the two can be read against each other: the
-    difference is what is left in the cupboard after the week.
+    difference is what is left in the cupboard after the week. That total is
+    for the list as it opens, from `shop_start` and without what sends cover,
+    so it reads as what is left to shop for; the meals are costed whole.
     """
     store = await settings_service.selected_store(session)
     if not enabled() or store is None:
@@ -321,7 +325,7 @@ async def plan_cost(session: AsyncSession, start: date, end: date) -> PlanCost |
     try:
         found = await _products_for(session, recipes, store.location_id, resolve=True)
         grocery_list = await pricing.attach_prices(
-            session, await build_grocery_list(session, start, end)
+            session, await build_grocery_list(session, shop_start or start, end)
         )
     except KrogerError as exc:
         log.warning("Could not cost the meal plan: %s", exc)

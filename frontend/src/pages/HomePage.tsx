@@ -9,13 +9,15 @@ import { WeekStrip } from "../components/home/WeekStrip";
 import { LoadFailure } from "../components/LoadError";
 import { waitingPicks } from "../components/planner/week";
 import { fromISODate, thisWeek } from "../dates";
+import { listRange, weekRanges } from "../groceryDates";
 import {
   lookLine,
+  nextWeekShop,
   rangeLabel,
-  sentForWeek,
+  sentSummary,
   staplesToBuy,
-  stillToGet,
   toBuyCount,
+  tonightGroceries,
   tonightsDinner,
   weekNights,
 } from "../home";
@@ -32,11 +34,17 @@ const weekOf = (day: string) => thisWeek(fromISODate(day));
 // those that take no date alike, so a tablet left open overnight asks again in
 // the morning rather than showing yesterday's list.
 const loadPlan = (day: string) => api.listMealPlan(weekOf(day).start, weekOf(day).end);
-const loadList = (day: string) => api.groceryList(weekOf(day).start, weekOf(day).end);
-const loadPrices = (day: string) => api.groceryPrices(weekOf(day).start, weekOf(day).end);
+// The list is the one the Groceries page opens on: from today, not from the Monday gone by.
+const listOf = (day: string) => listRange(weekOf(day).start, day);
+const loadList = (day: string) => api.groceryList(listOf(day).start, listOf(day).end);
+const loadPrices = (day: string) => api.groceryPrices(listOf(day).start, listOf(day).end);
+// Next week's list is a garnish beside them: it asks the same as the page it links to.
+const loadNext = (day: string) => {
+  const { start, end } = weekRanges(day).nextWeek;
+  return api.groceryList(start, end);
+};
 const loadIngredients = (day: string) => api.listIngredients(weekOf(day));
 const loadPicks = (day: string) => api.listPicks(weekOf(day).start);
-const loadCart = (_day: string) => api.cartStatus();
 
 /** A recipe's cost; nothing to ask when there is no recipe. */
 const loadCost = async (recipeId: number | null) =>
@@ -63,20 +71,21 @@ const settled = <T,>(load: { data: T | null; error: string | null; loading: bool
  */
 export default function HomePage() {
   const today = useToday();
-  const { start, end } = weekOf(today);
+  const { start, end } = listOf(today);
+  const nextWeek = weekRanges(today).nextWeek;
 
   const plan = useLoadFor(today, loadPlan, BY_PAGE);
   const list = useLoadFor(today, loadList, BY_PAGE);
   const prices = useLoadFor(today, loadPrices, BY_PAGE);
   const picks = useLoadFor(today, loadPicks, BY_PAGE);
   const ingredients = useLoadFor(today, loadIngredients, BY_PAGE);
-  const cart = useLoadFor(today, loadCart, BY_PAGE);
+  const next = useLoadFor(today, loadNext, BY_PAGE);
 
   const meals = plan.data;
   const dinner = meals && tonightsDinner(meals, today);
   const cost = useLoadFor(dinner?.recipe.id ?? null, loadCost, BY_PAGE);
 
-  const loads = [plan, list, prices, picks, ingredients, cart, cost];
+  const loads = [plan, list, next, prices, picks, ingredients, cost];
   useKeepFresh(today, loads);
   // One outage usually fails them all, and only two have a button to say so.
   const tryAgain = () => {
@@ -110,7 +119,8 @@ export default function HomePage() {
   );
 
   const priced = settled(prices);
-  const cartNow = settled(cart);
+  const nextNow = settled(next);
+  const nextShop = nextNow && nextWeekShop(nextNow);
 
   return (
     // The app's face for all of it, over the old page font the body still sets.
@@ -133,7 +143,7 @@ export default function HomePage() {
                   meal: dinner,
                   more: nights.find((n) => n.state === "tonight")?.more ?? 0,
                   cost: cost.data,
-                  toGet: list.data && stillToGet(list.data, dinner.recipe.id),
+                  toGet: list.data && tonightGroceries(list.data, dinner.recipe.id, today),
                 }
           }
         />
@@ -142,7 +152,8 @@ export default function HomePage() {
           failure={listFailure}
           toBuy={list.data && toBuyCount(list.data)}
           pricing={priced && priced.pricing}
-          sentAt={cartNow && sentForWeek(list.data?.sent_at ?? null, start)}
+          sent={list.data && sentSummary(list.data)}
+          next={nextShop && { ...nextShop, ...nextWeek }}
         />
       </div>
       {/* Without the plan there is no week to show, and Tonight has said so. */}

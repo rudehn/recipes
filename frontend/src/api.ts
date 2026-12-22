@@ -1408,10 +1408,13 @@ export const api = {
     request<void>(`/api/nutrition/match${queryString({ key })}`, {
       method: "DELETE",
     }),
-  /** What the meals in a range cost to cook, day by day. Null when pricing is off. */
-  planCost: (start: string, end: string) =>
+  /**
+   * What the meals in a range cost to cook, day by day, and what is left to
+   * shop for from `shopStart` (the list's first day). Null when pricing is off.
+   */
+  planCost: (start: string, end: string, shopStart: string) =>
     request<PlanCost | null>(
-      `/api/meal-plan/cost${queryString({ start, end })}`,
+      `/api/meal-plan/cost${queryString({ start, end, shop_start: shopStart })}`,
     ),
   /** `q` searches words of the person's own instead of the ingredient's name. */
   matchAlternatives: (key: string, q?: string) =>
