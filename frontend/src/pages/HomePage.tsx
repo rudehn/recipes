@@ -142,7 +142,7 @@ export default function HomePage() {
           failure={listFailure}
           toBuy={list.data && toBuyCount(list.data)}
           pricing={priced && priced.pricing}
-          sentAt={cartNow && sentForWeek(cartNow.list_sent_at, start)}
+          sentAt={cartNow && sentForWeek(list.data?.sent_at ?? null, start)}
         />
       </div>
       {/* Without the plan there is no week to show, and Tonight has said so. */}

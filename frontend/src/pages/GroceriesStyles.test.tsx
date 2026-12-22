@@ -13,6 +13,7 @@ import { HttpError, type Routes } from "../test/backend";
 import {
   cartLine,
   cartPlan,
+  cartResult,
   cartStatus,
   groceryItem,
   groceryList,
@@ -22,6 +23,7 @@ import {
   pastePlan,
   pricedBackend,
   riverside,
+  sentItem,
 } from "../test/fixtures";
 import { findLine, haveIt, line } from "../test/groceries";
 import { renderApp } from "../test/render";
@@ -69,7 +71,6 @@ const backend = (routes: Routes = {}) =>
     "GET /api/cart/status": cartStatus({
       connected: true,
       last_sent_at: "2026-12-13T17:00:00",
-      list_sent_at: "2026-12-13T17:00:00",
     }),
     "GET /api/cart/preview": cartPlan({
       lines: [cartLine({ issue: "unsized" })],
@@ -84,7 +85,7 @@ const backend = (routes: Routes = {}) =>
         },
       ],
     }),
-    "POST /api/cart/add": { added: 1, left_out: [leftOut()], sent_at: "2026-12-15T17:00:00Z" },
+    "POST /api/cart/add": cartResult({ added: 1, left_out: [leftOut()], sent_at: "2026-12-15T17:00:00Z" }),
     "POST /api/cart/paste/preview": pastePlan({ lines: [pastedLine()], ticked: ["bread"] }),
     ...routes,
   });
@@ -115,7 +116,7 @@ describe("the Groceries page", () => {
     expect(oldClassesIn(main)).toEqual([]);
   });
 
-  it.each(["Review and send to cart", "Find cheaper products", "Start a new trip (clears Have it)", "Change dates"])(
+  it.each(["Review and send to cart", "Find cheaper products", "Change dates"])(
     "draws the dialog behind %s the same way",
     async (button) => {
       backend();
@@ -167,13 +168,49 @@ describe("the Groceries page", () => {
 
   it("dims a marked line but not its button, and says so in colour too", async () => {
     backend();
-    renderApp(WEEK);
+    const { user } = renderApp(WEEK);
+    // Marked before the page was opened, so folded away below.
+    await user.click(await screen.findByRole("button", { name: "Have it (1)" }));
     const eggs = await findLine("eggs");
 
     expect(within(eggs).getByText("eggs").parentElement).toHaveClass("opacity-56");
     expect(haveIt("eggs")).toHaveClass("bg-accent");
     expect(haveIt("eggs").closest(".opacity-56")).toBeNull();
     expect(within(line("carrots")).getByText("carrots").parentElement).not.toHaveClass("opacity-56");
+  });
+
+  it("draws what a send covers, folded, and the question about an uncertain one, with no old class", async () => {
+    backend({
+      "GET /api/grocery-list": groceryList({
+        items: [
+          ...lines,
+          sentItem({ key: "rice", name: "rice", price: itemPrice({ aisle: "AISLE 4" }) }),
+        ],
+      }),
+      "GET /api/cart/status": cartStatus({
+        connected: true,
+        uncertain: [{ id: "u", sent_at: "2026-12-13T17:00:00", names: ["Rice"] }],
+      }),
+    });
+    const { user } = renderApp(WEEK);
+    await user.click(await screen.findByRole("button", { name: "Sent to Kroger (1)" }));
+    const sent = screen.getByText("rice").closest("li")!;
+
+    expect(within(sent).getByText("rice").parentElement).toHaveClass("opacity-56");
+    expect(oldClassesIn(screen.getByRole("main"))).toEqual([]);
+    // A real button, a full touch target tall, that says whether it is open.
+    const fold = screen.getByRole("button", { name: "Sent to Kroger (1)" });
+    expect(fold).toHaveClass("min-h-(--control-height-comfortable)");
+  });
+
+  it("draws the phone's review button with the same care", async () => {
+    setViewportWidth(390);
+    backend();
+    renderApp(WEEK);
+    const button = await screen.findByRole("button", { name: /^Review and send \d+$/ });
+
+    expect(button).toHaveClass("h-12");
+    expect(oldClassesIn(button.closest("[data-slot=review-bar]")!)).toEqual([]);
   });
 
   it("cuts a phone's product short and never the price after it", async () => {

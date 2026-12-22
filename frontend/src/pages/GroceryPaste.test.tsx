@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HttpError, type Routes } from "../test/backend";
 import {
+  cartResult,
   cartStatus,
   groceryItem,
   groceryList,
@@ -25,7 +26,7 @@ import {
 import { renderApp } from "../test/render";
 
 const NOW = new Date(2026, 6, 29, 12, 0);
-const WEEK = "/groceries?start=2026-07-27&end=2026-08-02";
+const WEEK = "/groceries?start=2026-07-29&end=2026-08-02";
 
 const STORE = {
   location_id: "01400765",
@@ -187,11 +188,11 @@ describe("pasting a list into the Kroger cart", () => {
   it("sends the text with the counts changed and the lines taken off", async () => {
     const backend = withCart({
       "POST /api/cart/paste/preview": pastePlan({ lines: [milk, eggs, beef, saffron] }),
-      "POST /api/cart/paste/add": {
+      "POST /api/cart/paste/add": cartResult({
         added: 2,
         left_out: [leftOut({ name: "saffron" })],
         sent_at: "2026-07-29T16:05:00Z",
-      },
+      }),
     });
 
     const { user } = renderApp(WEEK);
@@ -222,7 +223,7 @@ describe("pasting a list into the Kroger cart", () => {
   it("collects by the chosen way", async () => {
     const backend = withCart({
       "POST /api/cart/paste/preview": pastePlan({ lines: [milk] }),
-      "POST /api/cart/paste/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/paste/add": cartResult({ added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
@@ -312,7 +313,7 @@ describe("pasting a list into the Kroger cart", () => {
   it("forgets the text once it has been sent", async () => {
     withCart({
       "POST /api/cart/paste/preview": pastePlan({ lines: [milk] }),
-      "POST /api/cart/paste/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/paste/add": cartResult({ added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
 
     const { user } = renderApp(WEEK);
@@ -338,7 +339,7 @@ describe("pasting a list into the Kroger cart", () => {
     const backend = withCart({
       "POST /api/cart/paste/preview": () =>
         new Promise((go) => (answer = () => go(pastePlan({ lines: [milk] })))),
-      "POST /api/cart/paste/add": { added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" },
+      "POST /api/cart/paste/add": cartResult({ added: 1, left_out: [], sent_at: "2026-07-29T16:05:00Z" }),
     });
     const { user } = renderApp(WEEK);
     await pasteAndFind(user, "milk");
@@ -348,5 +349,67 @@ describe("pasting a list into the Kroger cart", () => {
 
     await waitFor(() => expect(backend.requestsTo("POST /api/cart/paste/add")).toHaveLength(1));
     expect(backend.requestsTo("POST /api/cart/paste/add")[0].body).toMatchObject({ text: "milk" });
+  });
+
+  it("warns that Kroger may not offer a pasted product the way chosen, and still sends it", async () => {
+    withCart({
+      "POST /api/cart/paste/preview": pastePlan({
+        lines: [pastedLine({ unavailable: ["DELIVERY"] })],
+      }),
+    });
+    const { user } = renderApp(WEEK);
+    await pasteAndFind(user, "milk");
+
+    expect(await screen.findByText(/Kroger may not offer this for delivery/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send 1 item to Kroger" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Pickup" }));
+    expect(screen.queryByText(/Kroger may not offer this/)).not.toBeInTheDocument();
+  });
+
+  it("says Kroger did not answer, without asking about a send that was never stored", async () => {
+    withCart({
+      "POST /api/cart/paste/preview": pastePlan({ lines: [milk] }),
+      "POST /api/cart/paste/add": cartResult({ outcome: "uncertain", send_id: null }),
+    });
+    const { user } = renderApp(WEEK);
+    await pasteAndFind(user, "milk");
+
+    await user.click(await screen.findByRole("button", { name: "Send 1 item to Kroger" }));
+
+    const said = await screen.findByText(/Kroger did not answer, so these items may or may not be in your cart/);
+    expect(said).toHaveTextContent("to see before sending it again.");
+    expect(said).not.toHaveTextContent(/say whether they arrived/);
+  });
+
+  it("does not say nothing was sent when the answer never came back, and says not to just send again", async () => {
+    const backend = withCart({
+      "POST /api/cart/paste/preview": pastePlan({ lines: [milk] }),
+      "POST /api/cart/paste/add": () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    const { user } = renderApp(WEEK);
+    await pasteAndFind(user, "milk");
+    const asked = backend.requestsTo("GET /api/cart/status").length;
+
+    await user.click(await screen.findByRole("button", { name: "Send 1 item to Kroger" }));
+
+    const failure = await screen.findByText(/could not be confirmed/i);
+    expect(failure).not.toHaveTextContent(/nothing was sent/i);
+    expect(failure).toHaveTextContent("could add the list twice");
+    await waitFor(() => expect(backend.requestsTo("GET /api/cart/status").length).toBeGreaterThan(asked));
+  });
+
+  it("says nothing was sent when the server said no", async () => {
+    withCart({
+      "POST /api/cart/paste/preview": pastePlan({ lines: [milk] }),
+      "POST /api/cart/paste/add": new HttpError(502, "Could not reach Kroger"),
+    });
+    const { user } = renderApp(WEEK);
+    await pasteAndFind(user, "milk");
+
+    await user.click(await screen.findByRole("button", { name: "Send 1 item to Kroger" }));
+
+    expect(await screen.findByText(/Nothing was sent to your Kroger cart\./)).toBeInTheDocument();
   });
 });

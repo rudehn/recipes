@@ -1,7 +1,6 @@
 import { Button, Dialog, Field, Input } from "@rudehn/ui";
 import { useState } from "react";
 
-import { thisWeek } from "../../dates";
 import { moveRange } from "../../groceries";
 import { dialogPresence, type DialogPresence } from "../../useDialogData";
 
@@ -14,6 +13,7 @@ import { dialogPresence, type DialogPresence } from "../../useDialogData";
 export function ChangeDates({
   start,
   end,
+  thisWeek,
   onChange,
   onClose,
   open,
@@ -21,6 +21,8 @@ export function ChangeDates({
 }: DialogPresence & {
   start: string;
   end: string;
+  /** This week's list, which is where the week starts today. */
+  thisWeek: { start: string; end: string };
   onChange: (start: string, end: string) => void;
   onClose: () => void;
 }) {
@@ -58,7 +60,7 @@ export function ChangeDates({
       description="The list covers the meals planned from the first day to the last."
       footer={
         <>
-          <Button variant="outline" onClick={() => choose(thisWeek())}>
+          <Button variant="outline" onClick={() => choose(thisWeek)}>
             This week
           </Button>
           <Button variant="primary" onClick={() => choose(next)}>

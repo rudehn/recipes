@@ -1,17 +1,20 @@
 import { Alert, Button, Checkbox, Dialog, cn } from "@rudehn/ui";
-import { useCallback, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { useCallback, useId, useState } from "react";
 
 import { api, type CartLine, type CartPlan, type CartResult, type Modality } from "../../api";
 import { formatWhen } from "../../dates";
 import { rangeLabel } from "../../home";
+import { unavailableNote } from "../../groceries";
 import { unsizedLabel } from "../../issues";
+import { sendFailure } from "../../sendFailure";
 import { dialogPresence, type DialogPresence } from "../../useDialogData";
-import { errorMessage, useLoad } from "../../useLoad";
+import { useLoad } from "../../useLoad";
 import { CartStepper } from "../CartStepper";
 import { LoadFailure } from "../LoadError";
 import { ProductImage } from "../ProductImage";
 import { CollectBy } from "./CollectBy";
-import { PLAIN_LIST, RULED } from "./styles";
+import { PLAIN_LIST, RULED, TEXT_BUTTON } from "./styles";
 
 const NOTE = "m-0 text-sm text-pretty text-muted-foreground";
 
@@ -30,17 +33,25 @@ const itemCount = (n: number) => `${n} item${n === 1 ? "" : "s"}`;
 export function CartReview({
   start,
   end,
+  sendId,
   settled,
   lastSent,
   modality,
   onModality,
   onSent,
+  onUnknown,
   onClose,
   open,
   onOpenChangeComplete,
 }: DialogPresence & {
   start: string;
   end: string;
+  /**
+   * Made once for each review that is opened and kept for as long as it is: a
+   * send is stored under it before Kroger is asked, so pressing Send again
+   * after an answer was lost gets the first answer and orders nothing twice.
+   */
+  sendId: string;
   /** Waits for every mark made so far: whether the server, which plans from them, has them all. */
   settled: () => Promise<boolean>;
   /** When any list last went to the cart. */
@@ -48,6 +59,8 @@ export function CartReview({
   modality: Modality;
   onModality: (modality: Modality) => void;
   onSent: (result: CartResult) => void;
+  /** A send whose outcome is not known to this page: the list and the cart status are asked again. */
+  onUnknown: () => void;
   onClose: () => void;
 }) {
   const {
@@ -65,8 +78,10 @@ export function CartReview({
     }, [settled, start, end]),
   );
   const [quantities, setQuantities] = useState<ReadonlyMap<string, number>>(new Map());
-  // Lines already sent this trip that the shopper wants again anyway.
+  // Lines already sent for these meals that the shopper wants again anyway.
   const [resend, setResend] = useState<ReadonlySet<string>>(new Set());
+  // Lines the shopper left out of this send. They stay to buy.
+  const [skip, setSkip] = useState<ReadonlySet<string>>(new Set());
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
 
@@ -77,6 +92,15 @@ export function CartReview({
       if (next === line.quantity) changed.delete(line.key);
       else changed.set(line.key, next);
       return changed;
+    });
+  }
+
+  function toggleSkip(key: string) {
+    setSkip((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
     });
   }
 
@@ -99,16 +123,29 @@ export function CartReview({
     setSendError(null);
     try {
       onSent(
-        await api.addToCart(start, end, modality, Object.fromEntries(quantities), [...resend]),
+        await api.addToCart(start, end, modality, sendId, {
+          quantities: Object.fromEntries(quantities),
+          resend: [...resend],
+          skip: [...skip],
+        }),
       );
     } catch (cause) {
-      setSendError(errorMessage(cause, "Nothing was sent to your Kroger cart."));
+      const failure = sendFailure(
+        cause,
+        "Check your Kroger cart. Pressing Send again will not order anything twice.",
+      );
+      setSendError(failure.message);
       setSending(false);
+      if (!failure.definite) {
+        // The server may have stored it: what is sent now reads as it is, here and on the page.
+        onUnknown();
+        reload();
+      }
     }
   }
 
   const sendable = plan !== null && (plan.lines.length > 0 || plan.sent.length > 0);
-  const count = plan ? plan.lines.length + resend.size : 0;
+  const count = plan ? plan.lines.filter((line) => !skip.has(line.key)).length + resend.size : 0;
 
   return (
     <Dialog
@@ -163,8 +200,11 @@ export function CartReview({
               <ReviewLine
                 key={line.key}
                 line={line}
+                modality={modality}
                 quantity={quantities.get(line.key) ?? line.quantity}
+                left={skip.has(line.key)}
                 onQuantity={(next) => setQuantity(line, next)}
+                onToggleLeft={() => toggleSkip(line.key)}
               />
             ))}
           </ul>
@@ -181,23 +221,34 @@ export function CartReview({
 /** One line as it would be ordered: how many, the cook's word for it, and Kroger's. */
 function ReviewLine({
   line,
+  modality,
   quantity,
+  left,
   onQuantity,
+  onToggleLeft,
 }: {
   line: CartLine;
+  modality: Modality;
   quantity: number;
+  /** Left out of this send: kept where it is, struck through, with a way back. */
+  left: boolean;
   onQuantity: (next: number) => void;
+  onToggleLeft: () => void;
 }) {
+  const unavailable = unavailableNote(line.unavailable, modality);
   return (
     <li
       className={cn(
         RULED,
-        "grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-x-4 gap-y-2 py-3",
-        "first:pt-0 phone:grid-cols-[auto_minmax(0,1fr)]",
+        "grid grid-cols-[--spacing(32)_minmax(0,1fr)_minmax(0,1.2fr)_auto] items-center gap-x-4 gap-y-2 py-3",
+        "first:pt-0 phone:grid-cols-[--spacing(32)_minmax(0,1fr)_auto]",
       )}
     >
-      <CartStepper name={line.name} quantity={quantity} onChange={onQuantity} />
-      <span className="min-w-0 text-sm text-foreground">
+      {/* Held open at the stepper's width, so the names stay in one column. */}
+      <span>
+        {!left && <CartStepper name={line.name} quantity={quantity} onChange={onQuantity} />}
+      </span>
+      <span className={cn("min-w-0 text-sm text-foreground", left && "line-through opacity-56")}>
         <span className="font-medium wrap-anywhere">{line.name}</span>
         {line.amounts.length > 0 && (
           // The amount the count is meant to cover. "2 × 1 lb, for 1½ lb"
@@ -207,7 +258,12 @@ function ReviewLine({
           </span>
         )}
       </span>
-      <span className="flex min-w-0 items-center gap-2.5 text-xs text-muted-foreground phone:col-span-2">
+      <span
+        className={cn(
+          "flex min-w-0 items-center gap-2.5 text-xs text-muted-foreground phone:order-1 phone:col-span-3",
+          left && "opacity-56",
+        )}
+      >
         <ProductImage src={line.image} />
         <span className="min-w-0 wrap-anywhere">
           {line.description}
@@ -225,14 +281,24 @@ function ReviewLine({
               · {unsizedLabel(line.amounts.join(" + "), line.size)}
             </span>
           )}
+          {unavailable && !left && <span className="text-warning-text"> · {unavailable}</span>}
         </span>
       </span>
+      <button
+        type="button"
+        className={cn(TEXT_BUTTON, "justify-self-end text-sm")}
+        aria-label={`${left ? "Put back" : "Leave out"} ${line.name}`}
+        onClick={onToggleLeft}
+      >
+        {left ? "Put back" : "Leave out"}
+      </button>
     </li>
   );
 }
 
 /**
- * What already went, with a way to send it again on purpose.
+ * What already went for these meals, folded away, with a way to send it again
+ * on purpose.
  *
  * "Sent", never "in your cart": the cart cannot be read, and the shopper may
  * have taken the thing out again on kroger.com. Leaving these out is the only
@@ -248,23 +314,44 @@ function AlreadySent({
   resend: ReadonlySet<string>;
   onToggle: (key: string, on: boolean) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   return (
     <div className="flex flex-col gap-2">
-      <p className={NOTE}>Already sent this trip, so left out unless you tick them:</p>
-      <ul className={PLAIN_LIST} aria-label="Already sent">
-        {lines.map((line) => (
-          <li key={line.key} className={cn(RULED, "flex flex-col py-1.5")}>
-            <Checkbox
-              label={line.name}
-              checked={resend.has(line.key)}
-              onCheckedChange={(on) => onToggle(line.key, on)}
-            />
-            <span className="pl-6 text-xs text-muted-foreground wrap-anywhere">
-              {line.quantity}× {line.description} · sent {formatWhen(new Date(line.sent_at))}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={listId}
+        className={cn(
+          "flex min-h-(--control-height-comfortable) w-full items-center justify-between gap-3",
+          "rounded-sm text-left text-sm font-medium text-foreground",
+          "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2",
+        )}
+        onClick={() => setOpen((was) => !was)}
+      >
+        Already sent for these meals ({lines.length})
+        <ChevronDown
+          aria-hidden="true"
+          className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-180")}
+        />
+      </button>
+      <div id={listId} hidden={!open} className="flex flex-col gap-2">
+        <p className={NOTE}>Left out, unless you tick them:</p>
+        <ul className={PLAIN_LIST} aria-label="Already sent">
+          {lines.map((line) => (
+            <li key={line.key} className={cn(RULED, "flex flex-col py-1.5")}>
+              <Checkbox
+                label={line.name}
+                checked={resend.has(line.key)}
+                onCheckedChange={(on) => onToggle(line.key, on)}
+              />
+              <span className="pl-6 text-xs text-muted-foreground wrap-anywhere">
+                {line.quantity}× {line.description} · sent {formatWhen(new Date(line.sent_at))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

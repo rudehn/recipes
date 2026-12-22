@@ -37,7 +37,7 @@ export function CheaperDialog({
 }) {
   const found = lines.flatMap((item) => {
     const option = cheaper.get(item.key);
-    return option && item.price && item.status !== "have" ? [{ item, option }] : [];
+    return option && item.price && item.status === "to_buy" ? [{ item, option }] : [];
   });
   return (
     <Dialog

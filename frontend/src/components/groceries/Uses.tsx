@@ -36,7 +36,7 @@ export function Uses({ item, all = false }: { item: GroceryItem; all?: boolean }
   if (recipes.length === 0) {
     if (!item.from_pantry) return null;
     return (
-      <p className={DETAIL}>{item.status === "have" ? "Staple" : "Staple, out of stock"}</p>
+      <p className={DETAIL}>{item.status === "to_buy" ? "Staple, out of stock" : "Staple"}</p>
     );
   }
   const shown = open || recipes.length <= 2 ? recipes : recipes.slice(0, 1);

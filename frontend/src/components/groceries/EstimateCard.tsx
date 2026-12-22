@@ -27,6 +27,7 @@ export function EstimateCard({
   pending,
   lines,
   cart,
+  sentAt,
   modality,
   onModality,
   onReview,
@@ -37,6 +38,8 @@ export function EstimateCard({
   lines: GroceryItem[];
   /** Null until it is known, and when it could not be. */
   cart: CartStatus | null;
+  /** When the latest send that covers this list's lines went. */
+  sentAt: string | null;
   modality: Modality;
   onModality: (modality: Modality) => void;
   onReview: () => void;
@@ -64,9 +67,7 @@ export function EstimateCard({
           Review and send to cart
         </Button>
         <p className={DETAIL}>
-          {orders.list_sent_at && (
-            <>Last sent {dayName(toISODate(new Date(orders.list_sent_at)))}. </>
-          )}
+          {sentAt && <>Last sent {dayName(toISODate(new Date(sentAt)))}. </>}
           Kroger&rsquo;s cart can&rsquo;t be read back, so the review shows everything that will be
           added.
         </p>

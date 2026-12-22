@@ -60,7 +60,7 @@ const line = (name: string, r = bowls, overrides = {}) =>
   groceryItem({
     name,
     uses: [
-      { recipe_id: r.id, recipe_title: r.title, ingredient_id: 1, quantity: null, unit: null },
+      { recipe_id: r.id, recipe_title: r.title, ingredient_id: 1, quantity: null, unit: null, plan_date: "2026-07-29", meal_key: "e1" },
     ],
     ...overrides,
   });
@@ -75,6 +75,7 @@ const weeksList = (overrides: Partial<GroceryList>) =>
 const LIST = weeksList({
   items: [line("ground turkey"), line("ginger"), line("rice noodles", padThai)],
   pantry_restock: [restock("eggs")],
+  sent_at: "2026-12-13T17:00:00",
 });
 
 /** Signed in to Kroger, the list sent the Sunday before this week. */
@@ -83,7 +84,6 @@ const sentSunday = (overrides: Partial<CartStatus> = {}) =>
     connected: true,
     connected_at: "2026-12-01T17:00:00",
     last_sent_at: "2026-12-13T17:00:00",
-    list_sent_at: "2026-12-13T17:00:00",
     ...overrides,
   });
 
@@ -326,11 +326,11 @@ describe("HomePage", () => {
       ).toBeVisible();
     });
 
-    it.each<[string, Partial<CartStatus>]>([
-      ["only a pasted list was sent", { list_sent_at: null }],
-      ["the last send was for an earlier week", { list_sent_at: "2026-12-06T17:00:00" }],
-    ])("does not say the list was sent when %s", async (_, status) => {
-      backend({ "GET /api/cart/status": sentSunday(status) });
+    it.each<[string, Partial<GroceryList>]>([
+      ["only a pasted list was sent", { sent_at: null }],
+      ["the last send was for an earlier week", { sent_at: "2026-12-06T17:00:00" }],
+    ])("does not say the list was sent when %s", async (_, sent) => {
+      backend({ "GET /api/cart/status": sentSunday(), "GET /api/grocery-list": { ...LIST, ...sent } });
       renderApp("/");
       await within(groceries()).findByText("4");
       await waitFor(() => expect(groceries().querySelector("[aria-hidden]")).toBeNull());
@@ -338,7 +338,7 @@ describe("HomePage", () => {
     });
 
     it("says nothing of a cart never sent to, or of prices it does not have", async () => {
-      backend();
+      backend({ "GET /api/grocery-list": { ...LIST, sent_at: null } });
       renderApp("/");
       await within(groceries()).findByText("4");
       expect(groceries()).not.toHaveTextContent(/Sent to|About|\$/);

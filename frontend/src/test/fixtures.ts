@@ -10,6 +10,7 @@ import { mockBackend, type RouteHandler, type Routes } from "./backend";
 
 import type {
   CartLine,
+  CartResult,
   CartPlan,
   CartStatus,
   FoodChoice,
@@ -36,6 +37,7 @@ import type {
   RecipeDraft,
   RecipeFacets,
   RecipeSummary,
+  SentInfo,
   Store,
   TagCount,
 } from "../api";
@@ -168,8 +170,27 @@ export function groceryItem(overrides: Partial<GroceryItem> = {}): GroceryItem {
     // Unpriced by default: pricing is opt-in, so this is the ordinary line.
     price: null,
     hand_picked: false,
+    sent: null,
+    still: [],
     ...overrides,
   };
+}
+
+/** What an earlier send says about a line it covers. */
+export function sentInfo(overrides: Partial<SentInfo> = {}): SentInfo {
+  return {
+    line_ids: [id()],
+    description: "Kroger® Chicken Thighs",
+    quantity: 1,
+    sent_at: "2026-07-26T17:00:00Z",
+    uncertain: false,
+    ...overrides,
+  };
+}
+
+/** A line the list holds as sent. */
+export function sentItem(overrides: Partial<GroceryItem> = {}): GroceryItem {
+  return groceryItem({ status: "sent", sent: sentInfo(), ...overrides });
 }
 
 export function groceryList(overrides: Partial<GroceryList> = {}): GroceryList {
@@ -180,6 +201,7 @@ export function groceryList(overrides: Partial<GroceryList> = {}): GroceryList {
     in_pantry: [],
     pantry_restock: [],
     pricing: null,
+    sent_at: null,
     ...overrides,
   };
 }
@@ -194,7 +216,7 @@ export function cartStatus(overrides: Partial<CartStatus> = {}): CartStatus {
     connected: false,
     connected_at: null,
     last_sent_at: null,
-    list_sent_at: null,
+    uncertain: [],
     redirect_uri: "https://recipes.test/api/cart/callback",
     ...overrides,
   };
@@ -210,12 +232,26 @@ export function cartLine(overrides: Partial<CartLine> = {}): CartLine {
     quantity: 1,
     amounts: ["2 cups"],
     issue: null,
+    unavailable: [],
     ...overrides,
   };
 }
 
 export function cartPlan(overrides: Partial<CartPlan> = {}): CartPlan {
   return { lines: [], left_out: [], sent: [], ...overrides };
+}
+
+/** What a send answered, as the server words it. */
+export function cartResult(overrides: Partial<CartResult> = {}): CartResult {
+  return {
+    outcome: "sent",
+    send_id: "11111111-1111-4111-8111-111111111111",
+    added: 1,
+    left_out: [],
+    sent: [],
+    sent_at: "2026-07-29T17:00:00Z",
+    ...overrides,
+  };
 }
 
 export function leftOut(overrides: Partial<LeftOut> = {}): LeftOut {
@@ -232,6 +268,7 @@ export function pastedLine(overrides: Partial<PastedLine> = {}): PastedLine {
     hand_picked: false,
     problem: null,
     issue: null,
+    unavailable: [],
     ...overrides,
   };
 }

@@ -9,11 +9,14 @@ import {
   moveRange,
   problem,
   productLine,
+  sentLabel,
+  shelves,
   shelfPrice,
   tableOf,
+  unavailableNote,
   walk,
 } from "./groceries";
-import { groceryItem, groceryList, itemPrice, riverside } from "./test/fixtures";
+import { groceryItem, groceryList, itemPrice, riverside, sentInfo, sentItem } from "./test/fixtures";
 
 const at = (name: string, aisle: string | null, rest: Partial<GroceryItem> = {}) =>
   groceryItem({ key: name, name, price: aisle === null ? null : itemPrice({ aisle }), ...rest });
@@ -55,6 +58,20 @@ describe("walk", () => {
     ]);
   });
 
+  it("puts Vegetables and Fruit with Produce, and the front displays together", () => {
+    const groups = walk([
+      at("kale", "VEGETABLES"),
+      at("pears", "FRUIT"),
+      at("limes", "PRODUCE TABLE 3"),
+      at("gum", "FRONT-OTHER"),
+      at("candy", "ROLLING FIXTURES"),
+    ]);
+    expect(groups.map((g) => [g.heading, names(g.items)])).toEqual([
+      ["Produce", ["kale", "pears", "limes"]],
+      ["Other displays", ["gum", "candy"]],
+    ]);
+  });
+
   it("reads a department however Kroger cases it", () => {
     expect(walk([at("a", "Produce"), at("b", "PRODUCE"), at("c", "aisle 7")]).map((g) => g.heading))
       .toEqual(["Produce", "Aisle 7"]);
@@ -74,12 +91,52 @@ describe("tableOf", () => {
 });
 
 describe("counts", () => {
-  it("sets the marked lines apart from those to buy", () => {
-    expect(counts([at("a", null), at("b", null, { status: "have" }), at("c", null)])).toEqual({
-      toBuy: 2,
-      have: 1,
-      total: 3,
-    });
+  it("sets the marked and the sent lines apart from those to buy", () => {
+    expect(
+      counts([at("a", null), at("b", null, { status: "have" }), at("c", null), sentItem()]),
+    ).toEqual({ toBuy: 2, have: 1, sent: 1, total: 4 });
+  });
+});
+
+describe("shelves", () => {
+  const have = at("have", null, { status: "have" });
+  const fresh = at("fresh", null, { status: "have" });
+  const lines = [at("buy", null), have, fresh, sentItem({ key: "sent", name: "sent" })];
+
+  it("keeps the lines to buy, and those marked in this visit, in the aisles", () => {
+    const { aisles, sent, haveIt } = shelves(lines, new Set(["have"]));
+    expect(names(aisles)).toEqual(["buy", "fresh"]);
+    expect(names(sent)).toEqual(["sent"]);
+    expect(names(haveIt)).toEqual(["have"]);
+  });
+
+  it("folds nothing when nothing was marked as the list loaded", () => {
+    expect(names(shelves(lines, new Set()).aisles)).toEqual(["buy", "have", "fresh"]);
+  });
+});
+
+describe("sentLabel", () => {
+  const sent_at = "2026-12-20T17:00:00";
+
+  it("says when a covered line was sent", () => {
+    expect(sentLabel(sentItem({ sent: sentInfo({ sent_at }) }))).toBe("Sent Sun Dec 20");
+  });
+
+  it("says when Kroger has not confirmed it", () => {
+    expect(sentLabel(sentItem({ sent: sentInfo({ sent_at, uncertain: true }) }))).toBe(
+      "Sent Sun Dec 20, not confirmed",
+    );
+  });
+
+  it("says how many went and what is left when the line is only partly covered", () => {
+    const part = at("beef", null, { sent: sentInfo({ sent_at, quantity: 1 }), still: ["½ lb"] });
+    expect(sentLabel(part)).toBe("1 sent Sun Dec 20, still ½ lb");
+    const unsure = { ...part, sent: sentInfo({ sent_at, quantity: 2, uncertain: true }), still: ["½ lb", "2 tbsp"] };
+    expect(sentLabel(unsure)).toBe("2 sent Sun Dec 20, not confirmed, still ½ lb + 2 tbsp");
+  });
+
+  it("is nothing for a line no send covers", () => {
+    expect(sentLabel(at("a", null))).toBeNull();
   });
 });
 
@@ -214,5 +271,17 @@ describe("moveRange", () => {
 
   it("ignores a date being cleared", () => {
     expect(moveRange({ start: "2026-12-14", end: "2026-12-20" }, { end: "" })).toBeNull();
+  });
+});
+
+describe("unavailableNote", () => {
+  it("warns when the product is known not to be offered the way it was chosen", () => {
+    expect(unavailableNote(["DELIVERY"], "DELIVERY")).toBe("Kroger may not offer this for delivery");
+    expect(unavailableNote(["PICKUP"], "PICKUP")).toBe("Kroger may not offer this for pickup");
+  });
+
+  it("says nothing about the other way, or when nothing is known", () => {
+    expect(unavailableNote(["DELIVERY"], "PICKUP")).toBeNull();
+    expect(unavailableNote([], "DELIVERY")).toBeNull();
   });
 });

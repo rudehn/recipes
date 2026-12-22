@@ -4,7 +4,6 @@ import {
   CalendarDays,
   ClipboardList,
   Route,
-  RotateCcw,
   ShoppingBasket,
   ShoppingCart,
   Tag,
@@ -20,25 +19,34 @@ import { CheaperDialog } from "../components/groceries/CheaperDialog";
 import { EstimateCard } from "../components/groceries/EstimateCard";
 import { GroceryGroups } from "../components/groceries/GroceryGroups";
 import { ProblemNote } from "../components/groceries/GroceryLine";
-import { PhoneHeader, WideHeader, type Order, type Tool } from "../components/groceries/ListHeader";
-import { NewTripDialog } from "../components/groceries/NewTripDialog";
+import {
+  PhoneHeader,
+  WideHeader,
+  type Order,
+  type Tool,
+  type Week,
+} from "../components/groceries/ListHeader";
+import { ReviewBar, ReviewBarSpace } from "../components/groceries/ReviewBar";
 import { StaplesCard } from "../components/groceries/StaplesCard";
 import { haveItId } from "../components/groceries/styles";
 import { Toast, type ToastMessage } from "../components/groceries/Toast";
 import { ToolList } from "../components/groceries/ToolList";
+import { UncertainSends } from "../components/groceries/UncertainSends";
 import { Uses } from "../components/groceries/Uses";
 import { LoadFailure } from "../components/LoadError";
 import { PasteToCart } from "../components/PasteToCart";
 import { ProductPickerModal } from "../components/ProductPicker";
-import { thisWeek, toISODate } from "../dates";
-import { aisleOf, allLines, counts, problem, walk } from "../groceries";
-import { sentForWeek } from "../home";
+import { aisleOf, allLines, counts, problem, shelves, walk } from "../groceries";
+import { weekRanges } from "../groceryDates";
 import { PHONE, WEEK_GRID, below } from "../layout";
-import { dayName } from "../recipeDetail";
+import { newSendId } from "../sendId";
+import { useAction } from "../useAction";
 import { useDialogData } from "../useDialogData";
-import { useGroceryTrip } from "../useGroceryTrip";
+import { useGroceryList } from "../useGroceryList";
 import { useLoad } from "../useLoad";
 import { useMediaQuery } from "../useMediaQuery";
+import { useOpeningRange } from "../useOpeningRange";
+import { useToday } from "../useToday";
 
 /**
  * How the list is ordered, kept per device once it has been chosen. Guarded,
@@ -66,22 +74,68 @@ function storeOrder(order: Order) {
 const loadCart = () => api.cartStatus();
 
 /** What is open over the page, beside the review and the choice of a product. */
-type Open = "paste" | "cheaper" | "dates" | "new-trip" | null;
+type Open = "paste" | "cheaper" | "dates" | null;
 
 /**
  * The grocery list, first on its page and in the order the store is walked,
  * with what it costs and the way to the Kroger cart beside it. On a phone it
  * is laid out for the aisle: how much is left, then compact lines.
+ *
+ * With no days in the link it first settles which week to open on, once and
+ * by replacing the address, so the back button does not return to a page that
+ * only chooses and the page never shows one list and then another.
  */
 export default function GroceryPage() {
   const [params, setParams] = useSearchParams();
-  const week = thisWeek();
-  const start = params.get("start") ?? week.start;
-  const end = params.get("end") ?? week.end;
+  const today = useToday();
+  const dated = params.has("start") || params.has("end");
+  const opening = useOpeningRange(today, dated);
+  const week = weekRanges(today).thisWeek;
+  // Links that already carry dates are obeyed, whatever week they are.
+  const range = dated
+    ? { start: params.get("start") ?? week.start, end: params.get("end") ?? week.end }
+    : opening;
 
-  const trip = useGroceryTrip(start, end);
+  useEffect(() => {
+    if (!dated && opening) setParams({ start: opening.start, end: opening.end }, { replace: true });
+  }, [dated, opening, setParams]);
+
+  if (!range) {
+    return (
+      <div className="font-sans tracking-normal">
+        <h1 className="m-0 mb-4 font-sans text-3xl font-semibold tracking-normal text-foreground phone:text-2xl">
+          Groceries
+        </h1>
+        <p className="m-0 text-sm text-muted-foreground">Loading…</p>
+      </div>
+    );
+  }
+  return (
+    <GroceryView
+      {...range}
+      today={today}
+      onRange={(start, end) => setParams({ start, end })}
+    />
+  );
+}
+
+function GroceryView({
+  start,
+  end,
+  today,
+  onRange,
+}: {
+  start: string;
+  end: string;
+  today: string;
+  onRange: (start: string, end: string) => void;
+}) {
+  const weeks = useMemo(() => weekRanges(today), [today]);
+  const trip = useGroceryList(start, end, weeks);
   const { list, canPrice, cheaper } = trip;
   const { data: cart, reload: reloadCart } = useLoad(loadCart);
+  const answering = useAction();
+  const [answeringId, setAnsweringId] = useState<string | null>(null);
 
   const phone = useMediaQuery(below(PHONE));
   const stacked = useMediaQuery(below(WEEK_GRID));
@@ -95,8 +149,11 @@ export default function GroceryPage() {
   const [picking, setPicking] = useState<GroceryItem | null>(null);
   const { data: pickingShown, dialog: pickerDialog } = useDialogData(picking);
   // The dates the review was opened for, and kept for as long as it is open. A
-  // press of Back under it changes the list, never what its button sends.
-  const [review, setReview] = useState<{ start: string; end: string } | null>(null);
+  // press of Back under it changes the list, never what its button sends. Its
+  // send id is made once here, so the same send tried again is the same send.
+  const [review, setReview] = useState<{ start: string; end: string; sendId: string } | null>(
+    null,
+  );
   const { data: reviewing, dialog: reviewDialog } = useDialogData(review);
   const { data: dating, dialog: datesDialog } = useDialogData(open === "dates");
   const { data: pasting, dialog: pasteDialog } = useDialogData(open === "paste");
@@ -111,12 +168,20 @@ export default function GroceryPage() {
   }, [sent]);
 
   const lines = useMemo(() => (list ? allLines(list) : []), [list]);
+  const { aisles, sent: sentLines, haveIt } = useMemo(
+    () => shelves(lines, trip.folded),
+    [lines, trip.folded],
+  );
   // Offered only when there is an aisle to order by, which is once a price has come.
   const hasAisles = lines.some((line) => aisleOf(line) !== "");
-  const groups = useMemo(
-    () => (hasAisles && order === "aisle" ? walk(lines) : [{ heading: null, items: lines }]),
-    [lines, hasAisles, order],
-  );
+  const groups = useMemo(() => {
+    if (aisles.length === 0) return [];
+    return hasAisles && order === "aisle" ? walk(aisles) : [{ heading: null, items: aisles }];
+  }, [aisles, hasAisles, order]);
+  const folded = [
+    { heading: "Sent to Kroger", items: sentLines },
+    { heading: "Have it", items: haveIt },
+  ];
 
   function chooseOrder(next: Order) {
     setOrder(next);
@@ -125,10 +190,22 @@ export default function GroceryPage() {
 
   function changeRange(nextStart: string, nextEnd: string) {
     if (nextStart === start && nextEnd === end) return;
-    setParams({ start: nextStart, end: nextEnd });
+    onRange(nextStart, nextEnd);
   }
 
-  function haveIt(item: GroceryItem) {
+  const showing: Week =
+    start === weeks.thisWeek.start && end === weeks.thisWeek.end
+      ? "this"
+      : start === weeks.nextWeek.start && end === weeks.nextWeek.end
+        ? "next"
+        : "";
+
+  function chooseWeek(next: "this" | "next") {
+    const { start: from, end: to } = next === "this" ? weeks.thisWeek : weeks.nextWeek;
+    changeRange(from, to);
+  }
+
+  function markHaveIt(item: GroceryItem) {
     if (item.status === "have") {
       setToast(null);
       void trip.mark(item, "to_buy");
@@ -153,25 +230,50 @@ export default function GroceryPage() {
     setOpen("cheaper");
   }
 
+  const { reload: reloadList } = trip;
+  /** After any send, whatever its outcome: what is sent leaves "to buy" at once. */
+  const refresh = useCallback(() => {
+    reloadList();
+    reloadCart();
+  }, [reloadList, reloadCart]);
+
   function onSent(result: CartResult) {
     setOpen(null);
     setReview(null);
     setSent(result);
-    reloadCart();
+    refresh();
   }
 
-  async function startNewTrip() {
-    setToast(null);
-    if (await trip.newTrip()) {
-      setSent(null);
-      reloadCart();
-    }
+  function openReview() {
+    setReview({ start, end, sendId: newSendId() });
+  }
+
+  async function notReceived(item: GroceryItem) {
+    if (!(await trip.receive(item, false))) return;
+    setToast((last) => ({
+      id: (last?.id ?? 0) + 1,
+      text: `${item.name} is to buy again`,
+      onUndo: () => {
+        setToast(null);
+        void trip.receive(item, true);
+      },
+    }));
+  }
+
+  async function answer(id: string, arrived: boolean) {
+    setAnsweringId(id);
+    const done = await answering.run(() => api.sendArrived(id, arrived));
+    setAnsweringId(null);
+    if (done) refresh();
   }
 
   const connected = Boolean(cart?.configured && cart.connected);
+  const tally = counts(lines);
+  // On a phone the review has its own button above the tab bar.
+  const reviewBar = phone && connected && tally.toBuy > 0;
   const tools: Tool[] = [
-    ...(stacked && connected && lines.length > 0
-      ? [{ icon: ShoppingCart, label: "Review and send to cart", onSelect: () => setReview({ start, end }) }]
+    ...(stacked && !phone && connected && lines.length > 0
+      ? [{ icon: ShoppingCart, label: "Review and send to cart", onSelect: openReview }]
       : []),
     ...(phone && hasAisles
       ? [
@@ -189,21 +291,18 @@ export default function GroceryPage() {
     ...(connected
       ? [{ icon: ClipboardList, label: "Paste a list for the cart", onSelect: () => setOpen("paste") }]
       : []),
-    {
-      icon: RotateCcw,
-      label: "Start a new trip (clears Have it)",
-      onSelect: () => setOpen("new-trip"),
-    },
   ];
 
   const header = {
     start,
     end,
-    counts: list && counts(lines),
+    counts: list && tally,
     tools: stacked ? tools : null,
+    week: showing,
+    weekCounts: trip.weekCounts,
+    onWeek: chooseWeek,
   };
   const empty = list !== null && lines.length === 0 && list.in_pantry.length === 0;
-  const sentAt = cart && sentForWeek(cart.list_sent_at, start);
   // As the list has it now: a product chosen a moment ago, or a mark just made.
   const pickingLine =
     pickingShown && (lines.find((line) => line.key === pickingShown.key) ?? pickingShown);
@@ -213,11 +312,7 @@ export default function GroceryPage() {
     // The app's face for all of it, over the old page font the body still sets.
     <div className="font-sans tracking-normal">
       {phone ? (
-        <PhoneHeader
-          {...header}
-          otherWeek={start !== week.start || end !== week.end}
-          sent={sentAt && dayName(toISODate(new Date(sentAt)))}
-        />
+        <PhoneHeader {...header} />
       ) : (
         <WideHeader
           {...header}
@@ -247,6 +342,16 @@ export default function GroceryPage() {
             ? "1 mark not saved yet. It is on this list but not on your other devices."
             : `${trip.unsaved} marks not saved yet. They are on this list but not on your other devices.`}
         </Alert>
+      )}
+
+      {answering.error && (
+        <Alert variant="destructive" className="mb-4 max-w-none phone:mt-4">
+          {answering.error}
+        </Alert>
+      )}
+
+      {cart && cart.uncertain.length > 0 && (
+        <UncertainSends sends={cart.uncertain} busy={answeringId} onAnswer={answer} />
       )}
 
       {trip.error && (
@@ -289,14 +394,21 @@ export default function GroceryPage() {
               Nothing to buy: the staples in stock cover it.
             </p>
           )}
+          {lines.length > 0 && aisles.length === 0 && (
+            <p className="m-0 mb-4 text-base text-foreground phone:mt-4">
+              Nothing left to buy: the rest is sent or marked Have it.
+            </p>
+          )}
           {lines.length > 0 && (
             <GroceryGroups
               groups={groups}
+              folded={folded}
               cheaper={cheaper}
               canPrice={canPrice}
               pending={trip.pricesPending}
               phone={phone}
-              onHaveIt={haveIt}
+              onHaveIt={markHaveIt}
+              onNotReceived={notReceived}
               onChoose={setPicking}
               onProduct={trip.setProduct}
             />
@@ -310,9 +422,10 @@ export default function GroceryPage() {
               pending={trip.pricesPending && lines.length > 0}
               lines={lines}
               cart={cart}
+              sentAt={list.sent_at}
               modality={modality}
               onModality={setModality}
-              onReview={() => setReview({ start, end })}
+              onReview={openReview}
             />
             {list.in_pantry.length > 0 && (
               <StaplesCard
@@ -326,7 +439,9 @@ export default function GroceryPage() {
         )}
       </div>
 
-      <Toast message={toast} onDone={clearToast} />
+      {reviewBar && <ReviewBarSpace />}
+      {reviewBar && <ReviewBar count={tally.toBuy} onReview={openReview} />}
+      <Toast message={toast} onDone={clearToast} lifted={reviewBar} />
 
       {reviewing && (
         <CartReview
@@ -337,6 +452,7 @@ export default function GroceryPage() {
           modality={modality}
           onModality={setModality}
           onSent={onSent}
+          onUnknown={refresh}
           onClose={() => setReview(null)}
         />
       )}
@@ -346,6 +462,7 @@ export default function GroceryPage() {
           modality={modality}
           onModality={setModality}
           onSent={onSent}
+          onUnknown={refresh}
           onClose={close}
         />
       )}
@@ -365,15 +482,11 @@ export default function GroceryPage() {
           {...datesDialog}
           start={start}
           end={end}
+          thisWeek={weeks.thisWeek}
           onChange={changeRange}
           onClose={close}
         />
       )}
-      <NewTripDialog
-        open={open === "new-trip"}
-        onOpenChange={(next) => setOpen(next ? "new-trip" : null)}
-        onStart={startNewTrip}
-      />
       {pickingLine && (
         <ProductPickerModal
           {...pickerDialog}

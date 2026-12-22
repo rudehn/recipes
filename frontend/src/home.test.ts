@@ -41,6 +41,8 @@ const use = (recipe_id: number) => ({
   ingredient_id: 1,
   quantity: null,
   unit: null,
+  plan_date: "2026-07-29",
+  meal_key: "e1",
 });
 
 describe("tonightsDinner", () => {
