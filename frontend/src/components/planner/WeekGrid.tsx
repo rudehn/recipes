@@ -9,7 +9,6 @@ import { MealMenu } from "./MealMenu";
 import { PlanCell } from "./PlanCell";
 import { PlanFigure } from "./PlanFigure";
 import { MEAL_LABELS, cellKey, priced, type LayoutProps } from "./plan";
-import { cellDrop, cellTarget } from "./placing";
 import { DETAIL, KEY } from "./styles";
 
 /**
@@ -29,15 +28,9 @@ export function WeekGrid({
   costs,
   dimmed,
   actions,
-  onStartPlacing,
-  onDrag,
   onAdd,
-  placing,
-  onPlace,
-  dragging,
-  onDrop,
+  placement,
 }: LayoutProps) {
-  const forOpenNights = placing?.kind === "recipe" && placing.suggestion;
   return (
     <div
       data-layout="week"
@@ -98,9 +91,9 @@ export function WeekGrid({
                   key={iso}
                   {...ref}
                   className={meal === "dinner" ? "min-h-48" : "min-h-16"}
-                  marked={Boolean(forOpenNights) && meal === "dinner" && open.has(iso)}
-                  target={cellTarget(placing, ref, onPlace)}
-                  drop={cellDrop(dragging, ref, onDrop)}
+                  marked={placement.suggesting && meal === "dinner" && open.has(iso)}
+                  target={placement.targetFor(ref)}
+                  drop={placement.dropFor(ref)}
                 >
                   {!loaded && <div className="grow rounded-lg bg-muted" />}
                   {entries.map((e) => (
@@ -110,13 +103,13 @@ export function WeekGrid({
                       dimmed={dimmed.has(e.key)}
                       past={iso < today}
                       stretch={stretch}
-                      onDrag={onDrag}
+                      onDrag={placement.drag}
                       menu={
                         <MealMenu
                           {...actions}
                           meal={e}
                           cost={costs.entries.get(e.key)}
-                          onStartPlacing={onStartPlacing}
+                          onStartPlacing={(meal, copy) => placement.start({ kind: "meal", meal, copy })}
                         />
                       }
                     />

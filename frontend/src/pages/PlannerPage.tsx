@@ -28,7 +28,7 @@ import {
   type LabelFilter,
 } from "../components/planner/plan";
 import { placedDays, type CellRef, type Placing } from "../components/planner/placing";
-import { useDragGuard } from "../components/planner/useDragGuard";
+import { usePlacement } from "../components/planner/usePlacement";
 import { usePlannedServings } from "../components/planner/usePlannedServings";
 import { usePlanWrites } from "../components/planner/usePlanWrites";
 import { useWeekPicks } from "../components/planner/useWeekPicks";
@@ -58,18 +58,10 @@ const endOf = (start: string) => toISODate(addDays(fromISODate(start), 6));
 
 const loadWeek = (start: string) => api.listMealPlan(start, endOf(start));
 
-const forSuggestion = (p: Placing | null) => p?.kind === "recipe" && p.suggestion === true;
-
 export default function PlannerPage() {
   const today = useToday();
   const [weekStart, setWeekStart] = useState(() => startOfWeek(new Date()));
   const [picker, setPicker] = useState<CellRef | null>(null);
-  // What is being put on the plan by pressing it and then a cell.
-  const [placing, setPlacing] = useState<Placing | null>(null);
-  // What is being dragged onto the plan, from its drag's start to its end.
-  // Kept here rather than in the drag's data, which a browser lets no one
-  // read until the drop, while the cells need it as soon as they are hovered.
-  const [dragging, setDragging] = useState<Placing | null>(null);
   // Dinners alone, or every meal, as this device was last left.
   const [view, setView] = useState<View>(storedView);
 
@@ -170,8 +162,10 @@ export default function PlannerPage() {
   }, [adding]);
 
   // A suggestion being placed is let go of once another takes its place.
+  const placement = usePlacement(put);
+  const { placing } = placement;
   if (placing?.kind === "recipe" && placing.suggestion && !isWaiting(placing.recipe.id)) {
-    setPlacing(null);
+    placement.cancel();
   }
 
   /** Puts a suggestion on a cell. Answers whether it went through. */
@@ -194,31 +188,6 @@ export default function PlannerPage() {
   async function addEntry(recipeId: number) {
     if (picker && (await writes.plan(picker, recipeId))) setPicker(null);
   }
-
-  /** Puts what is being placed on the cell chosen for it, which ends placing it. */
-  function place(cell: CellRef) {
-    if (!placing) return;
-    setPlacing(null);
-    put(cell, placing, false);
-  }
-
-  /**
-   * Starts or ends a drag. A drag is another way to place, so it lets go of
-   * whatever was chosen to place by pressing.
-   */
-  function drag(next: Placing | null) {
-    setDragging(next);
-    if (next) setPlacing(null);
-  }
-
-  /** Puts what was dragged on the cell it was let go on, which ends the drag. */
-  function drop(cell: CellRef, altKey: boolean) {
-    const dropped = dragging;
-    setDragging(null);
-    if (dropped) put(cell, dropped, altKey);
-  }
-
-  useDragGuard(dragging, setDragging);
 
   // What every meal's controls can do to it. The writes report their own
   // failures, so a meal has nothing to wait for.
@@ -311,23 +280,11 @@ export default function PlannerPage() {
     if (await addSuggestion(cell, recipeId)) toReveal.current = cell;
   }
 
-  // Escape lets go of what is being placed. Not an Escape something else has
-  // already answered: a meal's controls, the search's suggestions.
-  useEffect(() => {
-    if (!placing) return;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      setPlacing(null);
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [placing]);
-
   /** Turns to another week. A suggestion being placed was for this one's nights. */
   function turnTo(next: (from: Date) => Date) {
     setWeekStart(next);
     setPlacedOn(null);
-    setPlacing((p) => (forSuggestion(p) ? null : p));
+    if (placement.suggesting) placement.cancel();
     // Why something failed there would read as about the week now shown.
     action.clear();
     picks.clearError();
@@ -340,23 +297,19 @@ export default function PlannerPage() {
       pick={next}
       note={picks.noteOf(next)}
       nights={open.length}
-      placing={forSuggestion(placing)}
+      placing={placement.suggesting}
       adding={adding !== null}
       choosing={choosing}
       onAdd={() => {
         if (open.length === 1) void addSuggestion({ date: open[0], meal: "dinner" }, next.recipe.id);
-        else
-          setPlacing(
-            forSuggestion(placing)
-              ? null
-              : { kind: "recipe", recipe: next.recipe, suggestion: true },
-          );
+        else if (placement.suggesting) placement.cancel();
+        else placement.start({ kind: "recipe", recipe: next.recipe, suggestion: true });
       }}
       onAnother={() => {
-        setPlacing((p) => (forSuggestion(p) ? null : p));
+        if (placement.suggesting) placement.cancel();
         void picks.turnDown(next);
       }}
-      onDrag={drag}
+      onDrag={placement.drag}
     />
   );
 
@@ -395,13 +348,8 @@ export default function PlannerPage() {
     costs,
     dimmed,
     actions,
-    onStartPlacing: (meal: PlannedMeal, copy: boolean) => setPlacing({ kind: "meal", meal, copy }),
-    onDrag: drag,
     onAdd: setPicker,
-    placing,
-    onPlace: place,
-    dragging,
-    onDrop: drop,
+    placement,
   };
 
   // The shell widens the page for the panel, whatever the page shows.
@@ -488,8 +436,8 @@ export default function PlannerPage() {
                 picks={picks}
                 meals={entries}
                 placing={placing}
-                onPlacing={setPlacing}
-                onDrag={drag}
+                onPlacing={(next) => (next ? placement.start(next) : placement.cancel())}
+                onDrag={placement.drag}
                 suggestion={card}
               />
             </div>
@@ -508,7 +456,7 @@ export default function PlannerPage() {
           </div>
         ))}
 
-      <PlacingBar placing={placing} view={view} onCancel={() => setPlacing(null)} />
+      <PlacingBar placing={placing} view={view} onCancel={placement.cancel} />
 
       {mealSheet.data && (
         <MealSheet
