@@ -7,6 +7,10 @@ name: Build & push images
 # The `merge` job stitches the per-arch digests into one multi-arch manifest
 # and applies the tags once both architectures exist, so `latest` can never
 # point at a single-arch image. Tags are `latest` (main) and `sha-<7>`.
+#
+# npm downloads and image layers are not cached, and should not be: any pull
+# request, a fork's too, can read main's caches, and these would hold the
+# private @rudehn/* packages. The uv cache holds only public packages.
 
 on:
   push:
@@ -46,8 +50,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          # On by default once package.json names a package manager.
+          package-manager-cache: false
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -69,7 +73,7 @@ jobs:
 
   # Pull requests do not push images, so prove the frontend image still builds
   # (the design system install needs the token secret). amd64 only: arm64 is
-  # covered on main by `build`, and the cache scope is separate from it.
+  # covered on main by `build`.
   frontend-image:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -89,8 +93,6 @@ jobs:
           push: false
           secrets: |
             github_token=${{ secrets.GITHUB_TOKEN }}
-          cache-from: type=gha,scope=frontend-image-pr
-          cache-to: type=gha,mode=max,scope=frontend-image-pr
 
   build:
     # Push images only from main, never from PRs.
@@ -156,8 +158,6 @@ jobs:
           provenance: false
           secrets: |
             github_token=${{ secrets.GITHUB_TOKEN }}
-          cache-from: type=gha,scope=${{ matrix.image.name }}-${{ matrix.platform }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}-${{ matrix.platform }}
 
       - name: Export digest
         run: |
