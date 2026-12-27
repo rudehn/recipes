@@ -1,6 +1,6 @@
+import json
 import logging
 
-import httpx
 import pytest
 
 from app.services.recipe_import import _parse_instructions, parse_servings
@@ -12,6 +12,7 @@ from app.services.recipe_search import (
     search_recipes,
     site_label,
 )
+from tests.fakeweb import FakeWeb
 from tests.test_import import SAMPLE_HTML
 
 
@@ -33,38 +34,33 @@ def _title_from(url: str) -> str:
 
 
 class FakeNet:
-    """Stands in for the whole internet: site search keyed by host, plus the
-    recipe pages the results point at."""
+    """The sites' searches, keyed by host, plus the recipe pages the results
+    point at. Any other address answers 404."""
 
-    def __init__(self, results: dict[str, list[str]], pages: dict[str, str]):
-        self.results = results
-        self.pages = pages
-        self.fetched: list[str] = []
+    def __init__(self, web: FakeWeb):
+        self.web = web
 
-    async def get(self, client, url, params=None, timeout=None):
-        request = httpx.Request("GET", url)
-        if "/wp-json/" in url:
-            host = httpx.URL(url).host
-            if host not in self.results:
-                return httpx.Response(500, text="boom", request=request)
-            body = [{"url": u, "title": _title_from(u)} for u in self.results[host]]
-            return httpx.Response(200, json=body, request=request)
-        self.fetched.append(url)
-        if url not in self.pages:
-            return httpx.Response(404, text="gone", request=request)
-        return httpx.Response(200, text=self.pages[url], request=request)
+    @property
+    def fetched(self) -> list[str]:
+        """The recipe pages asked for."""
+        return [
+            f"{s.url}?{s.query}" if s.query else s.url
+            for s in self.web.sent
+            if "/wp-json/" not in s.url
+        ]
 
 
 @pytest.fixture
-def fake_net(monkeypatch):
+def fake_net(web):
     def install(results, pages):
-        net = FakeNet(results, pages)
-
-        async def fake_get(self, url, params=None, timeout=None, **kwargs):
-            return await net.get(self, str(url), params, timeout)
-
-        monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
-        return net
+        for site in ALLOWLIST:
+            web.page(f"{site.base}/wp-json/wp/v2/search", "boom", status=500)
+        for host, urls in results.items():
+            hits = [{"url": u, "title": _title_from(u)} for u in urls]
+            web.page(f"https://{host}/wp-json/wp/v2/search", json.dumps(hits))
+        for url, page in pages.items():
+            web.page(url.split("?")[0], page)
+        return FakeNet(web)
 
     return install
 

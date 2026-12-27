@@ -13,6 +13,7 @@ from httpx import ASGITransport, AsyncClient  # noqa: E402
 
 from app.db import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
+from tests.fakeweb import FakeWeb  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -42,3 +43,12 @@ def images_dir() -> Path:
     from app.config import IMAGES_DIR
 
     return IMAGES_DIR
+
+
+@pytest.fixture
+def web(monkeypatch) -> FakeWeb:
+    """The internet and its name service, replaced below everything the app
+    does with them. See tests/fakeweb.py."""
+    fake = FakeWeb()
+    fake.install(monkeypatch)
+    return fake

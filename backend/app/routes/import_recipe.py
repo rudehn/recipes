@@ -14,7 +14,7 @@ from ..schemas import (
     RecipeSearchRequest,
     RecipeTextRequest,
 )
-from ..services.fetch import BROWSER_HEADERS
+from ..services.fetch import BROWSER_HEADERS, RefusedAddress, public_client
 from ..services.recipe_import import RecipeNotFound, parse_recipe_html
 from ..services.recipe_search import search_recipes, site_label
 from ..services.recipe_source import source_key
@@ -65,11 +65,11 @@ async def _tags_in_use(session: AsyncSession) -> set[str]:
 @router.post("/recipe", response_model=RecipeDraft)
 async def import_recipe(data: ImportRequest, session: AsyncSession = Depends(get_session)):
     try:
-        async with httpx.AsyncClient(
-            follow_redirects=True, timeout=15, headers=BROWSER_HEADERS
-        ) as client:
+        async with public_client(timeout=15, headers=BROWSER_HEADERS) as client:
             resp = await client.get(str(data.url))
             resp.raise_for_status()
+    except RefusedAddress as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"Could not fetch that page: {exc}")
 

@@ -36,7 +36,7 @@ from html import unescape
 import httpx
 
 from ..schemas import RecipeDraft
-from .fetch import BROWSER_HEADERS
+from .fetch import BROWSER_HEADERS, public_client
 from .recipe_import import RecipeNotFound, parse_recipe_html
 from .recipe_source import bare_host
 from .relevance import (
@@ -222,9 +222,7 @@ async def search_recipes(
     if not terms:
         return []
 
-    async with httpx.AsyncClient(
-        follow_redirects=True, headers=BROWSER_HEADERS, timeout=FETCH_TIMEOUT
-    ) as client:
+    async with public_client(headers=BROWSER_HEADERS, timeout=FETCH_TIMEOUT) as client:
         per_site = await asyncio.gather(
             *(_search_site(client, site, query) for site in ALLOWLIST)
         )

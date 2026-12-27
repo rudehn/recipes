@@ -43,6 +43,7 @@ from ..schemas import (
 )
 from ..services import notes, plan, search_history
 from ..services.attention import recipes_needing_a_look
+from ..services.fetch import RefusedAddress, public_client
 from ..services.identity import Identity
 from ..services.images import (
     ImageTooLarge,
@@ -721,7 +722,7 @@ async def image_from_url(
     recipe = await _get_recipe(session, recipe_id)
     try:
         async with (
-            httpx.AsyncClient(follow_redirects=True, timeout=20) as client,
+            public_client(timeout=20) as client,
             client.stream("GET", str(data.url)) as resp,
         ):
             resp.raise_for_status()
@@ -740,6 +741,8 @@ async def image_from_url(
             content = await read_capped(resp.aiter_bytes(), MAX_IMAGE_BYTES)
     except ImageTooLarge:
         raise _too_large()
+    except RefusedAddress as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"Could not fetch image: {exc}")
 
