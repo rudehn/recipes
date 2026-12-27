@@ -1,8 +1,10 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
 from .config import IMAGES_DIR
 from .db import engine
@@ -26,6 +28,10 @@ from .routes import (
 logging.basicConfig(
     level=logging.INFO, format="%(levelname)-8s %(name)s: %(message)s"
 )
+log = logging.getLogger(__name__)
+
+# How long the health check waits for the database before calling it gone.
+HEALTH_TIMEOUT = 3.0
 
 
 @asynccontextmanager
@@ -54,6 +60,14 @@ api.include_router(recipe_ingredients.router)
 
 @api.get("/health")
 async def health():
+    """Whether the app can do its work, which all of it needs the database
+    for. The reason it cannot is for the log, not the caller."""
+    try:
+        async with asyncio.timeout(HEALTH_TIMEOUT), engine.connect() as connection:
+            await connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        log.warning("Health check could not reach the database: %r", exc)
+        raise HTTPException(status_code=503, detail="The database is not answering.")
     return {"status": "ok"}
 
 
