@@ -14,7 +14,9 @@ class Base(DeclarativeBase):
     pass
 
 
-engine = create_async_engine(DATABASE_URL)
+# pre_ping: a pooled connection is tried before it is used, so the database
+# restarting costs a reconnect rather than a failed request.
+engine = create_async_engine(DATABASE_URL, pool_pre_ping=True)
 session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
 

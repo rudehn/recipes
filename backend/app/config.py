@@ -42,3 +42,4 @@ ALLOWED_IMAGE_TYPES = {
     "image/png": ".png",
     "image/webp": ".webp",
 }
+MAX_PAGE_BYTES = 10 * 1024 * 1024

@@ -1,4 +1,4 @@
-"""Size-capped reading of recipe photos.
+"""Size-capped reading of bytes from elsewhere: photos, and fetched pages.
 
 Both photo paths - a browser upload and a download of the image an imported
 recipe points at - accept bytes from somewhere we do not control, so the 10 MB
@@ -18,12 +18,12 @@ from fastapi import UploadFile
 CHUNK_BYTES = 64 * 1024
 
 
-class ImageTooLarge(Exception):
+class BodyTooLarge(Exception):
     """Raised as soon as the byte count passes the cap, before it is buffered."""
 
 
 async def read_capped(chunks: AsyncIterator[bytes], limit: int) -> bytes:
-    """Collect ``chunks`` into bytes, raising ImageTooLarge past ``limit``.
+    """Collect ``chunks`` into bytes, raising BodyTooLarge past ``limit``.
 
     The check runs per chunk, so at most one chunk more than the limit is ever
     held. The caller is expected to close the underlying stream."""
@@ -31,7 +31,7 @@ async def read_capped(chunks: AsyncIterator[bytes], limit: int) -> bytes:
     async for chunk in chunks:
         buffer.extend(chunk)
         if len(buffer) > limit:
-            raise ImageTooLarge
+            raise BodyTooLarge
     return bytes(buffer)
 
 

@@ -267,10 +267,8 @@ def test_two_suggestions_one_spelling_apart_are_suggested_once():
 
 
 async def test_import_endpoint_suggests_tags_spelled_the_way_the_box_spells_them(
-    client, monkeypatch
+    client, web
 ):
-    import httpx
-
     for title, tags in [("Slaw", ["side", "weeknight"]), ("Cornbread", ["side"])]:
         resp = await client.post("/api/recipes", json={"title": title, "tags": tags})
         assert resp.status_code == 201, resp.text
@@ -281,10 +279,7 @@ async def test_import_endpoint_suggests_tags_spelled_the_way_the_box_spells_them
         keywords="easy side dish recipe, Weeknight",
     )
 
-    async def fake_get(self, url):
-        return httpx.Response(200, text=page, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    web.page("https://example.com/slaw", page)
     resp = await client.post("/api/import/recipe", json={"url": "https://example.com/slaw"})
     assert resp.status_code == 200, resp.text
     body = resp.json()
@@ -295,26 +290,14 @@ async def test_import_endpoint_suggests_tags_spelled_the_way_the_box_spells_them
     assert "easy side dish recipe" not in resp.text
 
 
-async def test_import_endpoint_rejects_pages_without_recipe(client, monkeypatch):
-    import httpx
-
-    async def fake_get(self, url):
-        return httpx.Response(
-            200, text="<html><body>nope</body></html>", request=httpx.Request("GET", url)
-        )
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+async def test_import_endpoint_rejects_pages_without_recipe(client, web):
+    web.page("https://example.com/post", "<html><body>nope</body></html>")
     resp = await client.post("/api/import/recipe", json={"url": "https://example.com/post"})
     assert resp.status_code == 422
 
 
-async def test_import_endpoint_parses_recipe(client, monkeypatch):
-    import httpx
-
-    async def fake_get(self, url):
-        return httpx.Response(200, text=SAMPLE_HTML, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+async def test_import_endpoint_parses_recipe(client, web):
+    web.page("https://example.com/banana-bread", SAMPLE_HTML)
     resp = await client.post(
         "/api/import/recipe", json={"url": "https://example.com/banana-bread"}
     )
@@ -328,17 +311,12 @@ async def test_import_endpoint_parses_recipe(client, monkeypatch):
     assert resp.status_code == 422
 
 
-async def test_import_says_when_the_recipe_is_already_in_the_box(client, monkeypatch):
+async def test_import_says_when_the_recipe_is_already_in_the_box(client, web):
     """Pasting a link to a recipe already saved should say so, and where, so
     the same recipe is not imported twice. The link pasted carries tracking
     junk and a different spelling of the host than the one saved, which is
     how it really arrives the second time."""
-    import httpx
-
-    async def fake_get(self, url):
-        return httpx.Response(200, text=SAMPLE_HTML, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    web.page("http://example.com/banana-bread", SAMPLE_HTML)
     saved = (
         await client.post(
             "/api/recipes",
@@ -354,14 +332,9 @@ async def test_import_says_when_the_recipe_is_already_in_the_box(client, monkeyp
     assert resp.json()["saved_recipe_id"] == saved["id"]
 
 
-async def test_a_page_saved_twice_names_the_first_copy(client, monkeypatch):
+async def test_a_page_saved_twice_names_the_first_copy(client, web):
     """The answer should not move each time another copy is made."""
-    import httpx
-
-    async def fake_get(self, url):
-        return httpx.Response(200, text=SAMPLE_HTML, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    web.page("https://example.com/banana-bread/", SAMPLE_HTML)
     link = "https://example.com/banana-bread/"
     first = (
         await client.post("/api/recipes", json={"title": "Banana bread", "source_url": link})
@@ -372,13 +345,8 @@ async def test_a_page_saved_twice_names_the_first_copy(client, monkeypatch):
     assert resp.json()["saved_recipe_id"] == first["id"]
 
 
-async def test_import_of_a_new_recipe_names_no_saved_one(client, monkeypatch):
-    import httpx
-
-    async def fake_get(self, url):
-        return httpx.Response(200, text=SAMPLE_HTML, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+async def test_import_of_a_new_recipe_names_no_saved_one(client, web):
+    web.page("https://example.com/banana-bread", SAMPLE_HTML)
     await client.post(
         "/api/recipes",
         json={"title": "Zucchini bread", "source_url": "https://example.com/zucchini-bread/"},
@@ -395,37 +363,25 @@ async def test_import_of_a_new_recipe_names_no_saved_one(client, monkeypatch):
     assert resp.json()["source_url"] == "https://example.com/banana-bread"
 
 
-async def test_import_hands_the_form_the_link_without_its_tracking(client, monkeypatch):
+async def test_import_hands_the_form_the_link_without_its_tracking(client, web):
     """The form shows the draft's link as the one it will save, so the
     campaign tags a shared link arrives with are gone before it gets there.
     The page is still fetched at the link as pasted."""
-    import httpx
-
-    fetched: list[str] = []
-
-    async def fake_get(self, url):
-        fetched.append(str(url))
-        return httpx.Response(200, text=SAMPLE_HTML, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    web.page("https://example.com/banana-bread/", SAMPLE_HTML)
     pasted = "https://example.com/banana-bread/?utm_source=pinterest&utm_medium=social#recipe"
 
     resp = await client.post("/api/import/recipe", json={"url": pasted})
 
     assert resp.status_code == 200, resp.text
     assert resp.json()["source_url"] == "https://example.com/banana-bread/#recipe"
-    assert fetched == [pasted]
+    [sent] = web.sent
+    assert f"{sent.url}?{sent.query}#recipe" == pasted
 
 
-async def test_import_tells_apart_pages_named_by_their_query(client, monkeypatch):
+async def test_import_tells_apart_pages_named_by_their_query(client, web):
     """On a site without pretty permalinks every recipe is "/?p=" something,
     and ignoring the whole query would call them all one recipe."""
-    import httpx
-
-    async def fake_get(self, url):
-        return httpx.Response(200, text=SAMPLE_HTML, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    web.page("https://example.com/", SAMPLE_HTML)
     saved = (
         await client.post(
             "/api/recipes", json={"title": "Banana bread", "source_url": "https://example.com/?p=123"}
@@ -441,23 +397,16 @@ async def test_import_tells_apart_pages_named_by_their_query(client, monkeypatch
     assert same.json()["saved_recipe_id"] == saved["id"]
 
 
-async def test_import_sends_browser_navigation_headers(client, monkeypatch):
+async def test_import_sends_browser_navigation_headers(client, web):
     """Sites like AllRecipes answer 403 with a JS challenge unless the request
     carries the headers a browser sends on a top-level navigation. A
     User-Agent alone does not clear it, so pin the whole set."""
-    import httpx
-
-    seen: dict[str, str] = {}
-
-    async def fake_get(self, url):
-        seen.update(self.headers)
-        return httpx.Response(200, text=SAMPLE_HTML, request=httpx.Request("GET", url))
-
-    monkeypatch.setattr(httpx.AsyncClient, "get", fake_get)
+    web.page("https://example.com/banana-bread", SAMPLE_HTML)
     resp = await client.post(
         "/api/import/recipe", json={"url": "https://example.com/banana-bread"}
     )
     assert resp.status_code == 200, resp.text
+    seen = web.sent[0].headers
 
     assert "Chrome/" in seen["user-agent"]
     assert seen["upgrade-insecure-requests"] == "1"
