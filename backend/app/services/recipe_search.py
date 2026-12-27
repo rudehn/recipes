@@ -36,7 +36,8 @@ from html import unescape
 import httpx
 
 from ..schemas import RecipeDraft
-from .fetch import BROWSER_HEADERS, public_client
+from .fetch import BROWSER_HEADERS, get_page, public_client
+from .images import BodyTooLarge
 from .recipe_import import RecipeNotFound, parse_recipe_html
 from .recipe_source import bare_host
 from .relevance import (
@@ -67,12 +68,12 @@ async def _search_wordpress(
     client: httpx.AsyncClient, site: "Site", query: str
 ) -> list[Candidate]:
     """Results from a site's WordPress search API."""
-    resp = await client.get(
+    resp = await get_page(
+        client,
         f"{site.base}/wp-json/wp/v2/search",
         params={"search": query, "per_page": RESULTS_PER_SITE, "subtype": "post"},
         timeout=SEARCH_TIMEOUT,
     )
-    resp.raise_for_status()
     payload = resp.json()
     if not isinstance(payload, list):
         return []
@@ -163,7 +164,7 @@ async def _search_site(
     that difference is visible."""
     try:
         return await site.search(client, site, query)
-    except (httpx.HTTPError, ValueError) as exc:
+    except (httpx.HTTPError, BodyTooLarge, ValueError) as exc:
         log.warning("%s search failed for %r: %s", site.label, query, exc)
         return []
 
@@ -174,9 +175,8 @@ async def _fetch_draft(
     """Parsed recipe at ``url``, or None if it cannot be read as one. Pages
     that fail are dropped silently; partial results beat an error page."""
     try:
-        resp = await client.get(url, timeout=FETCH_TIMEOUT)
-        resp.raise_for_status()
-    except httpx.HTTPError:
+        resp = await get_page(client, url, timeout=FETCH_TIMEOUT)
+    except (httpx.HTTPError, BodyTooLarge):
         return None
     try:
         draft = parse_recipe_html(resp.text, url, known_tags)

@@ -21,6 +21,9 @@ from typing import Any
 
 import httpx
 
+from ..config import MAX_PAGE_BYTES
+from .images import BodyTooLarge, declared_length_exceeds, read_capped
+
 BROWSER_HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
@@ -118,7 +121,16 @@ class PublicOnlyTransport(httpx.AsyncBaseTransport):
         key = (url.scheme, url.raw_host, url.port)
         if key not in self._pools:
             self._pools[key] = httpx.AsyncHTTPTransport(trust_env=False)
-        return await self._send(self._pools[key], request, addresses)
+        response = await self._send(self._pools[key], request, addresses)
+        if response.has_redirect_location:
+            # httpx reads a redirect's body whole before following it, past
+            # any cap the caller reads under. Nothing wants that body.
+            await response.aclose()
+            headers = response.headers.copy()
+            for name in ("content-encoding", "content-length", "transfer-encoding"):
+                headers.pop(name, None)
+            return httpx.Response(response.status_code, headers=headers, content=b"")
+        return response
 
     async def _send(
         self,
@@ -168,4 +180,31 @@ def public_client(**settings: Any) -> httpx.AsyncClient:
     proxy in the environment cannot carry a request round the checks."""
     return httpx.AsyncClient(
         transport=PublicOnlyTransport(), trust_env=False, follow_redirects=True, **settings
+    )
+
+
+async def read_body(response: httpx.Response, limit: int) -> bytes:
+    """A streamed response's body, decompressed, raising BodyTooLarge past
+    ``limit``.
+
+    A body compressed more than once is turned away unread: the count is taken
+    a chunk at a time, and each layer multiplies what one chunk expands to."""
+    if len(response.headers.get_list("content-encoding", split_commas=True)) > 1:
+        raise httpx.DecodingError("The response was compressed more than once")
+    if declared_length_exceeds(response.headers.get("content-length"), limit):
+        raise BodyTooLarge
+    return await read_capped(response.aiter_bytes(), limit)
+
+
+async def get_page(client: httpx.AsyncClient, url: str, **settings: Any) -> httpx.Response:
+    """``client.get`` for a page or a search answer: the same response, already
+    checked for an error status, its body read under MAX_PAGE_BYTES."""
+    async with client.stream("GET", url, **settings) as response:
+        response.raise_for_status()
+        body = await read_body(response, MAX_PAGE_BYTES)
+    headers = response.headers.copy()
+    for name in ("content-encoding", "content-length", "transfer-encoding"):
+        headers.pop(name, None)
+    return httpx.Response(
+        response.status_code, headers=headers, content=body, request=response.request
     )

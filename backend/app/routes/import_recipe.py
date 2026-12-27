@@ -14,7 +14,8 @@ from ..schemas import (
     RecipeSearchRequest,
     RecipeTextRequest,
 )
-from ..services.fetch import BROWSER_HEADERS, RefusedAddress, public_client
+from ..services.fetch import BROWSER_HEADERS, RefusedAddress, get_page, public_client
+from ..services.images import BodyTooLarge
 from ..services.recipe_import import RecipeNotFound, parse_recipe_html
 from ..services.recipe_search import search_recipes, site_label
 from ..services.recipe_source import source_key
@@ -66,10 +67,11 @@ async def _tags_in_use(session: AsyncSession) -> set[str]:
 async def import_recipe(data: ImportRequest, session: AsyncSession = Depends(get_session)):
     try:
         async with public_client(timeout=15, headers=BROWSER_HEADERS) as client:
-            resp = await client.get(str(data.url))
-            resp.raise_for_status()
+            resp = await get_page(client, str(data.url))
     except RefusedAddress as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+    except BodyTooLarge:
+        raise HTTPException(status_code=422, detail="That page is too large to read.")
     except httpx.HTTPError as exc:
         raise HTTPException(status_code=502, detail=f"Could not fetch that page: {exc}")
 
